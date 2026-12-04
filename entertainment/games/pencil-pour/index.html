@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pencil Pour | Alex Games</title><meta name="description" content="Draw a path for water and fill the cup in this free pencil physics puzzle."><link rel="stylesheet" href="style.css"></head>
+<body><main>
+<header><a href="../../">← Alex Games</a><span>✎  THE WATER WORKSHOP</span></header>
+<section class="intro"><div><h1>Pencil Pour<span>.</span></h1><p>Draw a line. Release the water. Fill the cup!</p></div><div class="level"><small>PUZZLE</small><strong id="level">01 / ∞</strong></div></section>
+<section class="board">
+<div class="toolbar"><div><small id="name">First drip</small><div class="meter"><i id="ink"></i></div><span id="inkLabel">Pencil ink: 100%</span></div><div><small>WATER COLLECTED</small><div class="meter water"><i id="water"></i></div><span id="fill">0 / 70 drops</span></div></div>
+<div class="stage"><canvas id="game" width="800" height="480" aria-label="Drawing puzzle. Draw a slope from the faucet toward the cup using mouse or touch."></canvas><div id="result" hidden><h2 id="resultTitle"></h2><p id="resultText"></p><button id="resultButton" class="primary"></button></div></div>
+<div class="controls"><button id="undo">↶ Undo</button><button id="reset">⟳ Reset</button><button id="hint">✧ Hint</button><button id="pour" class="primary">▶ Release water</button></div>
+</section>
+<p id="status" role="status">Use your pencil to draw a slope under the tap toward the cup.</p>
+<div class="level-picker"><nav id="levels" aria-label="Choose puzzle"></nav><form id="jump"><label for="jumpLevel">Jump to puzzle</label><input id="jumpLevel" type="number" min="1" max="999999999" required value="1"><button>Go</button></form></div>
+<footer>✎ Draw with your mouse or finger. Use less ink to earn more stars. Every 20th puzzle is a tricky challenge!</footer>
+</main><script src="physics.js"></script><script src="game.js"></script></body></html>
