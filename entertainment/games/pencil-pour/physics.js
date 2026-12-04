@@ -7,20 +7,20 @@
     return () => { n = (Math.imul(n, 1664525) + 1013904223) >>> 0; return n / 4294967296; };
   }
   const PATTERNS = [
-    { name:"The switchback", brief:"Reverse the flow through three alternating passages.", tap:[185], gates:[[695,265],[200,440],[680,610]] },
-    { name:"Fork in the flow", brief:"Choose a branch, then cross back to the collector.", tap:[450], gates:[[195,265],[665,440],[430,610]], forks:true },
-    { name:"Double source", brief:"Catch both streams and merge them before the first passage.", tap:[175,725], gates:[[450,270],[690,440],[250,610]] },
-    { name:"Staircase", brief:"Build a descending chain. Short drops carry water farther.", tap:[145], gates:[[345,235],[560,420],[730,610]] },
-    { name:"Needlework", brief:"Four narrow openings. Leave room for falling water to turn.", tap:[720], gates:[[485,225],[270,380],[490,500],[200,610]], narrow:true },
-    { name:"Baffle maze", brief:"Work around the hanging blocks without touching a drain.", tap:[170], gates:[[720,240],[470,380],[690,500],[260,610]], baffles:true },
-    { name:"The last crossing", brief:"The cup is offset. Save a stroke for the final transfer.", tap:[700], gates:[[200,290],[650,520]], cup:450 },
-    { name:"Broken symmetry", brief:"Uneven drops and a choice of openings. Plan the whole route.", tap:[450], gates:[[220,200],[580,370],[320,510],[690,610]], forks:true }
+    { name:"Canopy switchback", brief:"Reverse the flow through three alternating passages.", tap:[185], gates:[[695,265],[200,440],[680,610]] },
+    { name:"The vine fork", brief:"Choose a branch, then cross back to the thirsty cheetah.", tap:[450], gates:[[195,265],[665,440],[430,610]], forks:true },
+    { name:"Monkey teamwork", brief:"Catch both streams and merge them before the first passage.", tap:[175,725], gates:[[450,270],[690,440],[250,610]] },
+    { name:"Bamboo steps", brief:"Build a descending chain. Short drops carry water farther.", tap:[145], gates:[[345,235],[560,420],[730,610]] },
+    { name:"Needle vines", brief:"Four narrow openings. Leave room for falling water to turn.", tap:[720], gates:[[485,225],[270,380],[490,500],[200,610]], narrow:true },
+    { name:"Tangled branches", brief:"Work around hanging branches. Every opening counts.", tap:[170], gates:[[720,240],[470,380],[690,500],[260,610]], baffles:true },
+    { name:"The last leap", brief:"The cheetah is off to one side. Save a stroke for the final transfer.", tap:[700], gates:[[200,290],[650,520]], cup:450 },
+    { name:"Wild crossings", brief:"Uneven drops and a choice of openings. Plan the whole route.", tap:[450], gates:[[220,200],[580,370],[320,510],[690,610]], forks:true }
   ];
   function getLevel(index) {
     index = Math.max(0, Math.floor(index));
     const rng=random(index*7919+4351), tricky=(index+1)%20===0;
     const kind=tricky?8:index%PATTERNS.length;
-    const pattern=tricky?{name:"The gauntlet",brief:"Five precision turns. Recover 96% with almost no spare ink.",tap:[185],gates:[[700,205],[220,310],[640,410],[280,510],[690,610]]}:PATTERNS[kind];
+    const pattern=tricky?{name:"Jungle gauntlet",brief:"Five precision turns. Recover 96% with almost no spare ink.",tap:[185],gates:[[700,205],[220,310],[640,410],[280,510],[690,610]]}:PATTERNS[kind];
     const mirror=Math.floor(index/8)%2===1, shift=(rng()-.5)*22;
     const convert=x=>mirror?WIDTH-x-shift:x+shift;
     const sources=pattern.tap.map(convert), gates=[], rocks=[];

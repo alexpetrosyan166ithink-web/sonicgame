@@ -1,4 +1,4 @@
-import { WorkshopView } from "./graphics2d.js?v=3";
+import { WorkshopView } from "./graphics2d.js?v=4";
 
 const P=globalThis.PourPhysics,S=globalThis.PourShop,G=globalThis.PourProgress;
 const $=id=>document.getElementById(id),canvas=$("game");
@@ -34,12 +34,12 @@ function update(){
  $("focusUndo").disabled=$("undo").disabled;$("focusPour").disabled=$("pour").disabled;
  $("reset").disabled=false;
  $("app").dataset.phase=phase;
- $("sceneState").textContent=phase==="pour"?(dialogs.some(d=>d.open)?"WATER PAUSED":"WATER FLOWING"):phase==="done"?"CHAMBER COMPLETE":"PENCIL READY";
+ $("sceneState").textContent=phase==="pour"?(dialogs.some(d=>d.open)?"WATER PAUSED":"WATER FLOWING"):phase==="done"?(sim.filled/P.TOTAL*100>=level.target?"CHEETAH REFRESHED":"TRY ANOTHER ROUTE"):"PENCIL READY";
  canvas.dataset.phase=phase;
  canvas.dataset.level=String(index+1);
 }
 function load(next){
- if(!G.canPlay(progress,next)){message("Finish the current level to unlock that chamber.");return false;}
+ if(!G.canPlay(progress,next)){message("Finish the current level to unlock that trail.");return false;}
  index=next;level=P.getLevel(index);lines=[];used=0;active=null;sim=null;phase="draw";acc=0;
  $("result").hidden=true;$("currentLevel").textContent=String(index+1).padStart(2,"0");
  $("chamber").textContent=String(index+1).padStart(3,"0");
@@ -64,14 +64,14 @@ function simplify(points,tolerance){
  for(let i=1;i<points.length-1;i++){const p=points[i],t=len?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/len)):0;
  const distance=Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);if(distance>max){max=distance;cut=i;}}
  if(max>tolerance)return [...simplify(points.slice(0,cut+1),tolerance).slice(0,-1),...simplify(points.slice(cut),tolerance)];
- // Simplification must never cut a corner through metal.
+ // Simplification must never cut a corner through branches.
  return P.allowedSegment(level,a,b)?[a,b]:points.slice();
 }
 canvas.addEventListener("pointerdown",e=>{
  if(phase!=="draw"||active||dialogs.some(d=>d.open)||e.button!==0||!view)return;
  if(lines.length>=level.strokes){message("Stroke limit reached. Undo a stroke or reset your route.");return;}
  if(used>=limit()){message("Your pencil is out of ink. Undo, reset, or upgrade ink in the shop.");return;}
- const point=view.point(e.clientX,e.clientY);if(!P.allowedPoint(level,...point)){message("Start inside the board, clear of the metal.");return;}
+ const point=view.point(e.clientX,e.clientY);if(!P.allowedPoint(level,...point)){message("Start inside the clearing, away from the branches.");return;}
  e.preventDefault();canvas.setPointerCapture(e.pointerId);
  active={id:e.pointerId,line:[point]};lines.push(active.line);view.setTip(point);update();
 });
@@ -83,7 +83,7 @@ canvas.addEventListener("pointermove",e=>{
   if(d<2)continue;
   const available=Math.min(d,limit()-used);if(available<=0){message("No ink left. Release your pencil, then test or undo.");break;}
   const end=[a[0]+(b[0]-a[0])*available/d,a[1]+(b[1]-a[1])*available/d];
-  if(!P.allowedSegment(level,a,end)){message("The metal blocks your pencil. Lift and start another stroke.");continue;}
+  if(!P.allowedSegment(level,a,end)){message("The branches block your pencil. Lift and start another stroke.");continue;}
   active.line.push(end);used+=available;view.setTip(end);view.setLines(lines);
  }
  update();
@@ -106,7 +106,7 @@ function finish(){
  $("resultStars").textContent=won?"★".repeat(stars):"";
  $("resultTitle").textContent=won?"Flow mastered.":"Refine your route.";
  const captured=Math.floor(sim.filled/P.TOTAL*100);
- $("resultText").textContent=won?captured+"% recovered. "+(earned?"+$20 earned. ":"")+"Level "+(index+2)+" is now unlocked.":captured+"% recovered. You need "+level.target+"%. "+(sim.t>=level.timeLimit?"Some water stalled. Make your ramps steeper.":"Catch the stream earlier or adjust the end of a ramp.");
+ $("resultText").textContent=won?captured+"% delivered to the cheetah. "+(earned?"+$20 earned. ":"")+"Level "+(index+2)+" is now unlocked.":captured+"% delivered to the cheetah. You need "+level.target+"%. "+(sim.t>=level.timeLimit?"Some water stalled. Make your ramps steeper.":"Catch the stream earlier or adjust the end of a ramp.");
  $("resultButton").textContent=won?"Next level →":"Edit route";
  $("resultButton").onclick=()=>won?load(index+1):editRoute();
  $("result").hidden=false;update();$("resultButton").focus({preventScroll:true});
@@ -115,7 +115,7 @@ function finish(){
 $("pour").onclick=()=>{
  endStroke();if(phase!=="draw"||!lines.some(l=>l.length>1))return;
  if(lines.length>level.strokes||used>limit()+.1||lines.some(line=>line.slice(1).some((p,i)=>!P.allowedSegment(level,line[i],p))))return;
- sim=P.create(level,lines);phase="pour";acc=0;last=performance.now();message("Water released. It must clear every passage and reach the glass.");update();
+ sim=P.create(level,lines);phase="pour";acc=0;last=performance.now();message("Water released. It must clear every passage and reach the cheetah's mouth.");update();
 };
 function renderMap(){
  const start=mapPage*20,grid=$("levelGrid");grid.replaceChildren();
@@ -195,10 +195,11 @@ function frame(now){
 }
 try{
  view=new WorkshopView(canvas);
+ await view.ready;
  const initial=Number.isSafeInteger(saved?.current)?saved.current:Number(legacyCurrent);
  load(G.canPlay(progress,initial)?initial:progress.unlocked);
  renderShop();$("loading").hidden=true;canvas.dataset.ready="true";
  requestAnimationFrame(frame);
 }catch(error){
- console.error(error);$("loading").hidden=false;$("loading").querySelector("h2").textContent="The workshop could not start";$("loading").querySelector("p").textContent="Please reload the page in a current browser.";
+ console.error(error);$("loading").hidden=false;$("loading").querySelector("h2").textContent="The jungle could not load";$("loading").querySelector("p").textContent="Please reload the page in a current browser.";
 }
