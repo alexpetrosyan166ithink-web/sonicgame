@@ -2,7 +2,7 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pencil Pour | Alex Games</title><meta name="description" content="Draw a path for water and fill the cup in this free pencil physics puzzle."><link rel="stylesheet" href="style.css"></head>
 <body><main>
-<header><a href="../../">← Alex Games</a><span>✎  THE WATER WORKSHOP</span></header>
+<header><a href="../../">← Alex Games</a><div class="wallet"><span id="balance">$0</span><button id="shopOpen">Pencil Shop</button></div></header>
 <section class="intro"><div><h1>Pencil Pour<span>.</span></h1><p>Draw a line. Release the water. Fill the cup!</p></div><div class="level"><small>PUZZLE</small><strong id="level">01 / ∞</strong></div></section>
 <section class="board">
 <div class="toolbar"><div><small id="name">First drip</small><div class="meter"><i id="ink"></i></div><span id="inkLabel">Pencil ink: 100%</span></div><div><small>WATER COLLECTED</small><div class="meter water"><i id="water"></i></div><span id="fill">0 / 70 drops</span></div></div>
@@ -12,4 +12,4 @@
 <p id="status" role="status">Use your pencil to draw a slope under the tap toward the cup.</p>
 <div class="level-picker"><nav id="levels" aria-label="Choose puzzle"></nav><form id="jump"><label for="jumpLevel">Jump to puzzle</label><input id="jumpLevel" type="number" min="1" max="999999999" required value="1"><button>Go</button></form></div>
 <footer>✎ Draw with your mouse or finger. Use less ink to earn more stars. Every 20th puzzle is a tricky challenge!</footer>
-</main><script src="physics.js"></script><script src="game.js"></script></body></html>
+</main><dialog id="shopDialog" aria-labelledby="shopTitle"><div class="shop-head"><div><small>THE WATER WORKSHOP</small><h2 id="shopTitle">Pencil Shop</h2></div><button id="shopClose" aria-label="Close shop">✕</button></div><div class="shop-wallet">Your balance <strong id="shopBalance">$0</strong></div><section class="upgrade"><div><small>INK UPGRADE</small><h3 id="upgradeLevel">Level 0 / 67</h3><p>Each upgrade adds 2% more pencil ink to every puzzle.</p></div><button id="buyInk" class="primary">Buy · $100</button></section><section class="bundle"><div><small>ULTIMATE BUNDLE</small><h3>All skins + max ink</h3><p>Every pencil, including 67, and ink level 67.</p></div><button id="buyBundle">Buy · $10,000</button></section><h3 class="skin-heading">Pencil skins</h3><div id="skins" class="skins"></div><p id="shopMessage" role="status"></p></dialog><script src="physics.js"></script><script src="shop.js"></script><script src="game.js"></script></body></html>
