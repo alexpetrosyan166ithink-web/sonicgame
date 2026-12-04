@@ -1,1 +1,21 @@
-﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#fcfbf5"/><defs><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#dfe6dc"/></pattern></defs><rect width="400" height="300" fill="url(#grid)"/><text x="24" y="43" font-family="Arial,sans-serif" font-size="30" font-weight="bold" fill="#243438">Pencil Pour</text><rect x="40" y="72" width="67" height="25" rx="7" fill="#a8c4bd" stroke="#243438" stroke-width="3"/><rect x="62" y="94" width="22" height="17" rx="3" fill="#a8c4bd" stroke="#243438" stroke-width="3"/><path d="M40 143 Q140 165 250 221" stroke="#303638" stroke-width="7" fill="none" stroke-linecap="round"/><g fill="#159fde"><circle cx="73" cy="125" r="5"/><circle cx="95" cy="148" r="5"/><circle cx="145" cy="165" r="5"/><circle cx="205" cy="190" r="5"/><circle cx="254" cy="218" r="5"/></g><path d="M240 222V267Q240 280 253 280H321Q334 280 334 267V222" fill="#e3f4f5" stroke="#243438" stroke-width="5"/><path d="M244 245Q268 239 287 245T330 245V267Q330 276 321 276H253Q244 276 244 267Z" fill="#37b6ec"/><path d="M245 234H329" stroke="#087fbe" stroke-width="2" stroke-dasharray="5 4"/><g transform="translate(190 144) rotate(-40)"><rect width="86" height="14" rx="3" fill="#f3a936" stroke="#243438" stroke-width="2"/><path d="M0 0L-17 7 0 14" fill="#eac89b" stroke="#243438" stroke-width="2"/></g></svg>
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-labelledby="title">
+<title id="title">Pencil Pour precision water puzzle</title>
+<defs>
+ <linearGradient id="board" x2="0" y2="1"><stop stop-color="#f7fafc"/><stop offset="1" stop-color="#dce8ef"/></linearGradient>
+ <linearGradient id="steel" x2="0" y2="1"><stop stop-color="#edf5fa"/><stop offset=".5" stop-color="#a5bdcd"/><stop offset="1" stop-color="#66899f"/></linearGradient>
+ <linearGradient id="water" x2="0" y2="1"><stop stop-color="#e3faff"/><stop offset="1" stop-color="#9bc4d8"/></linearGradient>
+ <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M16 0H0V16" fill="none" stroke="#b9cfdc" stroke-opacity=".5" stroke-width=".6"/></pattern>
+</defs>
+<rect width="400" height="300" fill="#e1eaf0"/>
+<rect x="14" y="12" width="372" height="276" rx="9" fill="url(#board)" stroke="#9eb7c6"/>
+<rect x="20" y="18" width="360" height="264" fill="url(#grid)"/>
+<text x="28" y="39" font-family="Arial,sans-serif" font-size="25" font-weight="bold" fill="#19384b">Pencil Pour</text>
+<text x="29" y="54" font-family="Arial,sans-serif" font-size="8" letter-spacing="1.5" fill="#4d7792">PRECISION STUDIO</text>
+<g fill="url(#steel)" stroke="#7698ae"><rect x="67" y="66" width="32" height="15" rx="4"/><rect x="77" y="76" width="12" height="16" rx="2"/><rect x="24" y="134" width="285" height="9" rx="2"/><rect x="343" y="134" width="33" height="9" rx="2"/><rect x="24" y="208" width="35" height="9" rx="2"/><rect x="98" y="208" width="278" height="9" rx="2"/></g>
+<g fill="none" stroke="#435b68" stroke-width="4" stroke-linecap="round"><path d="M64 108L318 124"/><path d="M352 158L91 194"/><path d="M58 231L293 255"/></g>
+<path d="M83 92V102Q83 105 96 106L312 120Q326 122 331 137L338 150Q340 153 327 157L96 189Q78 194 77 211L73 223Q73 228 88 230L287 250Q300 254 302 267" fill="none" stroke="url(#water)" stroke-width="6" stroke-linecap="round"/>
+<path d="M83 92V102Q83 105 96 106L312 120Q326 122 331 137L338 150" fill="none" stroke="#f5fdff" stroke-width="1.3"/>
+<path d="M285 252L288 278H319L322 252" fill="#bedcea88" stroke="#6f91a7" stroke-width="2"/>
+<path d="M289 269Q302 265 317 270V276H289Z" fill="#8dbed3"/>
+<g transform="translate(166 241) rotate(-38)"><path d="M0 0L-14 5 0 10" fill="#d0b38a"/><rect width="64" height="10" rx="1" fill="#eab450" stroke="#8c7349"/><path d="M2 3H62" stroke="#ffdf8b"/><rect x="64" width="6" height="10" fill="#b5c4ce"/><rect x="70" width="9" height="10" rx="2" fill="#c799a1"/></g>
+</svg>

@@ -1,0 +1,84 @@
+// Run with Playwright installed, or set PLAYWRIGHT_MODULE to an existing install.
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const assert=require("node:assert/strict"),path=require("node:path"),os=require("node:os");
+const base=process.env.POUR_URL||"http://127.0.0.1:8127/";
+const shot=name=>path.join(os.tmpdir(),"pencil-pour-"+name+".png");
+(async()=>{
+ const browser=await chromium.launch({channel:"chrome",headless:true});
+ try{
+  const context=await browser.newContext({viewport:{width:1400,height:1000}});
+  const page=await context.newPage(),errors=[];
+  page.on("pageerror",e=>errors.push(e.message));page.on("console",m=>{if(m.type()==="error")errors.push(m.text());});
+  await page.goto(base);await page.waitForSelector('canvas[data-ready="true"]');
+  assert.equal(await page.locator("#game").getAttribute("data-level"),"1");
+  assert.equal(await page.locator("#jump").count(),0);
+  assert.equal(await page.locator("#perspective").count(),0);
+  await page.screenshot({path:shot("2d-desktop"),fullPage:true});
+  await page.locator("#levelsOpen").click();
+  assert.equal(await page.locator('.level-tile[data-level="2"]').isDisabled(),true);
+  await page.locator('.level-tile[data-level="2"]').evaluate(b=>{b.disabled=false;b.click();});
+  assert.equal(await page.locator("#game").getAttribute("data-level"),"1");
+  await page.screenshot({path:shot("level-map")});
+  await page.locator("#levelsClose").click();
+  async function draw(plan){
+   const box=await page.locator("#game").boundingBox(),scale=Math.min(box.width/900,box.height/700);
+   const pos=([x,y])=>[box.x+(box.width-900*scale)/2+x*scale,box.y+(box.height-700*scale)/2+y*scale];
+   for(const line of plan){await page.mouse.move(...pos(line[0]));await page.mouse.down();for(const p of line.slice(1))await page.mouse.move(...pos(p),{steps:18});await page.mouse.up();}
+  }
+  const plan=await page.evaluate(()=>PourPhysics.referencePlan(PourPhysics.getLevel(0)));
+  await page.locator("#focus").click();
+  await page.waitForFunction(()=>!!document.fullscreenElement);
+  await draw([plan[0]]);
+  assert.equal(await page.locator("#focusPour").isEnabled(),true);
+  await page.locator("#focusUndo").click();
+  assert.match(await page.locator("#strokes").textContent(),/0 of 3/);
+  await page.locator("#focus").click();
+  await page.waitForFunction(()=>!document.fullscreenElement);
+  await draw(plan);assert.match(await page.locator("#strokes").textContent(),/3 of 3/);
+  await page.locator("#pour").click();await page.waitForTimeout(3500);
+  await page.screenshot({path:shot("2d-water"),fullPage:true});
+  await page.locator("#levelDialog").evaluate(d=>d.showModal());
+  const waterBefore=await page.locator("#collected").textContent();await page.waitForTimeout(250);
+  assert.equal(await page.locator("#collected").textContent(),waterBefore);
+  await page.locator("#levelsClose").click();
+  await page.getByText("Flow mastered.",{exact:true}).waitFor({timeout:30000});
+  assert.equal(await page.locator("#balance").textContent(),"$20");
+  await page.locator("#resultLevels").click();
+  assert.equal(await page.locator('.level-tile[data-level="2"]').isDisabled(),false);
+  assert.equal(await page.locator('.level-tile[data-level="3"]').isDisabled(),true);
+  await page.locator("#levelsClose").click();await page.locator("#resultButton").click();
+  assert.equal(await page.locator("#game").getAttribute("data-level"),"2");
+  await page.reload();await page.waitForSelector('canvas[data-ready="true"]');
+  assert.equal(await page.locator("#game").getAttribute("data-level"),"2");
+  await draw([[[100,100],[120,145]]]);await page.locator("#pour").click();
+  await page.getByText("Refine your route.",{exact:true}).waitFor({timeout:10000});
+  assert.equal(await page.locator("#balance").textContent(),"$20");
+  await page.locator("#resultButton").click();assert.match(await page.locator("#strokes").textContent(),/1 of 3/);
+  await page.evaluate(()=>{const s=JSON.parse(localStorage.getItem("pencil-pour-save-v3"));s.shop.money=12500;localStorage.setItem("pencil-pour-save-v3",JSON.stringify(s));});
+  await page.reload();await page.waitForSelector('canvas[data-ready="true"]');
+  await page.locator("#shopOpen").click();await page.getByRole("button",{name:"$2,067",exact:true}).click();
+  assert.equal(await page.locator("#shopBalance").textContent(),"$10,433");
+  await page.locator("#buyInk").click();await page.locator("#buyBundle").click();
+  assert.equal(await page.locator("#upgradeLevel").textContent(),"Ink level 67 / 67");
+  assert.equal(await page.locator("#shopBalance").textContent(),"$333");
+  await page.locator("#shopClose").click();await page.reload();await page.waitForSelector('canvas[data-ready="true"]');
+  assert.equal(await page.locator("#skinName").textContent(),"The 67 Pencil");assert.equal(await page.locator("#balance").textContent(),"$333");
+  await page.locator("#levelsOpen").click();assert.equal(await page.locator('.level-tile[data-level="3"]').isDisabled(),true);await page.locator("#levelsClose").click();
+  const mobileContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+  const mobile=await mobileContext.newPage();mobile.on("pageerror",e=>errors.push(e.message));
+  await mobile.goto(base);await mobile.waitForSelector('canvas[data-ready="true"]');
+  const box=await mobile.locator("#game").boundingBox(),scale=Math.min(box.width/900,box.height/700);
+  const cdp=await mobile.context().newCDPSession(mobile);
+  const [a,b]=plan[0];const touch=(p)=>({x:box.x+(box.width-900*scale)/2+p[0]*scale,y:box.y+(box.height-700*scale)/2+p[1]*scale});
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[touch(a)]});
+  for(let k=1;k<=20;k++)await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[touch([a[0]+(b[0]-a[0])*k/20,a[1]+(b[1]-a[1])*k/20])]});
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  assert.match(await mobile.locator("#strokes").textContent(),/1 of 3/);
+  await mobile.screenshot({path:shot("2d-mobile"),fullPage:true});
+  assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await mobile.locator("#levelsOpen").click();await mobile.screenshot({path:shot("menu-mobile")});
+  assert.equal(await mobile.locator('.level-tile[data-level="2"]').isDisabled(),true);
+  assert.deepEqual(errors,[]);
+  console.log("Browser: 2D rendering, mouse/touch drawing, winning, failure/edit, strict level locks, map, menu pause, persistence, shop and mobile layout passed.");
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

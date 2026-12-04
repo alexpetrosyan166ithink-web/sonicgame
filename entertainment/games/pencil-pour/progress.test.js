@@ -1,0 +1,16 @@
+const assert=require("node:assert/strict"),G=require("./progress").PourProgress;
+let s=G.restore(null);
+assert.equal(G.canPlay(s,0),true);
+for(const n of [-1,.5,1,100,NaN,Infinity])assert.equal(G.canPlay(s,n),false);
+assert.equal(G.complete(s,6,3),false);assert.equal(s.unlocked,0);
+assert.equal(G.complete(s,0,NaN),false);
+assert.equal(G.complete(s,0,2),true);assert.equal(s.unlocked,1);
+assert.equal(G.complete(s,0,3),true);assert.equal(s.unlocked,1);
+assert.equal(G.complete(s,1,1),true);assert.equal(s.unlocked,2);
+s=G.restore({scores:{0:3,1:2,8:3},unlocked:999});
+assert.equal(s.unlocked,2);assert.equal(s.scores[8],undefined);
+assert.equal(G.canPlay(s,8),false);
+const migrated=G.restore(null,{0:2,1:3,19:2});
+assert.equal(migrated.unlocked,2);assert.equal(G.canPlay(migrated,19),false);
+assert.deepEqual(G.restore(JSON.parse(JSON.stringify(s))),s);
+console.log("Sequential unlocks, replay, malformed progress, old skipped levels and save restoration passed.");
