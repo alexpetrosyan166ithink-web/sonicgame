@@ -1,4 +1,4 @@
-import { WorkshopView } from "./graphics2d.js?v=4";
+import { WorkshopView } from "./graphics2d.js?v=5";
 
 const P=globalThis.PourPhysics,S=globalThis.PourShop,G=globalThis.PourProgress;
 const $=id=>document.getElementById(id),canvas=$("game");
@@ -43,7 +43,7 @@ function load(next){
  index=next;level=P.getLevel(index);lines=[];used=0;active=null;sim=null;phase="draw";acc=0;
  $("result").hidden=true;$("currentLevel").textContent=String(index+1).padStart(2,"0");
  $("chamber").textContent=String(index+1).padStart(3,"0");
- $("difficulty").textContent="LEVEL "+String(index+1).padStart(3,"0")+" / "+(level.tricky?"SPECIAL CHALLENGE":"HARD");
+ $("difficulty").textContent="LEVEL "+String(index+1).padStart(3,"0")+" / "+(level.tricky?"SPECIAL CHALLENGE":"EASY");
  $("levelName").textContent=level.name;$("brief").textContent=level.brief;$("goal").textContent="GOAL "+level.target+"%";
  view.setLevel(level);view.setSkin(equipped());view.setLines(lines);
  message(level.brief+" Use up to "+level.strokes+" strokes.");persist();update();return true;

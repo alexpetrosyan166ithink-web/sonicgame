@@ -6,44 +6,83 @@
     let n = seed >>> 0;
     return () => { n = (Math.imul(n, 1664525) + 1013904223) >>> 0; return n / 4294967296; };
   }
-  const PATTERNS = [
-    { name:"Canopy switchback", brief:"Reverse the flow through three alternating passages.", tap:[185], gates:[[695,265],[200,440],[680,610]] },
-    { name:"The vine fork", brief:"Choose a branch, then cross back to the thirsty cheetah.", tap:[450], gates:[[195,265],[665,440],[430,610]], forks:true },
-    { name:"Monkey teamwork", brief:"Catch both streams and merge them before the first passage.", tap:[175,725], gates:[[450,270],[690,440],[250,610]] },
-    { name:"Bamboo steps", brief:"Build a descending chain. Short drops carry water farther.", tap:[145], gates:[[345,235],[560,420],[730,610]] },
-    { name:"Needle vines", brief:"Four narrow openings. Leave room for falling water to turn.", tap:[720], gates:[[485,225],[270,380],[490,500],[200,610]], narrow:true },
-    { name:"Tangled branches", brief:"Work around hanging branches. Every opening counts.", tap:[170], gates:[[720,240],[470,380],[690,500],[260,610]], baffles:true },
-    { name:"The last leap", brief:"The cheetah is off to one side. Save a stroke for the final transfer.", tap:[700], gates:[[200,290],[650,520]], cup:450 },
-    { name:"Wild crossings", brief:"Uneven drops and a choice of openings. Plan the whole route.", tap:[450], gates:[[220,200],[580,370],[320,510],[690,610]], forks:true }
+  const ROUTES = [
+    ["Coconut bend", "One broad opening. Draw a gentle ramp toward the cheetah."],
+    ["Low branch", "Make a long, easy slide over the low branch."],
+    ["Lazy river", "Send the water one way, then bring it back."],
+    ["Bamboo steps", "Join two roomy openings with a pair of ramps."],
+    ["Monkey picnic", "Bring the two monkeys' streams together."],
+    ["Forked canopy", "Choose an opening, then aim for your thirsty friend."],
+    ["Leaf islands", "Find a way around the little hanging branches."],
+    ["The cheetah hop", "The cheetah is beside the opening. Add a final ramp."],
+    ["Forest crossing", "Cross the clearing in two short, easy slides."],
+    ["Winding vines", "Three gentle turns with lots of room to draw."],
+    ["Twin trails", "Two monkeys, two openings and one thirsty cheetah."],
+    ["Open meadow", "Take either opening and make the final connection."]
   ];
+  const PLACES=["Mango","Emerald","Sunlit","Fern","Orchid","Mossy","Palm","Banyan","Golden","Rainy","Hidden","Wild"];
+  function routeKind(index) {
+    // Deal a fresh shuffled set, rather than repeating the same eight boards.
+    const batch=Math.floor(index/ROUTES.length);
+    const deal=b=>{
+      const shuffle=random(b*3571+9239),bag=ROUTES.map((_,i)=>i);
+      for(let i=bag.length-1;i>0;i--){const j=Math.floor(shuffle()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]];}
+      // Begin with a single-ramp level for new players.
+      if(b===0){const first=bag.indexOf(0);[bag[0],bag[first]]=[bag[first],bag[0]];}
+      return bag;
+    };
+    const bag=deal(batch);
+    if(batch>0&&bag[0]===deal(batch-1).at(-1))[bag[0],bag[1]]=[bag[1],bag[0]];
+    return bag[index%ROUTES.length];
+  }
   function getLevel(index) {
-    index = Math.max(0, Math.floor(index));
-    const rng=random(index*7919+4351), tricky=(index+1)%20===0;
-    const kind=tricky?8:index%PATTERNS.length;
-    const pattern=tricky?{name:"Jungle gauntlet",brief:"Five precision turns. Recover 96% with almost no spare ink.",tap:[185],gates:[[700,205],[220,310],[640,410],[280,510],[690,610]]}:PATTERNS[kind];
-    const mirror=Math.floor(index/8)%2===1, shift=(rng()-.5)*22;
-    const convert=x=>mirror?WIDTH-x-shift:x+shift;
-    const sources=pattern.tap.map(convert), gates=[], rocks=[];
-    const width=tricky?56:pattern.narrow?66:Math.max(70,88-Math.floor(index/16)*2);
-    pattern.gates.forEach(([gx,gy],i)=>{
-      const x=convert(gx+(rng()-.5)*16),y=gy+(i===pattern.gates.length-1?0:(rng()-.5)*10);
-      const openings=[x];
-      if(pattern.forks && i===0)openings.push(convert(900-gx));
+    index=Number.isSafeInteger(index)&&index>=0?index:0;
+    const rng=random(index*7919+4351),between=(a,b)=>a+(b-a)*rng();
+    const tricky=(index+1)%20===0,kind=tricky?12:routeKind(index);
+    const mirror=rng()<.5,toX=x=>mirror?WIDTH-x:x;
+    const left=between(185,265),right=between(635,715),middle=between(410,490);
+    let sources=[left],specs=[],fork=false,islands=false,offset=false;
+    switch(kind){
+      case 0: specs=[[right,between(340,455)]];break;
+      case 1: specs=[[right,between(475,535)]];break;
+      case 2: specs=[[right,between(265,320)],[left+between(0,40),between(480,550)]];break;
+      case 3: specs=[[middle,between(270,330)],[right,between(500,555)]];break;
+      case 4: sources=[left,right];specs=[[middle,between(360,465)]];break;
+      case 5: sources=[middle];specs=[[left,between(330,430)]];fork=true;break;
+      case 6: specs=[[middle,between(275,330)],[right,between(490,550)]];islands=true;break;
+      case 7: specs=[[right,between(300,420)]];offset=true;break;
+      case 8: sources=[middle];specs=[[right,between(250,315)],[left,between(490,555)]];break;
+      case 9: specs=[[right,between(225,260)],[left,between(375,410)],[right,between(530,565)]];break;
+      case 10: sources=[left,right];specs=[[middle,between(270,330)],[right,between(500,550)]];break;
+      case 11: sources=[middle];specs=[[left,between(270,340)],[right,between(500,560)]];fork=true;break;
+      case 12: specs=[[right,between(225,255)],[left,between(375,410)],[right,between(535,570)]];break;
+    }
+    const gates=[],rocks=[];
+    for(let i=0;i<specs.length;i++){
+      const [gx,y]=specs[i],width=between(tricky?160:205,tricky?185:245);
+      const openings=[toX(gx)];
+      if(fork&&i===0)openings.push(toX(right));
       openings.sort((a,b)=>a-b);
-      const gate={x,y,width,openings};gates.push(gate);
-      let left=38;
-      for(const hole of openings){rocks.push([left,y,hole-width/2-left,15]);left=hole+width/2;}
-      rocks.push([left,y,WIDTH-38-left,15]);
-    });
-    const cup={x:pattern.cup?convert(pattern.cup):gates.at(-1).x,y:650,width:tricky?62:pattern.narrow?68:80,height:44};
-    const level={index,kind,name:pattern.name,brief:pattern.brief,tricky,sources,tap:sources[0],gates,rocks,cup,target:tricky?96:Math.min(94,92+Math.floor(index/24)),total:TOTAL,timeLimit:2400};
+      const gate={x:toX(gx),y,width,openings};gates.push(gate);
+      let edge=38;
+      for(const hole of openings){rocks.push([edge,y,hole-width/2-edge,15]);edge=hole+width/2;}
+      rocks.push([edge,y,WIDTH-38-edge,15]);
+    }
+    sources=sources.map(toX);
+    const cup={x:offset?toX(middle):gates.at(-1).x+between(-12,12),y:650,width:tricky?105:132,height:44};
+    const theme=PLACES[Math.floor(rng()*PLACES.length)];
+    const name=tricky?theme+" challenge":index===0?"First jungle sip":theme+" "+ROUTES[kind][0].toLowerCase();
+    const brief=tricky?"A special three-turn trail. Catch 70% with generous ink.":ROUTES[kind][1];
+    const level={index,kind,name,brief,tricky,sources,tap:sources[0],gates,rocks,cup,target:tricky?70:55,total:TOTAL,timeLimit:2400};
     const plan=referencePlan(level);
-    level.ink=Math.ceil(length(plan)*(tricky?1.06:1.14));level.strokes=plan.length;
-    if(pattern.baffles){
-      plan.slice(0,-1).forEach(line=>{
-        const a=line[0],b=line.at(-1),x=(a[0]+b[0])/2,y=(a[1]+b[1])/2+22;
-        const h=Math.min(37,b[1]-y-10);if(h>4)rocks.push([x-23,y,46,h]);
-      });
+    level.ink=Math.max(2400,Math.ceil(length(plan)*10));
+    level.strokes=Math.max(12,plan.length*4);
+    if(islands){
+      for(const line of plan){
+        const [a,b]=line,lo=Math.min(a[0],b[0]),hi=Math.max(a[0],b[0]);
+        const x=lo>160?lo-85:hi+85,y=(a[1]+b[1])/2;
+        if(x>65&&x<835&&y+22<b[1])rocks.push([x-22,y,44,22]);
+      }
     }
     return level;
   }
@@ -71,14 +110,28 @@
   function length(lines) {
     return segments(lines).reduce((s, e) => s + Math.hypot(e.bx - e.ax, e.by - e.ay), 0);
   }
-  function allowedPoint(level, x, y) {
-    if (!Number.isFinite(x + y) || x < 42 || x > WIDTH - 42 || y < 72 || y > 640) return false;
-    return !level.rocks.some(([rx, ry, w, h]) => x >= rx - 5 && x <= rx + w + 5 && y >= ry - 5 && y <= ry + h + 5);
+  // Any open point in the visible jungle is a valid starting position.
+  // Keep the full pencil width clear of branches, including fast pointer moves.
+  function allowedPoint(level,x,y) {
+    if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>WIDTH||y< -60||y>870)return false;
+    return !level.rocks.some(([rx,ry,w,h])=>x>=rx-4&&x<=rx+w+4&&y>=ry-4&&y<=ry+h+4);
   }
-  function allowedSegment(level, a, b) {
-    const d = Math.hypot(b[0] - a[0], b[1] - a[1]), steps = Math.max(1, Math.ceil(d / 3));
-    for (let i = 0; i <= steps; i++) if (!allowedPoint(level, a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps)) return false;
+  function crossesBranch(a,b,rock) {
+    const min=[rock[0]-4,rock[1]-4],max=[rock[0]+rock[2]+4,rock[1]+rock[3]+4];
+    let enter=0,leave=1;
+    for(let axis=0;axis<2;axis++){
+      const d=b[axis]-a[axis];
+      if(Math.abs(d)<1e-9){if(a[axis]<min[axis]||a[axis]>max[axis])return false;}
+      else{
+        const t1=(min[axis]-a[axis])/d,t2=(max[axis]-a[axis])/d;
+        enter=Math.max(enter,Math.min(t1,t2));leave=Math.min(leave,Math.max(t1,t2));
+        if(enter>leave)return false;
+      }
+    }
     return true;
+  }
+  function allowedSegment(level,a,b) {
+    return allowedPoint(level,...a)&&allowedPoint(level,...b)&&!level.rocks.some(r=>crossesBranch(a,b,r));
   }
   function create(level, lines) {
     return { level, edges: segments(lines), particles: [], spawned: 0, filled: 0, lost: 0, t: 0, active: 0, done: false };
@@ -114,7 +167,7 @@
       if (p.done) continue;
       p.px = p.x; p.py = p.y;
       for (let sub = 0; sub < 3; sub++) {
-        p.vx = clamp(p.vx * .996, -2.2, 2.2); p.vy = Math.min(4, p.vy + .085);
+        p.vx = clamp(p.vx * (p.supported ? .996 : .94), -2.2, 2.2); p.vy = Math.min(4, p.vy + .085);
         p.x += p.vx; p.y += p.vy;
         let supported = false; for (const edge of s.edges) supported = collide(p, edge) || supported; p.supported = supported;
         const gate = s.level.gates[p.gate];

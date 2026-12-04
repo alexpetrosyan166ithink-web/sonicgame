@@ -90,7 +90,7 @@ export class WorkshopView {
   const c=l.cup;
   ctx.save();ctx.font="600 11px 'Segoe UI',Arial,sans-serif";
   const label="CHEETAH \u00b7 "+l.target+"%",labelWidth=ctx.measureText(label).width+22;
-  const labelX=clamp(c.x+(c.x<450?75:-labelWidth-75),45,W-labelWidth-45);
+  const gap=c.width/2+40,labelX=clamp(c.x+(c.x<450?gap:-labelWidth-gap),45,W-labelWidth-45);
   this.rect(ctx,labelX,c.y+14,labelWidth,26,13,"#f8f5def0","#a6b378");
   this.text(ctx,label,labelX+11,c.y+31,11,"#315838");ctx.restore();
   for(const line of this.lines){

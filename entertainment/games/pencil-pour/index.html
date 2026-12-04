@@ -16,13 +16,13 @@
 </header>
 <div class="game-body">
  <aside class="side">
-  <div class="mission"><div><div class="level-heading" id="difficulty">LEVEL 001 / HARD</div><h2 id="levelName">The switchback</h2></div><p id="brief">Reverse the flow through three alternating passages.</p></div>
+  <div class="mission"><div><div class="level-heading" id="difficulty">LEVEL 001 / EASY</div><h2 id="levelName">First jungle sip</h2></div><p id="brief">One broad opening. Draw a gentle ramp toward the cheetah.</p></div>
   <div class="divider"></div>
-  <div class="water-instrument"><div class="instrument-label"><span>CHEETAH REFRESHED</span><b id="goal">GOAL 92%</b></div><div class="instrument-value"><span id="collected">0</span><small>%</small></div><div class="meter"><i id="water"></i></div><div class="small-row"><span id="fill">0 / 500 ml</span><span id="spill">0% lost</span></div></div>
-  <div class="ink-instrument"><div class="instrument-label"><span>PENCIL INK</span><b id="inkLabel">100% LEFT</b></div><div class="meter ink-meter"><i id="ink"></i></div><div class="ink-readout"><div class="mini-pencil" id="pencilSwatch"></div><div><strong id="skinName">Classic</strong><small id="strokes">0 of 3 strokes used</small></div></div></div>
+  <div class="water-instrument"><div class="instrument-label"><span>CHEETAH REFRESHED</span><b id="goal">GOAL 55%</b></div><div class="instrument-value"><span id="collected">0</span><small>%</small></div><div class="meter"><i id="water"></i></div><div class="small-row"><span id="fill">0 / 500 ml</span><span id="spill">0% lost</span></div></div>
+  <div class="ink-instrument"><div class="instrument-label"><span>PENCIL INK</span><b id="inkLabel">100% LEFT</b></div><div class="meter ink-meter"><i id="ink"></i></div><div class="ink-readout"><div class="mini-pencil" id="pencilSwatch"></div><div><strong id="skinName">Classic</strong><small id="strokes">0 of 12 strokes used</small></div></div></div>
   <div class="action-row"><button id="undo" disabled>↶ Undo</button><button id="reset">↻ Reset</button></div>
   <button class="primary" id="pour" disabled>Release water</button>
-  <p class="tool-note">Draw a path from the monkey to the cheetah. Avoid the branches!</p>
+  <p class="tool-note">Start anywhere in the open space. Draw around the branches!</p>
  </aside>
  <div class="playfield" id="playfield">
   <canvas id="game" aria-label="2D jungle drawing area. Guide water from the monkey's coconut into the cheetah's mouth. Drag with a mouse, pen or finger to draw ramps between branches." tabindex="0"></canvas>
@@ -56,11 +56,11 @@
 </dialog>
 <dialog id="helpDialog" aria-labelledby="helpTitle">
  <div class="dialog-heading"><div><small class="eyebrow">JUNGLE ADVENTURE</small><h2 id="helpTitle">A thirsty friend awaits.</h2></div><button id="helpClose" aria-label="Close help">✕</button></div>
- <ol class="help-steps"><li><b>Plan the entire route.</b> The monkey pours from a coconut. Guide the water through every branch opening into the cheetah's open mouth.</li><li><b>Draw your ramps.</b> Use a mouse, pen or finger. Each stroke uses ink; you also have a fixed stroke limit. Branches cannot be crossed; water hitting them is lost.</li><li><b>Allow for momentum.</b> Water keeps moving sideways when it leaves a ramp. Add room to catch it on the next ramp.</li><li><b>Release and refine.</b> Quench the cheetah's thirst to the target percentage to unlock the next level. If you fail, edit your existing route and try again.</li></ol>
+ <ol class="help-steps"><li><b>Plan the entire route.</b> The monkey pours from a coconut. Guide the water through every branch opening into the cheetah's open mouth.</li><li><b>Draw your ramps.</b> Start anywhere in the open jungle with a mouse, pen or finger. You have lots of ink and extra strokes. Drawing inside or through branches is blocked.</li><li><b>Make a gentle slide.</b> Broad openings and a larger mouth give you room to experiment. Normal levels need only 55% of the water.</li><li><b>Release and refine.</b> Quench the cheetah's thirst to the target percentage to unlock the next level. If you fail, edit your existing route and try again.</li></ol>
  <p class="dialog-note">Focus enlarges the playfield. Undo: Ctrl/Cmd+Z. Reset: R. The shop and level menu pause the water.</p>
  <button id="helpStart" class="primary">Start drawing</button>
 </dialog>
-<script src="physics.js?v=4"></script><script src="shop.js?v=3"></script><script src="progress.js?v=3"></script>
-<script type="module" src="game.js?v=4"></script>
+<script src="physics.js?v=5"></script><script src="shop.js?v=3"></script><script src="progress.js?v=3"></script>
+<script type="module" src="game.js?v=5"></script>
 <script>window.addEventListener("error",function(e){if(!document.getElementById("game").dataset.ready){document.querySelector("#loading h2").textContent="The jungle could not load";document.querySelector("#loading p").textContent="Please reload the page to try again.";}});</script>
 </body></html>
