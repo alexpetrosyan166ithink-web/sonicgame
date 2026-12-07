@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pencil Pour: Jungle Adventure | Alex Games</title>
-<meta name="description" content="Help a monkey pour water into a thirsty cheetah's mouth. Draw pencil ramps through endless jungle puzzles, earn skins, and unlock each level in order.">
+<meta name="description" content="Help a monkey pour coconut water into a thirsty cheetah's mouth. Draw pencil ramps through endless jungle puzzles with upbeat focus music and flowing water sounds.">
 <link rel="canonical" href="https://alexgames.am/entertainment/games/pencil-pour/">
-<link rel="icon" href="thumb.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css?v=4">
+<link rel="icon" href="thumb.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <main class="game" id="app">
@@ -25,10 +25,10 @@
   <p class="tool-note">Start anywhere in the open space. Draw around the branches!</p>
  </aside>
  <div class="playfield" id="playfield">
-  <canvas id="game" aria-label="2D jungle drawing area. Guide water from the monkey's coconut into the cheetah's mouth. Drag with a mouse, pen or finger to draw ramps between branches." tabindex="0"></canvas>
-  <div class="scene-header"><span>TRAIL <b id="chamber">001</b> / JUNGLE ADVENTURE</span><button id="helpOpen" aria-label="How to play">?</button></div>
+  <div class="scene-header"><span>TRAIL <b id="chamber">001</b><span class="trail-name"> / JUNGLE ADVENTURE</span></span><div class="scene-tools"><button id="musicToggle" aria-label="Focus music" aria-pressed="true" title="Puzzle music starts after your first tap">♫ Music on</button><button id="waterSound" aria-label="Water sounds" aria-pressed="true" title="Mute pouring sounds"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4V9Zm12-1c3 2 3 6 0 8m3-11c5 4 5 10 0 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path class="sound-off" d="m3 3 18 18" stroke="currentColor" stroke-width="2"/></svg></button><button id="helpOpen" aria-label="How to play">?</button></div></div>
+  <div class="focus-controls" role="group" aria-label="Drawing controls"><button id="focusUndo" disabled>↶ Undo</button><button id="focusReset">↻ Reset</button><button id="focusPour" class="primary" disabled>Release water</button></div>
+  <canvas id="game" aria-label="2D jungle drawing area. Guide coconut water from the monkey's coconut into the cheetah's mouth. Drag with a mouse, pen or finger to draw ramps between branches." tabindex="0"></canvas>
   <div class="scene-bottom"><span id="sceneState">PENCIL READY</span><div class="view-buttons"><button id="focus" aria-label="Toggle fullscreen drawing area">⛶ Focus</button></div></div>
-  <div class="focus-controls"><button id="focusUndo">↶ Undo</button><button id="focusReset">↻ Reset</button><button id="focusPour" class="primary" disabled>Release water</button></div>
   <div id="loading" class="overlay"><div><h2>Exploring the jungle…</h2><p>The monkey and cheetah are getting ready.</p></div></div>
   <section id="result" class="overlay" role="region" aria-live="polite" hidden><div><span id="resultStars" class="result-stars"></span><h2 id="resultTitle"></h2><p id="resultText"></p><div class="result-actions"><button id="resultButton" class="primary"></button><button id="resultLevels">Level menu</button></div></div></section>
  </div>
@@ -56,11 +56,11 @@
 </dialog>
 <dialog id="helpDialog" aria-labelledby="helpTitle">
  <div class="dialog-heading"><div><small class="eyebrow">JUNGLE ADVENTURE</small><h2 id="helpTitle">A thirsty friend awaits.</h2></div><button id="helpClose" aria-label="Close help">✕</button></div>
- <ol class="help-steps"><li><b>Plan the entire route.</b> The monkey pours from a coconut. Guide the water through every branch opening into the cheetah's open mouth.</li><li><b>Draw your ramps.</b> Start anywhere in the open jungle with a mouse, pen or finger. You have lots of ink and extra strokes. Drawing inside or through branches is blocked.</li><li><b>Make a gentle slide.</b> Broad openings and a larger mouth give you room to experiment. Normal levels need only 55% of the water.</li><li><b>Release and refine.</b> Quench the cheetah's thirst to the target percentage to unlock the next level. If you fail, edit your existing route and try again.</li></ol>
- <p class="dialog-note">Focus enlarges the playfield. Undo: Ctrl/Cmd+Z. Reset: R. The shop and level menu pause the water.</p>
+ <ol class="help-steps"><li><b>Plan the entire route.</b> The monkey pours coconut water. Guide it through every branch opening into the cheetah's open mouth.</li><li><b>Draw your ramps.</b> Start anywhere in the open jungle with a mouse, pen or finger. You have lots of ink and extra strokes. Drawing inside or through branches is blocked.</li><li><b>Make a gentle slide.</b> Coconut water pools and spills over small bumps. Broad openings and a larger mouth give you room to experiment. Normal levels need only 55% of the water.</li><li><b>Release and refine.</b> Quench the cheetah's thirst to the target percentage to unlock the next level. If you fail, edit your existing route and try again.</li></ol>
+ <p class="dialog-note">Focus enlarges the playfield. Undo: Ctrl/Cmd+Z. Reset: R. The shop and level menu pause the water. Music controls the upbeat puzzle soundtrack; the speaker controls pouring sounds. Both settings are saved.</p>
  <button id="helpStart" class="primary">Start drawing</button>
 </dialog>
-<script src="physics.js?v=5"></script><script src="shop.js?v=3"></script><script src="progress.js?v=3"></script>
-<script type="module" src="game.js?v=5"></script>
+<script src="physics.js?v=6"></script><script src="shop.js?v=3"></script><script src="progress.js?v=3"></script>
+<script type="module" src="game.js?v=6"></script>
 <script>window.addEventListener("error",function(e){if(!document.getElementById("game").dataset.ready){document.querySelector("#loading h2").textContent="The jungle could not load";document.querySelector("#loading p").textContent="Please reload the page to try again.";}});</script>
 </body></html>

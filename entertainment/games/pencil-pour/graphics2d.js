@@ -10,14 +10,20 @@ export class WorkshopView {
   this.base=document.createElement("canvas");this.base.width=W;this.base.height=VH;this.b=this.base.getContext("2d",{willReadFrequently:true});
   this.liquid=document.createElement("canvas");this.liquid.width=FW;this.liquid.height=FH;this.f=this.liquid.getContext("2d");
   this.image=this.f.createImageData(FW,FH);this.field=new Float32Array(FW*FH);
+  this.smooth=new Float32Array(FW*FH);
+  this.mask=document.createElement("canvas");this.mask.width=FW;this.mask.height=FH;
+  this.m=this.mask.getContext("2d",{willReadFrequently:true});
   this.lines=[];this.skin={id:"classic",color:"#efae36"};this.tip=null;this.dirty=true;
   this.assets={};this.sips=new Map();this.seenSips=new Set();
+  this.drinkUntil=0;this.drinkStart=0;this.lastFilled=0;
+  this.reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
   this.ready=Promise.all(["jungle","monkey","cheetah"].map(name=>new Promise((resolve,reject)=>{
    const img=new Image();img.onload=()=>{this.assets[name]=img;resolve();};img.onerror=()=>reject(Error("Jungle artwork could not load: "+name));
    img.src=new URL("./assets/"+(name==="cheetah"?"cheetah-head":name)+".png",import.meta.url).href;
   }))).then(()=>{canvas.dataset.artReady="true";this.dirty=true;});
   Object.assign(canvas.dataset,{worldWidth:W,sceneHeight:VH,worldTop:TOP});
-  this.kernel=[];for(let y=-5;y<=5;y++)for(let x=-5;x<=5;x++){const q=1-(x*x+y*y)/25;if(q>0)this.kernel.push([x,y,q*q*.6]);}
+  this.kernel=[];for(let y=-4;y<=4;y++)for(let x=-4;x<=4;x++){const q=1-(x*x+y*y)/16;if(q>0)this.kernel.push([x,y,q*q*.65]);}
+  this.poolKernel=[];for(let y=-2;y<=2;y++)for(let x=-7;x<=7;x++){const q=1-x*x/49-y*y/4;if(q>0)this.poolKernel.push([x,y,q*q*.65]);}
   this.observer=new ResizeObserver(()=>this.resize());this.observer.observe(canvas);this.resize();
  }
  resize(){
@@ -100,48 +106,95 @@ export class WorkshopView {
    if(this.skin.id==="rainbow"){color=ctx.createLinearGradient(80,0,820,0);["#c64e4e","#d8ac33","#55a96a","#357bba","#9963b3"].forEach((c,i)=>color.addColorStop(i/4,c));}
    this.path(ctx,line,color,4.5);
   }
-  ctx.restore();this.backdrop=ctx.getImageData(0,TOP,W,H).data;this.dirty=false;
+  ctx.restore();this.backdrop=ctx.getImageData(0,TOP,W,H).data;
+  // Keep the reconstructed surface outside branches and pencil strokes.
+  const mask=this.m;mask.setTransform(1,0,0,1,0,0);mask.clearRect(0,0,FW,FH);mask.scale(1/S,1/S);mask.fillStyle="#000";
+  for(const r of l.rocks)mask.fillRect(...r);
+  for(const line of this.lines)this.path(mask,line,"#000",5);
+  this.blocked=mask.getImageData(0,0,FW,FH).data;this.dirty=false;
  }
- addDensity(x,y,weight=1){
+ addDensity(x,y,weight=1,pool=null){
   const ix=Math.round(x/S),iy=Math.round(y/S);
-  for(const [kx,ky,k] of this.kernel){const px=ix+kx,py=iy+ky;if(px>0&&px<FW-1&&py>0&&py<FH-1)this.field[py*FW+px]+=k*weight;}
+  const nx=pool?.surfaceNX||0,ny=pool?.surfaceNY??-1;
+  for(const [kx,ky,k] of pool?this.poolKernel:this.kernel){
+   const px=ix+(pool?Math.round(-ny*kx+nx*ky):kx),py=iy+(pool?Math.round(nx*kx+ny*ky):ky);
+   if(px>0&&px<FW-1&&py>0&&py<FH-1)this.field[py*FW+px]+=k*weight;
+  }
  }
  waterSurface(sim,time){
   const field=this.field,pixels=this.image.data;field.fill(0);pixels.fill(0);
   for(const p of sim.particles){
    if(p.done){
     const c=this.level.cup;
-    if(!this.seenSips.has(p.id)&&p.gate===this.level.gates.length&&p.y>=c.y&&Math.abs(p.x-c.x)<c.width/2-2.6){this.seenSips.add(p.id);this.sips.set(p.id,{x:p.x,t:sim.t});}
+    if(!this.seenSips.has(p.id)&&p.gate===this.level.gates.length&&p.y>=c.y&&Math.abs(p.x-c.x)<c.width/2-2.6){this.seenSips.add(p.id);this.sips.set(p.id,{x:p.x,t:time});}
     continue;
    }
    // Swept samples form connected jets and sheets, including fast falling water.
    const d=Math.hypot(p.x-p.px,p.y-p.py),steps=Math.max(1,Math.ceil(d/3.2));
-   for(let k=0;k<=steps;k++)this.addDensity(p.px+(p.x-p.px)*k/steps,p.py+(p.y-p.py)*k/steps,.8);
+   const pool=p.pooling&&Math.hypot(p.vx,p.vy)<.75?p:null;
+   for(let k=0;k<=steps;k++)this.addDensity(p.px+(p.x-p.px)*k/steps,p.py+(p.y-p.py)*k/steps,.8,pool);
   }
   // Continue newly collected water just inside the painted mouth before it fades.
   for(const [id,sip] of this.sips){
-   const age=sim.t-sip.t;if(age>8){this.sips.delete(id);continue;}
+   const age=(time-sip.t)*60;if(age>8){this.sips.delete(id);continue;}
    const c=this.level.cup,depth=6+age*6;
    for(let y=0;y<depth;y+=3)this.addDensity(sip.x+(c.x-sip.x)*(y/75),c.y+y,.32*(1-age/10));
   }
+  // Smooth the density, not individual droplets, so pooled water has one surface.
+  const surface=this.smooth;surface.fill(0);
+  for(let y=1;y<FH-1;y++)for(let x=1;x<FW-1;x++){
+   const i=y*FW+x;
+   surface[i]=(field[i]*4+(field[i-1]+field[i+1]+field[i-FW]+field[i+FW])*2+field[i-FW-1]+field[i-FW+1]+field[i+FW-1]+field[i+FW+1])/16;
+  }
   const bg=this.backdrop;
   for(let y=1;y<FH-1;y++)for(let x=1;x<FW-1;x++){
-   const i=y*FW+x,d=field[i];if(d<.12)continue;
+   const i=y*FW+x,d=surface[i];if(d<.12||this.blocked[i*4+3]===255)continue;
    const edge=clamp((d-.12)/.35,0,1);
-   const gx=(field[i+1]-field[i-1])*.8,gy=(field[i+FW]-field[i-FW])*.8;
-   const ripple=Math.sin(y*.35-time*10+x*.13)*.08;
+   const flatten=.8/Math.max(1,d);
+   const gx=(surface[i+1]-surface[i-1])*flatten,gy=(surface[i+FW]-surface[i-FW])*flatten;
+   const ripple=Math.sin(y*.35-time*7+x*.13)*.035;
    const inv=1/Math.hypot(gx,gy,.72),nx=-gx*inv,ny=-gy*inv,nz=.72*inv;
-   const shine=Math.pow(Math.max(0,nx*-.32+ny*-.45+nz*.83+ripple),22)*.32;
-   const rim=Math.pow(1-nz,2)*.22;
+   const shine=Math.pow(Math.max(0,nx*-.32+ny*-.45+nz*.83+ripple),30)*.18;
+   const rim=(1-edge)*Math.max(0,-ny)*.2+Math.max(0,-gx)*.1;
    const wx=clamp(Math.round(x*S+nx*7),0,W-1),wy=clamp(Math.round(y*S+ny*7),0,H-1);
-   const bi=(wy*W+wx)*4,oi=i*4;
-   pixels[oi]=clamp(bg[bi]*.77+(shine+rim)*235,0,255);
-   pixels[oi+1]=clamp(bg[bi+1]*.87+8+(shine+rim)*225,0,255);
-   pixels[oi+2]=clamp(bg[bi+2]*.93+9+(shine+rim)*220,0,255);
-   pixels[oi+3]=Math.round(edge*245);
+   const refracted=(Math.min(FH-1,Math.round(wy/S))*FW+Math.min(FW-1,Math.round(wx/S)))*4;
+   const bi=this.blocked[refracted+3]>80?(Math.round(y*S)*W+Math.round(x*S))*4:(wy*W+wx)*4,oi=i*4;
+   // Coconut water is translucent with a faint warm ivory tint, not blue gel.
+   const clear=.72-Math.min(1,d/3)*.08,light=(shine+rim)*230;
+   pixels[oi]=clamp(bg[bi]*clear+246*(1-clear)+light,0,255);
+   pixels[oi+1]=clamp(bg[bi+1]*clear+244*(1-clear)+light,0,255);
+   pixels[oi+2]=clamp(bg[bi+2]*clear+226*(1-clear)+light,0,255);
+   pixels[oi+3]=Math.round(Math.sqrt(edge)*235*(1-this.blocked[i*4+3]/255));
   }
   this.f.putImageData(this.image,0,0);
   this.ctx.drawImage(this.liquid,0,0,W,H);
+ }
+ drawTongue(sim,time){
+  const filled=sim?.filled||0;
+  if(filled>this.lastFilled){
+   if(time>this.drinkUntil)this.drinkStart=time;
+   this.drinkUntil=time+.45;
+  }
+  this.lastFilled=filled;
+  const strength=filled?clamp((this.drinkUntil-time)/.25,0,1):0;
+  this.canvas.dataset.drinking=String(strength>0);
+  if(!strength)return;
+  const c=this.level.cup,ctx=this.ctx,scale=c.width/475;
+  const lap=this.reducedMotion.matches ? .45 : (1-Math.cos((time-this.drinkStart)*Math.PI*5))*.5;
+  const lift=lap*strength,tipX=-28+Math.sin(lift*Math.PI)*12,tipY=188-lift*180;
+  ctx.save();ctx.translate(c.x,c.y);ctx.scale((c.x<450?-1:1)*scale,scale);ctx.globalAlpha=strength;
+  // Root anchors lie inside the painted lower lip; the tip curls toward the stream.
+  ctx.beginPath();ctx.moveTo(-139,264);
+  ctx.bezierCurveTo(-145,226,tipX-85,tipY-6,tipX-35,tipY-12);
+  ctx.bezierCurveTo(tipX+10,tipY-26,tipX+57,tipY+3,tipX+60,tipY+33);
+  ctx.bezierCurveTo(tipX+69,tipY+83,50,224,90,270);
+  ctx.quadraticCurveTo(-17,311,-139,264);ctx.closePath();
+  ctx.fillStyle=this.gradient(ctx,0,tipY-24,320-tipY,[[0,"#ffb1b3"],[.24,"#f17b8c"],[.7,"#db536e"],[1,"#ad354f"]]);
+  ctx.fill();ctx.strokeStyle="#a93a50";ctx.lineWidth=3;ctx.stroke();
+  ctx.beginPath();ctx.moveTo(-23,273);ctx.quadraticCurveTo(tipX+13,tipY+97,tipX+6,tipY+28);
+  ctx.strokeStyle="#b7445e90";ctx.lineWidth=3;ctx.lineCap="round";ctx.stroke();
+  ctx.beginPath();ctx.ellipse(tipX-17,tipY+8,22,7,-.2,0,Math.PI*2);
+  ctx.fillStyle="#ffe4dca6";ctx.fill();ctx.restore();
  }
  drawDrinking(sim,time){
   const c=this.level.cup,ctx=this.ctx;
@@ -175,7 +228,7 @@ export class WorkshopView {
   ctx.restore();
  }
  render(sim,time=0){
-  if(sim!==this.lastSim){this.sips.clear();this.seenSips.clear();}
+  if(sim!==this.lastSim){this.sips.clear();this.seenSips.clear();this.lastFilled=0;this.drinkUntil=0;this.drinkStart=time;}
   this.lastSim=sim;this.lastTime=time;
   const ctx=this.ctx;
   ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle="#183f2d";ctx.fillRect(0,0,this.canvas.width,this.canvas.height);
@@ -186,6 +239,7 @@ export class WorkshopView {
   }
   ctx.restore();
   if(!this.level||!this.assets.jungle||!this.assets.monkey||!this.assets.cheetah)return;if(this.dirty)this.drawBase();ctx.drawImage(this.base,0,-TOP);
+  this.drawTongue(sim,time);
   if(sim)this.waterSurface(sim,time);
   this.drawDrinking(sim,time);
   if(!sim)this.drawPencil();

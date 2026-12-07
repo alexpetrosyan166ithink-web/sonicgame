@@ -134,7 +134,7 @@
     return allowedPoint(level,...a)&&allowedPoint(level,...b)&&!level.rocks.some(r=>crossesBranch(a,b,r));
   }
   function create(level, lines) {
-    return { level, edges: segments(lines), particles: [], spawned: 0, filled: 0, lost: 0, t: 0, active: 0, done: false };
+    return { level, edges: segments(lines), particles: [], spawned: 0, filled: 0, lost: 0, t: 0, lastFill: 0, active: 0, done: false };
   }
   function collide(p, edge) {
     if (p.x < Math.min(edge.ax,edge.bx)-6 || p.x > Math.max(edge.ax,edge.bx)+6 ||
@@ -146,9 +146,39 @@
     const r = RADIUS + 2.5;
     if (d < r && d > .00001) {
       const nx = ox / d, ny = oy / d, v = p.vx * nx + p.vy * ny;
+      p.surfaceNX=nx;p.surfaceNY=ny;
       p.x = x + nx * r; p.y = y + ny * r;
       if (v < 0) { p.vx -= v * nx; p.vy -= v * ny; }
       const drag = !p.supported && v < -.3 ? .18 : .998; p.vx *= drag; p.vy *= drag; return true;
+    }
+  }
+  function spreadWater(s) {
+    // Nearby water must occupy space: a backed-up stream builds a small pool
+    // instead of all 480 samples sitting at the same point behind a bump.
+    const size=8,grid=new Map(),live=s.particles.filter(p=>!p.done);
+    for(const p of live){
+      p.pressureX=0;p.pressureY=0;
+      p.pooling=p.supported||Math.hypot(p.vx,p.vy)<1.2;
+      const key=Math.floor(p.x/size)+","+Math.floor(p.y/size);
+      if(!grid.has(key))grid.set(key,[]);grid.get(key).push(p);
+    }
+    for(const p of live){
+      const cx=Math.floor(p.x/size),cy=Math.floor(p.y/size);
+      for(let gy=cy-1;gy<=cy+1;gy++)for(let gx=cx-1;gx<=cx+1;gx++){
+        for(const q of grid.get(gx+","+gy)||[]){
+          if(q.id<=p.id||!(p.pooling||q.pooling))continue;
+          let dx=p.x-q.x,dy=p.y-q.y,d=Math.hypot(dx,dy);
+          if(d>=size)continue;
+          if(d<.01){dx=Math.sin(p.id*2.39);dy=1;d=Math.hypot(dx,dy);}
+          const force=(1-d/size)*.16;
+          const fx=dx/d*force,fy=dy/d*force;
+          p.pressureX+=fx;p.pressureY+=fy;q.pressureX-=fx;q.pressureY-=fy;
+        }
+      }
+    }
+    for(const p of live){
+      const amount=Math.hypot(p.pressureX,p.pressureY),scale=amount>.4?.4/amount:1;
+      p.vx+=p.pressureX*scale;p.vy+=p.pressureY*scale;
     }
   }
   function step(s) {
@@ -162,6 +192,7 @@
           px: source, py: 60, source: id % s.level.sources.length, vx: Math.sin(id * 1.73) * .06, vy: 1, gate: 0, done: false });
       }
     }
+    spreadWater(s);
     s.active = 0;
     for (const p of s.particles) {
       if (p.done) continue;
@@ -179,7 +210,7 @@
         const cup = s.level.cup;
         if (p.y >= cup.y) {
           p.done = true;
-          if (p.gate === s.level.gates.length && Math.abs(p.x - cup.x) < cup.width / 2 - RADIUS) s.filled++;
+          if (p.gate === s.level.gates.length && Math.abs(p.x - cup.x) < cup.width / 2 - RADIUS) {s.filled++;s.lastFill=s.t;}
           else s.lost++;
           break;
         }
@@ -187,7 +218,10 @@
       }
       if (!p.done) s.active++;
     }
-    s.done = (s.spawned === TOTAL && s.active === 0) || s.t >= s.level.timeLimit;
+    // A few drops can remain in a shallow puddle after the goal is reached.
+    // Finish once delivery settles instead of making the player wait for timeout.
+    const settledWin=s.spawned===TOTAL&&s.filled>=Math.ceil(TOTAL*s.level.target/100)&&s.t-s.lastFill>90;
+    s.done = (s.spawned === TOTAL && s.active === 0) || settledWin || s.t >= s.level.timeLimit;
   }
   root.PourPhysics = { WIDTH, HEIGHT, TOTAL, getLevel, create, step, length, allowedPoint, allowedSegment, referencePlan };
 })(typeof module !== "undefined" ? module.exports : globalThis);

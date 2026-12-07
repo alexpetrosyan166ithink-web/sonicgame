@@ -35,14 +35,14 @@ dialog{background:#f7f4e7;color:var(--text);border:1px solid #758b56;border-radi
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 /* Keep scene controls outside the drawing area, including on small screens. */
 .playfield{display:flex;flex-direction:column}
-.scene-header{position:relative;left:auto;right:auto;top:auto;order:-1;padding:12px 17px 5px;min-height:39px;align-items:center}
+.scene-header{position:relative;left:auto;right:auto;top:auto;order:-2;padding:12px 17px 5px;min-height:39px;align-items:center}
 .scene-header button{width:28px;min-height:28px}
 .scene-bottom{position:relative;left:auto;right:auto;bottom:auto;padding:8px 15px;min-height:49px;order:2}
 #game{max-height:740px}
-.focus-controls{display:none;order:3}
+.focus-controls{display:none;order:-1}
 .playfield:fullscreen #game{height:calc(100dvh - 150px);flex:1;min-height:0;max-height:none}
-.playfield:fullscreen .focus-controls{display:flex;justify-content:center;gap:8px;padding:8px 12px 14px}
-.playfield:fullscreen .focus-controls button{min-width:100px}
+.playfield:fullscreen .focus-controls{display:grid;grid-template-columns:1fr 1fr 1.6fr;gap:8px;padding:8px 12px 12px}
+.playfield:fullscreen .focus-controls button{min-width:0;min-height:44px}
 @media(max-width:760px){.scene-header{padding:7px 12px 3px;min-height:35px}.scene-bottom{padding:7px 12px;min-height:46px}#game{aspect-ratio:9/7;max-height:none}}
 
 /* Jungle field journal: familiar controls around an illustrated clearing. */
@@ -58,6 +58,12 @@ body{background:radial-gradient(ellipse at top,#315d39 0,#173e2b 65%,#102b20 100
 .side{background:linear-gradient(#f9f5e9,#f1f0dd)}
 .meter{height:7px}.meter i{background:linear-gradient(90deg,#318e8d,#8dcbd0)}.ink-meter i{background:#947638}
 .scene-header,.scene-bottom{background:#224b32}.scene-header b{color:#f2ce78}.scene-header{border-bottom:1px solid #5e774c}
+.scene-tools{display:flex;align-items:center;gap:8px;pointer-events:auto}
+.scene-header #musicToggle{width:auto;min-height:36px;padding:7px 10px;font:600 12px "Segoe UI",Arial,sans-serif;letter-spacing:0;white-space:nowrap;background:#f4f0d8;color:#314b2d}
+#musicToggle[aria-pressed="false"]{opacity:.8}
+.scene-header #waterSound{width:36px;min-height:36px;display:grid;place-items:center;color:#314b2d;background:#f4f0d8}
+#waterSound svg{width:20px;height:20px}.sound-off{display:none}
+.focus-controls button{touch-action:manipulation;white-space:nowrap}
 #helpOpen{color:#314b2d;background:#f4f0d8;border-color:#9ca877}
 .scene-bottom{border-top:1px solid #5e774c}
 .game-foot{background:#f1f0de}.page-note{color:#c1d1a3}
@@ -72,4 +78,18 @@ body{background:radial-gradient(ellipse at top,#315d39 0,#173e2b 65%,#102b20 100
  .top-right .balance{margin-left:auto;font-size:14px;padding:6px 9px}
  #shopOpen svg{width:16px;height:17px}.playfield #game{aspect-ratio:30/31;max-height:none}
  .scene-header{font-size:8px}.page-note{padding:0 10px}
+ .focus-controls{display:grid;grid-template-columns:1fr 1fr 1.6fr;gap:7px;padding:9px 12px;border-bottom:1px solid #5e774c}
+ .focus-controls button{min-width:0;min-height:44px;font-size:12px;padding:8px 6px}
+ .side .action-row,.side>#pour{display:none}
+ .scene-header{padding:7px 12px;gap:8px}
+ .scene-header #musicToggle,.scene-header #helpOpen,.scene-header #waterSound{min-height:44px}
+ .scene-header #helpOpen,.scene-header #waterSound{width:44px}
+}
+@media(max-width:420px){.trail-name{display:none}}
+@media(min-width:761px){
+ .touch-device .focus-controls{display:grid;grid-template-columns:1fr 1fr 1.6fr;gap:7px;padding:9px 12px;border-bottom:1px solid #5e774c}
+ .touch-device .focus-controls button{min-height:44px;min-width:0;font-size:12px;padding:8px 6px}
+ .touch-device .side .action-row,.touch-device .side>#pour{display:none}
+ .touch-device .scene-header #musicToggle,.touch-device .scene-header #helpOpen,.touch-device .scene-header #waterSound{min-height:44px}
+ .touch-device .scene-header #helpOpen,.touch-device .scene-header #waterSound{width:44px}
 }

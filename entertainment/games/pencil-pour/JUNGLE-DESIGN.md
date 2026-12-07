@@ -16,4 +16,17 @@ The easier rules use a 55% normal target, 205–245px openings, a 132px mouth, a
 
 Twelve shuffled route families plus the twentieth-level challenge generate different source locations, branch heights, opening widths, forks, islands and cheetah positions. Neighbouring levels use different route families. Players may start anywhere in the open scene, including its upper and lower margins. An exact segment-versus-rectangle check keeps pencil strokes out of branches even during fast pointer movement.
 
+December update reference lock: preserve this jungle scene, system font, paper panels and green actions. Komoot's compact secondary controls inform the music toggle; Duolingo's tactile buttons inform the drawing toolbar. Use the existing colors and 10px button corners. Keep artwork intact and animate the tongue with a small canvas shape aligned to the painted mouth.
+
+| Decision | Source | Purpose |
+| --- | --- | --- |
+| Undo, Reset and Release water above the mobile canvas | User request; existing focus controls | Keep drawing tools reachable with 44px touch targets |
+| Tongue laps only as water is collected | User request; Refero motion feedback guidance | Show successful drinking, with a still pose for reduced motion |
+| Original upbeat focus music and separate pouring sounds, each with a remembered toggle | User request; MDN Web Audio best practices | Begin after interaction and pause while the page is hidden |
+| Translucent ivory coconut water, shallow puddles and pressure around small bumps | User request | Make water spread and overflow instead of forming an overlapping ball |
+
 Validation: 128 procedural physics cases, 256 imperfect drawings, 10,000 distinct generated layouts, progression and shop checks, and the Chrome browser flow passed. Browser coverage includes free starting positions, branch drawing exclusion, mouse/touch drawing, fullscreen controls, winning and retrying, strict unlocks, menu pause, save restoration, purchases, the mobile shop and layout overflow.
+
+The December update adds pressure between nearby slow droplets, including layers resting on other water. A short obstacle can hold a shallow pool until it overflows. A completed pour ends after delivery settles even when a few drops remain in that pool. The liquid renderer smooths a single density surface, flattens resting water along its support, excludes solid branches and pencil strokes, and adds subtle ivory tint, refraction and highlights. The tongue follows actual collection, pauses with the simulation, and uses a still pose with reduced motion. Audio is an original 80-second focus loop plus synthesized flowing-water noise and gurgles; music and water sounds have separate saved switches and stop while the page is hidden.
+
+Additional checks cover small bumps and reversed strokes, a separate upright obstacle, shallow pooling without leaking through a solid bowl, prompt settled victories, real music and pouring audio output, mute persistence, background suspension, both cheetah orientations, reduced motion, and top drawing controls in mobile portrait, landscape and fullscreen.

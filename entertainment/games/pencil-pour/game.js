@@ -1,7 +1,10 @@
-import { WorkshopView } from "./graphics2d.js?v=5";
+import { WorkshopView } from "./graphics2d.js?v=6";
+import { JungleAudio } from "./audio.js?v=1";
 
 const P=globalThis.PourPhysics,S=globalThis.PourShop,G=globalThis.PourProgress;
 const $=id=>document.getElementById(id),canvas=$("game");
+$("app").classList.toggle("touch-device",navigator.maxTouchPoints>0);
+const audio=new JungleAudio($("musicToggle"),$("waterSound"));
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
 const oldScores=read("pencil-pour-stars",{});
 const saved=read("pencil-pour-save-v3",null);
@@ -22,6 +25,7 @@ function persist(){
 }
 function message(text){$("status").textContent=text;}
 function update(){
+ if(phase!=="pour"||dialogs.some(d=>d.open))audio.setFlow(0);
  const pct=Math.max(0,Math.round(100*(1-used/limit())));
  const recovered=sim?Math.floor(sim.filled/P.TOTAL*100):0;
  $("ink").style.width=pct+"%";$("inkLabel").textContent=pct+"% LEFT";
@@ -115,7 +119,7 @@ function finish(){
 $("pour").onclick=()=>{
  endStroke();if(phase!=="draw"||!lines.some(l=>l.length>1))return;
  if(lines.length>level.strokes||used>limit()+.1||lines.some(line=>line.slice(1).some((p,i)=>!P.allowedSegment(level,line[i],p))))return;
- sim=P.create(level,lines);phase="pour";acc=0;last=performance.now();message("Water released. It must clear every passage and reach the cheetah's mouth.");update();
+ sim=P.create(level,lines);phase="pour";acc=0;last=performance.now();message("Coconut water released. Guide it through every passage into the cheetah's mouth.");update();
 };
 function renderMap(){
  const start=mapPage*20,grid=$("levelGrid");grid.replaceChildren();
@@ -167,9 +171,21 @@ $("helpOpen").onclick=()=>{endStroke();$("helpDialog").showModal();update();};
 $("helpClose").onclick=()=>$("helpDialog").close();$("helpStart").onclick=()=>$("helpDialog").close();
 for(const dialog of dialogs)dialog.addEventListener("close",()=>{last=performance.now();acc=0;update();});
 $("focus").onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $("playfield").requestFullscreen();}catch{message("Fullscreen is unavailable in this browser. Rotate your device for more drawing space.");}};
-$("focusUndo").onclick=()=>$("undo").click();
-$("focusReset").onclick=()=>$("reset").click();
-$("focusPour").onclick=()=>$("pour").click();
+for(const [id,action] of [["focusUndo","undo"],["focusReset","reset"],["focusPour","pour"]]){
+ const button=$(id);let press=null,lastTouch=-Infinity;
+ button.addEventListener("pointerdown",e=>{press=e.pointerType==="touch"&&e.isPrimary?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;});
+ button.addEventListener("pointercancel",()=>{press=null;});
+ button.addEventListener("pointerup",e=>{
+  const start=press;press=null;
+  if(!start||start.id!==e.pointerId||button.disabled||Math.hypot(e.clientX-start.x,e.clientY-start.y)>14)return;
+  const rect=button.getBoundingClientRect();
+  if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)return;
+  // A fast canvas gesture can suppress the browser's next synthesized click.
+  // Act on the tap itself and ignore its follow-up click to avoid double undo.
+  e.preventDefault();lastTouch=performance.now();$(action).click();
+ });
+ button.onclick=e=>{if(e.detail&&performance.now()-lastTouch<600)return;$(action).click();};
+}
 document.addEventListener("fullscreenchange",()=>{$("focus").textContent=document.fullscreenElement?"⛶ Exit focus":"⛶ Focus";});
 document.addEventListener("keydown",e=>{
  if(dialogs.some(d=>d.open)||/INPUT|TEXTAREA|BUTTON/.test(e.target.tagName))return;
@@ -188,7 +204,11 @@ function frame(now){
     }
    }
   }
-  if(now-hudTime>80){update();hudTime=now;}
+  if(now-hudTime>80){
+   update();hudTime=now;
+   const flowing=phase==="pour"&&!dialogs.some(d=>d.open);
+   audio.setFlow(flowing?(sim.spawned<P.TOTAL?1:sim.particles.some(p=>!p.done&&Math.hypot(p.vx,p.vy)>.65)?.22:0):0);
+  }
   view.render(sim,time);
  }
  requestAnimationFrame(frame);
