@@ -134,7 +134,7 @@
     return allowedPoint(level,...a)&&allowedPoint(level,...b)&&!level.rocks.some(r=>crossesBranch(a,b,r));
   }
   function create(level, lines) {
-    return { level, edges: segments(lines), particles: [], spawned: 0, filled: 0, lost: 0, t: 0, lastFill: 0, active: 0, done: false };
+    return { level, edges: segments(lines), particles: [], spawned: 0, filled: 0, lost: 0, t: 0, lastFill: 0, lastMotion: 0, flowWatch: new Map(), active: 0, stalled: false, done: false };
   }
   function collide(p, edge) {
     if (p.x < Math.min(edge.ax,edge.bx)-6 || p.x > Math.max(edge.ax,edge.bx)+6 ||
@@ -158,7 +158,12 @@
     const size=8,grid=new Map(),live=s.particles.filter(p=>!p.done);
     for(const p of live){
       p.pressureX=0;p.pressureY=0;
-      p.pooling=p.supported||Math.hypot(p.vx,p.vy)<1.2;
+      const speed=Math.hypot(p.vx,p.vy);
+      if(p.poolX===undefined||Math.hypot(p.x-p.poolX,p.y-p.poolY)>8){
+        p.poolX=p.x;p.poolY=p.y;p.poolFrames=0;
+      }else p.poolFrames++;
+      p.compressed=p.poolFrames>=30;
+      p.pooling=p.supported||speed<1.2||p.compressed;
       const key=Math.floor(p.x/size)+","+Math.floor(p.y/size);
       if(!grid.has(key))grid.set(key,[]);grid.get(key).push(p);
     }
@@ -170,22 +175,46 @@
           let dx=p.x-q.x,dy=p.y-q.y,d=Math.hypot(dx,dy);
           if(d>=size)continue;
           if(d<.01){dx=Math.sin(p.id*2.39);dy=1;d=Math.hypot(dx,dy);}
-          const force=(1-d/size)*.16;
+          // Pressure must overcome gravity from all three substeps. The old
+          // weak spring let whole streams compress into hand-drawn corners.
+          const force=(1-d/size)*(p.compressed||q.compressed?.4:.16);
           const fx=dx/d*force,fy=dy/d*force;
           p.pressureX+=fx;p.pressureY+=fy;q.pressureX-=fx;q.pressureY-=fy;
         }
       }
     }
     for(const p of live){
-      const amount=Math.hypot(p.pressureX,p.pressureY),scale=amount>.4?.4/amount:1;
+      const amount=Math.hypot(p.pressureX,p.pressureY),limit=p.compressed?1:.4,scale=amount>limit?limit/amount:1;
       p.vx+=p.pressureX*scale;p.vy+=p.pressureY*scale;
     }
+  }
+  function watchFlow(s) {
+    // Watch each stream between openings. Individual samples can circulate in
+    // a stationary puddle; that is not progress toward the cheetah.
+    const regions=new Map();
+    for(const p of s.particles){
+      if(p.done)continue;
+      const key=p.source+":"+p.gate;
+      if(!regions.has(key))regions.set(key,{count:0,x:0,y:0,minX:p.x,maxX:p.x,minY:p.y,maxY:p.y});
+      const r=regions.get(key);r.count++;r.x+=p.x;r.y+=p.y;
+      r.minX=Math.min(r.minX,p.x);r.maxX=Math.max(r.maxX,p.x);
+      r.minY=Math.min(r.minY,p.y);r.maxY=Math.max(r.maxY,p.y);
+    }
+    for(const [key,r] of regions){
+      r.x/=r.count;r.y/=r.count;const before=s.flowWatch.get(key);
+      if(!before||r.count!==before.count||Math.hypot(r.x-before.x,r.y-before.y)>3||
+        r.minX<before.minX-4||r.maxX>before.maxX+4||r.minY<before.minY-4||r.maxY>before.maxY+4){
+        s.lastMotion=s.t;s.flowWatch.set(key,r);
+      }
+    }
+    for(const key of s.flowWatch.keys())if(!regions.has(key))s.flowWatch.delete(key);
   }
   function step(s) {
     if (s.done) return;
     s.t++;
     // Dense samples are reconstructed into one liquid surface by the renderer.
     if (s.spawned < TOTAL && s.t <= TOTAL / 2) {
+      s.lastMotion=s.t;
       for (let n = 0; n < 2; n++) {
         const id = s.spawned++, source = s.level.sources[id % s.level.sources.length];
         s.particles.push({ id, x: source + Math.sin(id * 2.39) * 4, y: 60 + n * 2,
@@ -217,11 +246,13 @@
         if (p.x < 38 || p.x > WIDTH - 38 || p.y > HEIGHT) { p.done = true; s.lost++; break; }
       }
       if (!p.done) s.active++;
+      else s.lastMotion=s.t;
     }
-    // A few drops can remain in a shallow puddle after the goal is reached.
-    // Finish once delivery settles instead of making the player wait for timeout.
-    const settledWin=s.spawned===TOTAL&&s.filled>=Math.ceil(TOTAL*s.level.target/100)&&s.t-s.lastFill>90;
-    s.done = (s.spawned === TOTAL && s.active === 0) || settledWin || s.t >= s.level.timeLimit;
+    if(s.t%30===0)watchFlow(s);
+    // A closed pocket should offer a retry once it settles. Conversely, a
+    // pause in delivery must not freeze the other monkey's moving stream.
+    s.stalled=s.spawned===TOTAL&&s.active>0&&s.t-s.lastMotion>=150;
+    s.done = (s.spawned === TOTAL && s.active === 0) || s.stalled || s.t >= s.level.timeLimit;
   }
   root.PourPhysics = { WIDTH, HEIGHT, TOTAL, getLevel, create, step, length, allowedPoint, allowedSegment, referencePlan };
 })(typeof module !== "undefined" ? module.exports : globalThis);

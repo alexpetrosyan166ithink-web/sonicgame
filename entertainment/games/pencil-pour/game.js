@@ -110,7 +110,7 @@ function finish(){
  $("resultStars").textContent=won?"★".repeat(stars):"";
  $("resultTitle").textContent=won?"Flow mastered.":"Refine your route.";
  const captured=Math.floor(sim.filled/P.TOTAL*100);
- $("resultText").textContent=won?captured+"% delivered to the cheetah. "+(earned?"+$20 earned. ":"")+"Level "+(index+2)+" is now unlocked.":captured+"% delivered to the cheetah. You need "+level.target+"%. "+(sim.t>=level.timeLimit?"Some water stalled. Make your ramps steeper.":"Catch the stream earlier or adjust the end of a ramp.");
+ $("resultText").textContent=won?captured+"% delivered to the cheetah. "+(earned?"+$20 earned. ":"")+"Level "+(index+2)+" is now unlocked.":captured+"% delivered to the cheetah. You need "+level.target+"%. "+(sim.stalled||sim.t>=level.timeLimit?"Water is trapped. Open a gap in closed pockets or slope your ramps toward the next opening.":"Catch the stream earlier or adjust the end of a ramp.");
  $("resultButton").textContent=won?"Next level →":"Edit route";
  $("resultButton").onclick=()=>won?load(index+1):editRoute();
  $("result").hidden=false;update();$("resultButton").focus({preventScroll:true});
