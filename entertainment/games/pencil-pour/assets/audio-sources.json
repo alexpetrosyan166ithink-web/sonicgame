@@ -1,0 +1,15 @@
+{
+  "tap-fill.wav": {
+    "title": "Water filling cup or glass, kitchen sink 2013",
+    "creator": "TRP",
+    "source": "https://freesound.org/people/TRP/sounds/717453/",
+    "download": "https://cdn.freesound.org/previews/717/717453_97550-hq.mp3",
+    "license": "CC0 1.0 Universal",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "retrieved": "2026-12-07",
+    "sourceStartSeconds": 3,
+    "sourceEndSeconds": 9.5,
+    "durationSeconds": 6.3,
+    "edits": "Selected the steady filling section between the handling transients. Converted to mono 32 kHz PCM16, high-pass 100 Hz and low-pass 6500 Hz, gain 3, and a 200 ms loop crossfade. No synthesized sounds added."
+  }
+}

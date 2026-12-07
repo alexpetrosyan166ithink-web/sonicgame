@@ -41,10 +41,10 @@ export class JungleAudio {
   this.button.setAttribute("aria-pressed",String(this.supported&&this.enabled));
   this.button.dataset.state=playing?"playing":this.enabled?"waiting":"muted";
   this.button.title=!this.supported?"This browser does not support audio":!this.enabled?"Turn on focus music":playing?"Turn off focus music":"Music starts after your first tap";
-  this.waterButton.disabled=!this.supported;
-  this.waterButton.setAttribute("aria-pressed",String(this.supported&&this.waterEnabled));
-  this.waterButton.dataset.state=!this.waterEnabled?"muted":this.context?.state==="running"&&this.flow>0&&!document.hidden?"pouring":"quiet";
-  this.waterButton.title=this.waterEnabled?"Mute pouring sounds":"Turn on pouring sounds";
+  this.waterButton.disabled=!this.supported||!!this.waterLoadFailed;
+  this.waterButton.setAttribute("aria-pressed",String(this.supported&&this.waterEnabled&&!this.waterLoadFailed));
+  this.waterButton.dataset.state=this.waterLoadFailed?"unavailable":!this.waterEnabled?"muted":this.waterSource&&this.context?.state==="running"&&this.flow>0&&!document.hidden?"pouring":"quiet";
+  this.waterButton.title=this.waterLoadFailed?"The pouring sound could not load. Reload to try again.":this.waterEnabled?"Mute pouring sounds":"Turn on pouring sounds";
   this.waterButton.querySelector(".sound-off").style.display=this.waterEnabled?"none":"block";
  }
  async sync(){
@@ -66,25 +66,28 @@ export class JungleAudio {
   }catch{this.pause();}
   this.update();
  }
- createWater(){
-  const ctx=this.context,rate=ctx.sampleRate,length=rate*3,buffer=ctx.createBuffer(1,length,rate),data=buffer.getChannelData(0);
-  let seed=1467,brown=0,phase=0,bubble=0,freq=0;
-  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-  for(let i=0;i<length;i++){
-   const white=random()*2-1;brown=(brown+.035*white)/1.035;
-   if(bubble<.002&&random()<5/rate){bubble=.12+random()*.15;freq=350+random()*650;}
-   phase+=Math.PI*2*freq/rate;freq*=.99998;bubble*=Math.exp(-16/rate);
-   const fade=Math.min(1,i/(rate*.03),(length-1-i)/(rate*.03));
-   data[i]=(white*.16+brown*.7+Math.sin(phase)*bubble)*fade;
+ async createWater(){
+  const ctx=this.context;
+  this.waterGain=ctx.createGain();this.waterGain.gain.value=0;this.waterGain.connect(ctx.destination);
+  this.waterButton.dataset.sample="loading";
+  try{
+   // A trimmed CC0 recording of a tap filling a cup. The loop contains only
+   // steady water, with the handling knocks cut out and no synthetic tones.
+   const response=await fetch(new URL("./assets/tap-fill.wav",import.meta.url));
+   if(!response.ok)throw Error("Pouring sound unavailable");
+   const buffer=await ctx.decodeAudioData(await response.arrayBuffer());
+   if(ctx.state==="closed")return;
+   this.waterSource=ctx.createBufferSource();this.waterSource.buffer=buffer;this.waterSource.loop=true;
+   this.waterSource.connect(this.waterGain);this.waterSource.start();
+   this.waterButton.dataset.sample="recording";
+  }catch{
+   this.waterLoadFailed=true;this.waterButton.dataset.sample="unavailable";
   }
-  this.waterSource=ctx.createBufferSource();this.waterSource.buffer=buffer;this.waterSource.loop=true;
-  const filter=ctx.createBiquadFilter();filter.type="lowpass";filter.frequency.value=2200;
-  this.waterGain=ctx.createGain();this.waterGain.gain.value=0;
-  this.waterSource.connect(filter);filter.connect(this.waterGain);this.waterGain.connect(ctx.destination);this.waterSource.start();
+  this.update();
  }
  setFlow(amount){
   this.flow=amount;
-  if(this.waterGain){const volume=this.waterEnabled&&!document.hidden?amount*.5:0;this.waterGain.gain.setTargetAtTime(volume,this.context.currentTime,volume?.08:.02);}
+  if(this.waterGain){const volume=this.waterEnabled&&!document.hidden?amount*.35:0;this.waterGain.gain.setTargetAtTime(volume,this.context.currentTime,volume?.08:.02);}
   this.update();
  }
  pause(){

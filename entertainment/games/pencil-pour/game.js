@@ -1,5 +1,5 @@
 import { WorkshopView } from "./graphics2d.js?v=6";
-import { JungleAudio } from "./audio.js?v=1";
+import { JungleAudio } from "./audio.js?v=2";
 
 const P=globalThis.PourPhysics,S=globalThis.PourShop,G=globalThis.PourProgress;
 const $=id=>document.getElementById(id),canvas=$("game");

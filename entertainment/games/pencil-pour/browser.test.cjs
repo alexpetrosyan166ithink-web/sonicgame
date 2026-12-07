@@ -69,6 +69,7 @@ const shot=name=>path.join(os.tmpdir(),"pencil-pour-"+name+".png");
   await draw(plan);assert.equal(await page.locator("#strokes").textContent(),plan.length+" of "+maxStrokes+" strokes used");
   await page.locator("#pour").click();
   await page.waitForFunction(()=>document.getElementById("waterSound").dataset.state==="pouring"&&soundEnergy(1)>1e-6);
+  assert.equal(await page.locator("#waterSound").getAttribute("data-sample"),"recording","Pouring uses the downloaded water recording");
   await page.waitForFunction(()=>document.getElementById("game").dataset.drinking==="true");
   await page.screenshot({path:shot("jungle-water"),fullPage:true});
   await page.locator("#levelsOpen").click();
