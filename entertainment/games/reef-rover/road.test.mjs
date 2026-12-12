@@ -6,6 +6,8 @@ import {outing,chatter,conversation} from './friends.js';
 import {floorPlan} from './house.js';
 import {grilling} from './barbecue.js';
 import {profiles} from './worlds.js';
+import {finishDrive} from './drive-test-helper.mjs';
+import {clearCar} from './vehicle.js';
 
 function walkTo(t,key){
  R.walkTo(t,key);
@@ -19,21 +21,21 @@ test('The trip is reversible and parked cars, curbs and the water stay solid',()
  const t=R.startTrip();
  assert.ok(R.nearCar(t));assert.equal(R.sitInCar(t,8),true);
  assert.match(R.navigation(t).destination,/sub/);
- for(let i=0;i<40;i++)R.drive(t,.1,1,1,8);
- assert.ok(t.lane<=3.13);
+ for(let i=0;i<20;i++)R.drive(t,.05,-.5,1,8);
+ assert.ok(clearCar(t.car));
  const parked=[t.lane,t.d];R.drive(t,.1,0,0,8);
  assert.deepEqual([t.lane,t.d],parked);
  assert.equal(t.speed,0);
- R.turnCar(t,8);assert.match(R.navigation(t).destination,/House/);
- R.turnCar(t,8);
- for(let i=0;i<100;i++)R.drive(t,.16,-1,1,8);
+ const pose={...t.car};R.turnCar(t,8);assert.match(R.navigation(t).destination,/House/);
+ assert.deepEqual(t.car,pose,'Changing GPS must never rotate or teleport the car');
+ R.turnCar(t,8);assert.ok(finishDrive(t,8));
  assert.ok(R.atPier(t)&&R.nearCar(t)&&!R.nearSub(t));
  assert.ok(!R.clearFoot(t,R.vehicleX(t),0));
  walkTo(t,'sub');assert.ok(R.nearSub(t));
  for(let i=0;i<9;i++)R.walk(t,.15,1,0);
  assert.ok(t.x<=18.52);
  walkTo(t,'car');assert.ok(R.sitInCar(t,19));
- for(let i=0;i<140;i++)R.drive(t,.1,0,1,19);
+ assert.ok(finishDrive(t,19));
  walkTo(t,'house');assert.ok(R.nearHouse(t));
  walkTo(t,'car');assert.ok(R.nearCar(t));assert.equal(R.sitInCar(t,19),false);
 });

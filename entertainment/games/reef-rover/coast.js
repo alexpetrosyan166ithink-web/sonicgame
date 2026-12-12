@@ -1,65 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {put,mesh,orb,rod,group,batch,sin,cos,PI,TAU,clock} from './models.js';
+import {put,mesh,box,orb,rod,group,batch,sin,cos,PI} from './models.js';
 
-// A shallow, animated water surface over the photographic sand and reef bed.
-// The depth of the surf follows the curve of the beach, in camera coordinates.
-function shoreline(scene){
- const beach=new T.TextureLoader().load('art/beach-open.webp');
- beach.colorSpace=T.SRGBColorSpace;
- const surface=new T.ShaderMaterial({
-  uniforms:{beach:{value:beach},time:clock,day:{value:1}},
-  vertexShader:`
-   uniform float time;
-   varying vec2 shore,world;
-   varying float depth;
-   void main(){
-    vec4 p=modelMatrix*vec4(position,1.);
-    vec4 projected=projectionMatrix*viewMatrix*p;
-    shore=projected.xy*.5+.5;
-    world=p.xz;
-    float coast=.686+.114*shore.y+.067*exp(-pow(abs(shore.y-.618)*6.,2.));
-    coast+=.005*sin(shore.y*31.)+.002*sin(shore.y*97.);
-    depth=shore.x-coast;
-    float swell=.12*sin(world.x*1.92+world.y*.72+time*1.61)
-               +.061*sin(world.x*3.6-world.y*1.4+time*2.33);
-    p.y+=smoothstep(-.045,.05,depth)*(.29+swell);
-    gl_Position=projectionMatrix*viewMatrix*p;
-   }`,
-  fragmentShader:`
-   uniform sampler2D beach;
-   uniform float time,day;
-   varying vec2 shore,world;
-   varying float depth;
-   void main(){
-    vec3 color=texture2D(beach,shore).rgb;
-    if(depth>-.054){
-     float surge=.011*sin(time*1.41+shore.y*9.)+.005*sin(time*2.1-shore.y*23.);
-     float drift=smoothstep(-.052,-.008,depth)*(1.-smoothstep(.01,.066,depth));
-     float a=sin(world.x*4.3+world.y*2.4+time*2.05);
-     float b=sin(world.y*7.6+world.x*1.83-time*2.7+a);
-     float water=smoothstep(-.023,.045,depth);
-     vec2 refraction=vec2(a+b,b-a)*vec2(.0019,.0028)*water;
-     color=texture2D(beach,shore+refraction+vec2(drift*surge,0.)).rgb;
-     float d=depth+surge+.0025*b;
-     float foam=(1.-smoothstep(.001,.012,abs(d)))*(.37+.16*a+.13*b);
-     float crest=sin(96.*depth+time*3.2+a*.7+.5*b);
-     float sparkle=smoothstep(.87,1.,.5*(a+b))*smoothstep(.23,.93,crest);
-     float ring=length((world-vec2(14.42,1.2))*vec2(1.,.57));
-     float wake=smoothstep(.75,1.,sin(14.*ring-3.6*time+.55*b))*(1.-smoothstep(1.,2.1,ring));
-     color*=1.+water*(.17*crest+.07*b);
-     color+=vec3(.73,.97,1.)*(foam+water*(sparkle*.84+.21*wake));
-    }
-    gl_FragColor=vec4(color*mix(vec3(.042,.088,.2),vec3(.91,.94,.97),day),1.);
-    #include <colorspace_fragment>
-   }`
- });
- const plane=mesh(scene,new T.PlaneGeometry(120,110,180,140),surface,0,-.83,0);
- plane.rotation.x=-PI/2;
- return (light,ground)=>{
-  surface.uniforms.day.value=light;
-  plane.position.y=ground-.83;
- };
-}
 
 function gull(scene){
  const bird=group(scene),body=new T.Group();
@@ -88,8 +29,44 @@ function gull(scene){
  bird.traverse(o=>{if(o.isMesh)o.castShadow=true});
  return {bird,wings};
 }
+function houseRoads(scene){
+ const root=group(scene),g=new T.Group();
+ const grass=new T.MeshLambertMaterial({color:0x8aaf69});
+ grass.onBeforeCompile=s=>{
+  s.vertexShader='varying vec3 groundPoint;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ngroundPoint=position;');
+  s.fragmentShader='varying vec3 groundPoint;\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nfloat n=fract(sin(dot(floor(groundPoint.xz*90.),vec2(37.1,91.7)))*43321.);diffuseColor.rgb*=.92+.16*n;');
+ };
+ mesh(root,new T.PlaneGeometry(200,180),grass,0,-.21,0).rotation.x=-PI/2;
+ const asphalt=0x4c5965,sidewalk=0xcfc9b9;
+ // The driveway joins the road along the entrance and the Garden Road loop.
+ for(const [x,z,w,l] of [[-4,10,64,8],[23,-1,8,82],[-32,1,8,26]]){
+  box(g,sidewalk,x,-.115,z,w+2.2,.15,l+2.2);
+  box(g,asphalt,x,-.025,z,w,.13,l);
+ }
+ for(let x=-35;x<27;x+=3.5){
+  if(Math.abs(x+32)<5||Math.abs(x-23)<5)continue;
+  box(g,0xf7df93,x,.047,10,1.9,.018,.095);
+  for(const z of [6.23,13.77])box(g,0xe6e5d9,x,.048,z,3.52,.02,.08);
+ }
+ for(let z=-40;z<39;z+=3.5){
+  if(Math.abs(z-10)<6)continue;
+  box(g,0xf6db91,23,.05,z,.1,.02,1.9);
+  for(const x of [19.23,26.77])box(g,0xe6e5d9,x,.05,z,.08,.02,3.52);
+ }
+ // The former waterside dock is now a solid patio beside the entrance road.
+ box(g,0xdac8aa,13,-.12,.3,8,.22,9.3);
+ for(let i=0;i<8;i++)for(let j=0;j<9;j++)box(g,0xb5a990,9.7+i,.002,-3.7+j,.02,.012,.99);
+ for(let z=-24;z<30;z+=13){
+  const x=29.5;
+  rod(g,0x546679,[x,0,z],[x,5.7,z],.08);
+  rod(g,0x546679,[x,5.7,z],[x-2.4,5.7,z],.06);
+  box(g,0xf7eed3,x-2.4,5.63,z,.77,.15,.28);
+ }
+ const surface=put(root,batch(g));surface.receiveShadow=true;
+ return (_day,ground)=>{root.position.y=ground};
+}
 export function coast(scene){
- const setDay=shoreline(scene);
+ const setDay=houseRoads(scene);
  const birds=Array.from({length:4},()=>gull(scene));
  // Wide, banked circuits over the water, with long glides between wing beats.
  return (t,day,ground=0)=>{

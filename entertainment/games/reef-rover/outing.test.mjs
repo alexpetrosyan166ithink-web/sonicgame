@@ -4,6 +4,7 @@ import * as P from './progress.js';
 import * as R from './road.js';
 import {buyFood,useFood,enterStore,leaveStore} from './groceries.js';
 import {invite,inviteToBBQ,crewAction} from './friends.js';
+import {finishDrive} from './drive-test-helper.mjs';
 
 test('A fish or shark can go back from the aquarium to the sack with its original scan and weight',()=>{
  for(const [world,id] of [[1,'reef'],[1,'queen'],[2,'beauty']]){
@@ -48,7 +49,7 @@ test('Market stop works in each direction, purchases persist and groceries can b
   for(let i=0;i<60;i++)R.walk(t,.1,0,0);
   assert.ok(R.sitInCar(t,9));
   assert.equal(R.navigation(t).destination,'Coral Market');
-  for(let i=0;i<100;i++)R.drive(t,.1,0,1,9);
+  assert.ok(finishDrive(t,9));
   assert.ok(R.atMarket(t));assert.ok(!R.nearHouse(t));assert.ok(!buyFood(s,'apple'));
   R.walkTo(t,'shopDoor');
   for(let i=0;i<50;i++)R.walk(t,.1,0,0);
@@ -59,7 +60,7 @@ test('Market stop works in each direction, purchases persist and groceries can b
   leaveStore(t);
   R.walkTo(t,'car');for(let i=0;i<50;i++)R.walk(t,.1,0,0);
   assert.ok(R.sitInCar(t,9));assert.equal(t.dir,pier?-1:1);
-  for(let i=0;i<100;i++)R.drive(t,.1,0,1,9);
+  assert.ok(finishDrive(t,9));
   assert.equal(t.d,pier?0:R.length);
   s.trip=null;assert.ok(useFood(s,'apple',true));assert.ok(!useFood(s,'apple',true));
   assert.deepEqual(s.bonds,[1,1]);assert.equal(s.food.corn,1);

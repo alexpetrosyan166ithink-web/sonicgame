@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {box,rod,mesh,put,group,canvasTexture,batch,PI,TAU,sin,cos} from './models.js';
 import {streets,point,busStops,junctions,destinations,routePoint,signal,clamp,upcoming,hazards} from './city.js';
+import {driver,driveNPC} from './drivers.js';
 
 const white=0xfff6de,navy=0x123449,metal=0x435664,glass=0x266788,slate=0x525f6b,red=0xdc3632;
 const leaf=new T.IcosahedronGeometry(1,0);
@@ -166,7 +167,7 @@ function roadGrid(scene){
   const segment=(d,side,width,len,y,h,color)=>{
    const {x,z}=point(road,d,side);return box(g,color,x,y,z,west?len:width,h,west?width:len);
   };
-  const max=road==='harbor'?200:r.max,mid=(max+r.min)/2,span=max-r.min;
+  const max=road==='harbor'?200:r.max,mid=(max+r.min)/2,span=max-r.min+9.6;
   segment(mid,0,10,span,.017,.052,0x5e676e);
   for(const side of [-1,1])segment(mid,side*6.48,3,span,-.004,.066,0xd3c5ad);
   for(let i=r.min+2;i<max;i+=4){
@@ -286,7 +287,7 @@ function transit(scene){
  build(scene,g);
  const train=Array.from({length:4},(_,i)=>put(scene,vehicle('train',i%2?0x0989a5:0xf5c14a)));
  const buses=['palm','civic'].map((road,i)=>({road,obj:put(scene,vehicle('bus',i?0xffad1a:0x159c8f)),stops:busStops.filter(b=>b[0]===road).map(a=>a[1]).sort((a,b)=>a-b)}));
- return time=>{
+ const animate=time=>{
   const u=(time+4)%34,at=u<15?-68+186*(1-(1-u/15)**2):u<21?118:118+170*((u-21)/13)**2;
   train.forEach((train,i)=>train.position.set(-164,5.213,-at-i*12.25));
   for(const [i,b] of buses.entries()){
@@ -296,8 +297,10 @@ function transit(scene){
    b.obj.position.set(-streets[b.road].at+dir*3.5,.032,-d);b.obj.rotation.y=dir>0?0:PI;
   }
  };
+ animate.cars=()=>buses.map(b=>({x:b.obj.position.x,z:b.obj.position.z,yaw:b.obj.rotation.y,w:1.25,l:3.85,id:'bus'}));
+ return animate;
 }
-export function district(scene){
+export function district(scene,car){
  roadGrid(scene);highlands(scene);
  for(const site of destinations.slice(3))building(scene,site);
  for(const [i,x] of [-32,-54,-98,-124,-184].entries())for(let j=0;j<7;j++){
@@ -305,6 +308,7 @@ export function district(scene){
   if(x===-98&&d===194)continue;
   tower(scene,x,-d,i*7+j);
  }
+ for(const [i,x] of [27,47].entries())for(const [j,d] of [4,57,80].entries())tower(scene,x,-d,i*3+j);
  const lights=junctions.map(j=>intersection(scene,j));
  const moveTransit=transit(scene);
  const g=new T.Group();
@@ -314,29 +318,25 @@ export function district(scene){
   for(let x of [-62,-134])tree(g,x,-d,.78+(i%3)*.136);
  }
  build(scene,g);
- const patrol=put(scene,vehicle('police',0xf5faff));
- const drivers=['coast','palm','civic','bay','harbor','lake'].map((road,i)=>{
-  const dir=i%2?1:-1;
-  return {road,dir,d:streets[road].min+13+i*7,clock:0,obj:put(scene,vehicle('auto',[0x4c80de,0xe3e9f3,0xff8227,0xa15570,0x36b87a,0xdad8ab][i]))};
- });
+ const patrol=put(scene,car.traffic(0xf5faff,'POLICE',true));
+ const drivers=Array.from({length:6},(_,i)=>({...driver(i),obj:put(scene,car.traffic([0x235dc7,0xe3e9f3,0xe76b17,0x853c63,0x16866c,0x363e4b][i],'AZ '+(101+i)))}));
  const firetruck=put(scene,vehicle('bus',0xd7372c),-78.2,.02,-86);
  firetruck.scale.setScalar(.82);
  return (t,time,dt,player)=>{
   lights.forEach(fn=>fn(t.clock||0));moveTransit(time);
+  const positions=drivers.map(a=>({...routePoint(a),w:1.12,l:2.44}));
   for(const a of drivers){
-   const r=streets[a.road];a.street=a.road;a.clock=t.clock||0;
-   const info=upcoming(a);
-   const wait=info&&info.gap<1.2&&(info.color==='red'||info.color==='stop'&&a.pause<1);
-   if(wait)a.pause+=dt;
-   else{a.d+=dt*a.dir*7;if(!info||info.gap>3)a.pause=0}
-   if(a.d<(r.min+1)||a.d>Math.min(165,r.max)-1){a.dir*=-1;a.d=clamp(a.d,r.min+1,Math.min(165,r.max)-1)}
-   const p=point(a.road,a.d,2.53*a.dir),gap=Math.hypot(p.x-player.x,p.z-player.z);
-   a.obj.position.set(p.x,.055,p.z);a.obj.rotation.y=p.yaw+(a.dir<0?PI:0);a.obj.visible=gap<98&&gap>5;
+   const p=driveNPC(a,dt,t.clock||0,[player,...positions.filter((_,i)=>drivers[i]!==a),...moveTransit.cars()]);
+   a.obj.position.set(p.x,.055,p.z);a.obj.rotation.y=p.yaw;a.obj.visible=Math.hypot(p.x-player.x,p.z-player.z)<120;
+   a.obj.roll(dt,a.speed,true,p.steer);
   }
   if(t.police){
    const p=routePoint(t,-(5.8+Math.max(0,3-t.police.age)*1.7),t.lane-t.dir*2.87);
    patrol.position.set(p.x,(p.y||0)+.066,p.z);patrol.rotation.y=p.yaw;
   }else{patrol.position.set(-150.36,.027,-83.3);patrol.rotation.y=0}
   patrol.beacons.forEach((m,i)=>m.material.color.set(t.police&&Math.floor(time*5)%2===i?0xffffff:i?0xff1737:0x2752ff));
+  patrol.roll(dt,t.police?t.speed:0,true);
+  return [...drivers.map(a=>({x:a.obj.position.x,z:a.obj.position.z,yaw:a.obj.rotation.y,w:1.12,l:2.44,id:'traffic'})),...moveTransit.cars(),
+   ...(!t.police?[{x:patrol.position.x,z:patrol.position.z,yaw:patrol.rotation.y,w:1.12,l:2.44,id:'police'}]:[])];
  };
 }

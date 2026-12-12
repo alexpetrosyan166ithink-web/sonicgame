@@ -1,11 +1,13 @@
 // North and west are positive road distances. All roads meet at named
 // intersections shared by the GPS, traffic signals, cars and city models.
 export const streets={
- coast:{name:'Coast Road',axis:'north',at:0,min:0,max:132},
+ coast:{name:'Coast Road',axis:'north',at:0,min:-12,max:132},
+ garden:{name:'Garden Road',axis:'north',at:-72,min:-12,max:102},
+ homeway:{name:'House Lane',axis:'west',at:-12,min:-72,max:0},
  palm:{name:'Palm Avenue',axis:'north',at:72,min:-14,max:204},
  civic:{name:'Civic Boulevard',axis:'north',at:144,min:-14,max:204},
- bay:{name:'Bay Street',axis:'west',at:30,min:0,max:144},
- harbor:{name:'Harbor Drive',axis:'west',at:102,min:0,max:1360},
+ bay:{name:'Bay Street',axis:'west',at:30,min:-72,max:144},
+ harbor:{name:'Harbor Drive',axis:'west',at:102,min:-72,max:1360},
  lake:{name:'Lake Street',axis:'west',at:174,min:72,max:144}
 };
 export const destinations=[
@@ -24,13 +26,16 @@ export const destinations=[
  ['park','Fountain Park','bay',109,'park','🌳','Fountains, gardens and fresh air'],
  ['cafe','Pier Café','harbor',31,'cafe','☕','Sandwiches, drinks and ice cream'],
  ['garage','Auto Garage','harbor',111,'garage','🔧','Set up your car'],
- ['beach','Sunset Point','harbor',1330,'view','🌅','Take the long bridge for a 200 mph drive']
+ ['beach','Sunset Point','harbor',1330,'view','🌅','Take the long bridge for a 200 mph drive'],
+ ['courtyard','House Road Loop','homeway',-36,'park','🏡','Drive the streets beside your house and parking'],
+ ['garden','Garden Square','garden',60,'park','🌳','Reach the city by the new residential roads']
 ].map(([id,name,road,d,kind,icon,info])=>({id,name,road,d,kind,icon,info}));
 export const byId=Object.fromEntries(destinations.map(place=>[place.id,place]));
 export const junctions=[
  ['coast','bay','light'],['coast','harbor','light'],
  ['palm','bay','stop'],['palm','harbor','light'],['palm','lake','stop'],
- ['civic','bay','stop'],['civic','harbor','light'],['civic','lake','stop']
+ ['civic','bay','stop'],['civic','harbor','light'],['civic','lake','stop'],
+ ['coast','homeway','stop'],['garden','homeway','stop'],['garden','bay','light'],['garden','harbor','stop']
 ].map(([n,w,rule],id)=>({id,n,w,rule,x:-streets[n].at,z:-streets[w].at,at:{[n]:streets[w].at,[w]:streets[n].at}}));
 export const busStops=[['palm',8],['palm',66],['palm',144],['civic',114],['civic',61],['civic',7]];
 export const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
@@ -95,16 +100,32 @@ export const legSign=leg=>Math.sign(leg.to-leg.from);
 export function nextTurn(t){
  const next=t.route?.[t.leg+1];
  if(!next)return;
- const a=point(currentRoad(t),t.route[t.leg].to).yaw+(t.dir<0?Math.PI:0);
+ const a=point(t.route[t.leg].road,t.route[t.leg].to).yaw+(legSign(t.route[t.leg])<0?Math.PI:0);
  const b=point(next.road,next.from).yaw+(legSign(next)<0?Math.PI:0);
  return Math.sin(b-a)>0?'Left':'Right';
 }
 export function routePoint(t,offset=0,side=t.lane){
+ if(t.car){
+  if(!offset)return {...t.car};
+  const trail=t.trail||[];
+  let left=Math.abs(offset),last=t.car;
+  for(let i=trail.length-1;i>=0;i--){
+   const p=trail[i],distance=Math.hypot(last.x-p.x,last.z-p.z);
+   if(distance>=left&&distance>0){
+    const u=left/distance,a=Math.atan2(Math.sin(p.yaw-last.yaw),Math.cos(p.yaw-last.yaw));
+    return {x:last.x+(p.x-last.x)*u,z:last.z+(p.z-last.z)*u,y:(last.y||0)+((p.y||0)-(last.y||0))*u,yaw:last.yaw+a*u,pitch:p.pitch||0};
+   }
+   left-=distance;last=p;
+  }
+  // Before a trail exists, line up behind the parked player.
+  const p=last;
+  return {...p,x:p.x+left*Math.sin(p.yaw),z:p.z+left*Math.cos(p.yaw)};
+ }
  let n=t.leg||0,leg=t.route?.[n],dir=t.dir||1,d=t.d+offset*dir;
  if(!leg||t.mode!=='drive'){
   const p=point(currentRoad(t),d,side);
   p.pitch=(p.pitch||0)*dir;
-  p.yaw+=dir<0?Math.PI:0;return p;
+  p.yaw=t.parkYaw??(p.yaw+(dir<0?Math.PI:0));return p;
  }
  while((d-leg.to)*dir>0&&t.route[n+1]){
   const extra=(d-leg.to)*dir;
@@ -171,13 +192,22 @@ export function traffic(t,dt,before,velocity){
 }
 export function patrol(state,dt){
  const t=state.trip,p=t?.police;
+ if(t?.custody){
+  t.custody.remaining=Math.max(0,t.custody.remaining-dt);
+  if(!t.custody.remaining){
+   t.custody=null;t.mode='foot';t.grace=12;t.speeding=0;
+   return {type:'released'};
+  }
+  return;
+ }
  if(!p)return;
  p.age+=dt;
  p.stopped=Math.abs(t.speed)<.1?p.stopped+dt:0;
- if(p.stopped>=1.35){
-  state.warnings=(state.warnings||0)+1;
-  state.lastWarning=p.reason;
-  t.police=null;t.grace=2;t.speeding=0;
-  return p.reason;
+ if(p.stopped>=1.35||p.age>=24){
+  state.arrests=(state.arrests||0)+1;
+  state.lastArrest=p.reason;
+  t.police=null;t.speeding=0;t.speed=0;
+  t.custody={reason:p.reason,remaining:7};
+  return {type:'arrest',reason:p.reason};
  }
 }

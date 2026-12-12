@@ -13,7 +13,7 @@ export const rooms=[
 ];
 export const activity={
  Kitchen:'Cook',Aquarium:'Fish tank',Lounge:'Talk to friends','Dining room':'Share a meal',
- Bedroom:'Sleep',Workshop:'Gear shop',Library:'Open index','Music room':'Play piano',Sunroom:'Watch the sea',
+ Bedroom:'Sleep',Workshop:'Gear shop',Library:'Open index','Music room':'Play piano',Sunroom:'Plan a dive',
  'Stairs up':'Go upstairs','Stairs down':'Go downstairs','Upstairs kitchen':'Cook upstairs',
  Hall:'Daily quests','Upper hall':'Daily quests',Dock:'Dock BBQ',Parking:'Go to car',
  'Nia’s room':'Check on Nia','Kai’s room':'Check on Kai'

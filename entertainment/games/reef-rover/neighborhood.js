@@ -203,11 +203,14 @@ export function neighborhood(scene){
  ribbon(scene,-8.1,-5,.012,new T.MeshLambertMaterial({color:0xd2c3ac}));
  ribbon(scene,5,9.32,.012,new T.MeshLambertMaterial({color:0xe0d1b7}));
  box(scene,0x87ae65,-106,-.312,-66,208,.46,376).receiveShadow=true;
+ // Dry residential land links the house streets to the east city loop.
+ // The sea begins beyond Harbor Drive and remains around the marina.
+ box(scene,0x8bab63,48,-.31,-40,96,.46,145).receiveShadow=true;
  ribbon(scene,8.1,11.23,-.083,new T.MeshLambertMaterial({color:0xffca80}));
  box(scene,0xf5cc86,4,-.457,-66,18,.762,376).receiveShadow=true;
  const stone=new T.IcosahedronGeometry(1,1);
  for(let i=0;i<31;i++){
-  if(i%2===0)continue;
+  if(i%2===0||-191+i*11.5> -117)continue;
   const x=i%2?72:-54,z=-191+i*11.5;
   mesh(scene,stone,i%2?0x4f9d87:0x76a65e,x,-1,z).scale.set(17+cos(i)*11,5+6*(sin(i*7)+1),22);
  }
@@ -262,9 +265,9 @@ export function neighborhood(scene){
    const curb=box(rails,i%4?0xcfc8b1:0xf8ebd6,x+5.126*side,.074,-i,.274,.134,2.164);
    curb.rotation.y=-Math.atan(slope(i));
    if(Math.abs(i)<10||Math.abs(i-length)<5)curb.position.y=-.075;
-   if(side<0&&(Math.abs(i-30)<7||Math.abs(i-102)<7))curb.position.y=-.1;
+   if([30,102,-12].some(d=>Math.abs(i-d)<7))curb.position.y=-.1;
   }
-  if(i<length-18){
+  if(i<length-18&&![30,102,-12].some(d=>Math.abs(i-d)<9)){
    rod(rails,0x9f6a3e,[x+8.81,-.1,-i],[x+8.81,.84,-i],.121);
    rod(rails,ivory,[x+8.81,.692,-i],[roadX(i+2)+8.81,.692,-i-2],.048);
    if(i%12===0){

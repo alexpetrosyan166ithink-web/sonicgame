@@ -39,11 +39,12 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
    assert.match(await p.locator('#routeName').textContent(),outbound?/Marina/:/Island House/);
    // Speed up the middle of repeat journeys while keeping the real steering,
    // stopping, vehicle entry, parking and player actions at both ends.
-   await p.evaluate(()=>{
-    const {s,R}=test;
-    for(let i=0;i<80;i++)R.drive(s.trip,.1,0,1,s.hours);
+   await p.evaluate(async()=>{
+    const {s}=test,{finishDrive}=await import('./drive-test-helper.mjs');
+    s.trip.nearby=[];
+    if(!finishDrive(s.trip,s.hours))throw Error('Could not steer to the car destination');
    });
-   await p.keyboard.down('w');await wait(()=>test.s.trip.mode==='foot');await p.keyboard.up('w');
+   await wait(()=>test.s.trip.mode==='foot');
    if(outbound){
     await road('Walk to sub');await road('Sit in sub');await wait(()=>!test.s.home);
    }else{

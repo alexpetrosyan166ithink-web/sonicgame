@@ -4,10 +4,12 @@ import {human} from './house.js';
 import {paints} from './catalog.js';
 import {coupe} from './coupe.js';
 import {neighborhood} from './neighborhood.js';
-import {atPier,atHouse,atMarket,baseX,nearDoor,nearCar,nearHouse,nearSub,subX,walk,drive,clearFoot} from './road.js';
+import {atPier,atHouse,atMarket,baseX,nearDoor,nearCar,nearHouse,nearSub,subX,walk,drive,clearFoot,canPark} from './road.js';
+import {sensors,nearest} from './vehicle.js';
 import {companions} from './friends.js';
 import {point,currentRoad,routePoint,placeAt,clamp} from './city.js';
 import {district} from './district.js';
+import {followCar} from './drivers.js';
 import {nearShelf,sections} from './groceries.js';
 
 export function town(renderer,s,footstep){
@@ -28,7 +30,8 @@ export function town(renderer,s,footstep){
  });
  const headlamps=put(car,new T.SpotLight(0xfff6d8,0,28,.48,.72,1.35),0,.74,-2.41);
  headlamps.target=group(car,0,0,-9);
- const activity=district(scene);
+ const activity=district(scene,car);
+ const officer=put(scene,human(0x1e3656,0x282c32,0xba8a68));officer.scale.setScalar(.78);
  const marker=new T.Vector3();
  let t=0,orientation,previous;
  function frame(trip,x,z,y=0){
@@ -49,23 +52,32 @@ export function town(renderer,s,footstep){
    trip.timer+=dt;if(trip.timer>1.24)event='sail';
   }
   const driving=trip.mode==='drive',pier=atPier(trip);
+  if(!trip.escorts)trip.escorts=companions.map((_,i)=>{
+   if(driving&&!atHouse(trip)){
+    const car=routePoint(trip,-7*(i+1)),r=nearest(car.x,car.z,currentRoad(trip),car.yaw);
+    return {mode:'drive',street:r.road,d:r.d,lane:r.lane,dir:trip.dir||1,car,speed:0,trail:[]};
+   }
+   const house=atHouse(trip),d=house?(i?5.86:-5.86):trip.d+(pier?-1:1)*7*(i+1);
+   return {mode:'drive',street:currentRoad(trip),d,lane:house?-5.88:-3.3,dir:trip.dir||1,parkYaw:house?-PI/2:null,speed:0};
+  });
   const pose=routePoint(trip),{x,z,yaw}=pose,h=pose.y||0;
-  const desired=yaw+(!driving&&pier?PI:0);
+  const desired=yaw;
   if(previous!==trip||orientation===undefined)orientation=desired;
   else orientation+=Math.atan2(sin(desired-orientation),cos(desired-orientation))*(1-Math.exp(-dt*12));
   previous=trip;
   car.position.set(x,h+.063+(trip.bump>0?.074*sin(t*21):0),z);
-  car.rotation.set(pose.pitch,orientation-(driving?trip.steer*clamp(trip.speed*.012,-.16,.16):0),0,'YXZ');
+  car.rotation.set(pose.pitch||0,orientation,0,'YXZ');
   car.drive(dt,trip.speed,trip.steer,driving,day<.5||trip.lights,s.crew.filter(i=>s.riding.includes(i)));
   otherCars.forEach((model,i)=>{
    const joins=s.hours<19&&!(s.crew.includes(i)&&s.riding.includes(i));
    model.visible=joins||atHouse(trip);if(!model.visible)return;
    const behind=trip.police?14:7;
-   const p=driving&&joins?routePoint(trip,-behind-i*7,trip.lane):
-    atHouse(trip)?point('coast',i?5.86:-5.86,-5.88):point(currentRoad(trip),trip.d+(pier?-1:1)*7*(i+1),-6.45);
+   const p=driving&&joins?followCar(trip.escorts[i],trip,dt,behind+i*7,
+    [pose,...(trip.nearby||[]).filter(o=>o.id!=='friend'),...otherCars.filter((m,j)=>j!==i&&m.visible).map(m=>({x:m.position.x,z:m.position.z,yaw:m.rotation.y}))]):
+    atHouse(trip)?point('coast',i?5.86:-5.86,-5.88):point(currentRoad(trip),trip.d+(pier?-1:1)*7*(i+1),-3.3);
    model.position.set(p.x,(p.y||0)+.071,p.z);
-   model.rotation.set(p.pitch||0,p.yaw+(pier&&!driving?PI:0),0,'YXZ');
-   model.roll(dt,driving?trip.speed:0,driving&&joins);
+   model.rotation.set(p.pitch||0,atHouse(trip)&&!driving?-PI/2:p.yaw+(!driving&&trip.dir<0?PI:0),0,'YXZ');
+   model.roll(dt,driving?trip.escorts[i].speed:0,driving&&joins,trip.escorts[i].wheel||0);
   });
   friends.forEach((friend,i)=>{
    friend.visible=!driving&&s.crew.includes(i)&&!(trip.mode==='board'&&trip.timer>.98);
@@ -94,7 +106,10 @@ export function town(renderer,s,footstep){
    }else if(!trip.walk&&!mx&&!my)avatar.rotation.y=pier?-.43:point(currentRoad(trip),trip.d).yaw+.33;
   }
   street(t,day,paints[s.paint][1],x< -190);
-  activity(trip,t,dt,pose);
+  trip.nearby=[...activity(trip,t,dt,pose),...otherCars.filter(m=>m.visible).map(m=>({x:m.position.x,z:m.position.z,yaw:m.rotation.y,w:1.12,l:2.44,id:'friend'}))];
+  if(driving)trip.sensor=sensors(trip);
+  officer.visible=trip.mode==='custody';
+  if(officer.visible){officer.position.copy(frame(trip,trip.x-.9,trip.z+1.2,.075));officer.rotation.y=PI}
   sky.intensity=.63+day*.94;
   sky.color.set(0x92aeff).lerp(new T.Color(0xe6f7ff),day);sun.intensity=.36+day*1.97;
   sun.position.set(x+11,h+21,z+8);sun.target.position.set(x,h,z);
@@ -106,6 +121,10 @@ export function town(renderer,s,footstep){
    const height=rear?3.74:wide?7.01:3.33+vel*1.27;
    const a=wide&&!rear?yaw+.18:yaw;
    cam.position.set(x+follow*sin(a),h+height-follow*Math.sin(pose.pitch),z+follow*cos(a));
+   if(currentRoad(trip)==='coast'&&trip.d<10&&x<1.5){
+    const u=clamp((1.5-x)/4,0,1);
+    cam.position.lerp(new T.Vector3(x+8,h+7,z+10),u);
+   }
    const focus=rear?-4.4:wide?-1.17:3.26;
    cam.lookAt(x-focus*sin(yaw),h+1.11+focus*Math.sin(pose.pitch),z-focus*cos(yaw));
    cam.fov=rear?59:wide?57:49+vel*11;
@@ -146,7 +165,8 @@ export function roadActions(t,night){
   const shelf=nearShelf(t);
   return ['browse',shelf<0?'All groceries':sections[shelf],'exitShop','Leave store'];
  }
- if(t.mode==='drive')return ['turnCar',night?'Go home':'Turn around'];
+ if(t.mode==='custody')return ['boarding','At the police station'];
+ if(t.mode==='drive')return [canPark(t)?'parkCar':'slowPark',canPark(t)?'Park / Get out':t.police?'Pull over':Math.abs(t.speed)<4?'Clear the junction':'Slow down to park'];
  if(t.mode==='board')return ['boarding','Boarding…'];
  if(t.police)return ['boarding','Traffic stop…'];
  if(t.walk)return ['cancelWalk','Walking…'];

@@ -41,6 +41,8 @@
       <button id="marketGPS" class="glass" data-go="marketGPS">Groceries</button>
       <button id="cityGPS" class="glass" data-go="cityGPS">City map</button>
       <div id="traffic" class="glass" role="status" hidden></div>
+      <div id="proximity" class="glass" role="status" hidden></div>
+      <div id="custody" class="glass" role="status" hidden></div>
       <div id="carTools" hidden>
         <button data-go="camera" class="glass">Rear view</button>
         <button data-go="lights" class="glass">Lights</button>
@@ -48,6 +50,11 @@
         <button data-go="limit" class="glass">Limit on</button>
       </div>
       <button id="brake" class="glass" hidden>Brake</button>
+      <div id="steering" hidden aria-label="Car controls">
+        <button id="turnLeft" class="glass" aria-label="Hold to turn left">← Left</button>
+        <button id="turnRight" class="glass" aria-label="Hold to turn right">Right →</button>
+        <button id="reverse" class="glass" aria-label="Hold to reverse">↓ Reverse</button>
+      </div>
       <div id="driveTools">
         <button class="glass" id="otherAction"></button>
         <button class="primary" id="roadAction"></button>

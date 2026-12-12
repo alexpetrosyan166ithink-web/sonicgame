@@ -3,6 +3,7 @@
 const fixed={
  region:'M',time:'P',audio:'N',store:'O',worlds:'V',crew:'C',
  roadAction:'E',otherAction:'F',pedal:'W',waypoint:'E',marketGPS:'G',cityGPS:'M',brake:'B',
+ turnLeft:'A',turnRight:'D',reverse:'S',
  rise:'U',sink:'X',place:'R',tip:'T',use:'E',sit:'Z',launch:'F',scan:'E',
 };
 const actions={home:'H',sound:'N',oceans:'M',paint:'G',pause:'P',shop:'O',index:'I',quests:'J',

@@ -1,4 +1,4 @@
-import {destinations,byId,junctions,streets,busStops,point,currentRoad,routeTo,placeAt,limit,mph,clamp,nextHazard,upcoming} from './city.js';
+import {destinations,byId,junctions,streets,busStops,point,currentRoad,routePoint,routeTo,placeAt,limit,mph,clamp,nextHazard,upcoming} from './city.js';
 import {target} from './road.js';
 
 const mapX=x=>x< -172?38+(x+172)*.018:210+x;
@@ -41,8 +41,8 @@ export function mapMarkup(t,goal){
    dot([x,y],5.9,p.id===goal.id?'#f09a19':'#0c5578')+'<text x="'+x+'" y="'+(y+2.35)+'" text-anchor="middle" font-size="6.8" fill="white">'+(i+1)+'</text></g>';
  }).join('');
  const blocks=Array.from({length:3},(_,i)=>Array.from({length:2},(_,j)=>'<rect x="'+(76+j*72)+'" y="'+(52+i*72)+'" width="52" height="54" rx="5" fill="'+(i===2?'#8ac4a0':'#499e96')+'"/>').join('')).join('');
- return '<div class="atlas"><div><svg id="cityMap" role="img" aria-label="Port Azure streets. Tap a place or a road." viewBox="0 0 240 246">'+
-  '<rect width="240" height="246" rx="8" fill="#106692"/><rect x="48" y="-2" width="173" height="259" rx="14" fill="#75bb99"/>'+blocks+
+ return '<div class="atlas"><div><svg id="cityMap" role="img" aria-label="Port Azure streets. Tap a place or a road." viewBox="0 0 326 246">'+
+  '<rect width="326" height="246" rx="8" fill="#106692"/><rect x="48" y="-2" width="261" height="259" rx="14" fill="#75bb99"/>'+blocks+
   roads.map(p=>line(p,'#376070',7)).join('')+roads.map(p=>line(p,'#d7e7dc',4.3)).join('')+
   busStops.map(([r,d])=>dot(coords(point(r,d,5)),1.84,'#ffae2c')).join('')+
   (preview.length?line(preview,'#04405f',5)+line(preview,'#15f6d7',3.1):'')+
@@ -61,7 +61,7 @@ export function mapClick(svg,e){
 }
 export function drawGps(canvas,t){
  const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
- const here=point(currentRoad(t),t.d),scale=here.x< -220?.68:1.54;
+ const here=routePoint(t),scale=here.x< -220?.68:1.54;
  c.clearRect(0,0,w,h);
  const draw=(list,col,width)=>{
   c.beginPath();c.strokeStyle=col;c.lineWidth=width;c.lineCap='round';c.lineJoin='round';
@@ -72,7 +72,7 @@ export function drawGps(canvas,t){
  const line=[here];
  if(t.route)for(const leg of t.route.slice(t.leg))line.push(point(leg.road,leg.to));
  draw(line,'#4cf4c9',8);
- c.save();c.translate(w/2,h/2);c.rotate(-here.yaw+(t.dir<0?Math.PI:0));
+ c.save();c.translate(w/2,h/2);c.rotate(-here.yaw);
  c.fillStyle='#fc4755';c.strokeStyle='white';c.lineWidth=2;
  c.beginPath();c.moveTo(0,-13);c.lineTo(-10,9);c.lineTo(0,5);c.lineTo(10,9);c.closePath();c.fill();c.stroke();c.restore();
 }
@@ -101,7 +101,7 @@ export function dash(canvas,t){
  c.font='900 21px Nunito,Arial';c.fillStyle='#ffe48c';c.fillText('MPH   ·   LIMIT '+max,0,43);c.restore();
 }
 export function alertText(t){
- if(t.police)return ['police','🚓 '+t.police.reason+' · '+(t.police.stopped?'Stay stopped':'Release Drive to stop')];
+ if(t.police)return ['police','🚓 '+t.police.reason+' · '+(t.police.stopped?'Stay stopped · Officer approaching':'Pull over · Police pursuit')];
  if(t.bump>0)return ['stop','Obstacle · Slow down'];
  const hazard=nextHazard(t);
  if(hazard)return ['amber',hazard.name+' · Keep '+(hazard.side*t.dir>0?'left':'right')];

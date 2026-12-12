@@ -44,7 +44,7 @@ function scene(){
 }
 let current=null,selected=null,aim=null,hover=null,hoverStart=0,guide=null,autoCatch=false,stamp='',labelStamp='',tipTimer;
 let elapsed=0,lastSave=0,storageWarn=false,questReady=false,lastDay=-1,lastTime=0,prev=performance.now();
-const keys=new Set(),depthTouches=new Map(),joy={x:0,y:0,id:null};
+const keys=new Set(),carKeys=new Set(),depthTouches=new Map(),joy={x:0,y:0,id:null};
 const soundFiles={fish:new Audio('art/fish.mp3'),dive:new Audio('art/dive.mp3'),step:new Audio('art/step.mp3')};
 let audio;
 function enableSound(){
@@ -81,6 +81,20 @@ function tone(notes){
   });
  }catch{}
 }
+let sensorPulse=0,lastHorn=-10;
+function carSound(horn=false){
+ if(!enableSound()||horn&&elapsed-lastHorn<.38)return;
+ if(horn)lastHorn=elapsed;
+ const now=audio.currentTime,duration=horn?.36:.075;
+ for(const hz of horn?[349,440]:[880]){
+  const o=audio.createOscillator(),g=audio.createGain(),filter=audio.createBiquadFilter();
+  o.type=horn?'sawtooth':'sine';o.frequency.value=hz;
+  filter.type='lowpass';filter.frequency.value=horn?1400:1200;
+  g.gain.setValueAtTime(.001,now);g.gain.exponentialRampToValueAtTime(horn?.045:.065,now+.01);
+  g.gain.exponentialRampToValueAtTime(.001,now+duration);
+  o.connect(filter).connect(g).connect(audio.destination);o.start(now);o.stop(now+duration+.02);
+ }
+}
 function nearby(f){return !s.home&&p.diving&&f&&!f.plant&&distance(s,f)<=3}
 let speaking;
 function play(key,f){
@@ -99,6 +113,7 @@ function toast(html,seconds=2.7){
  tipTimer=setTimeout(()=>$('toast').hidden=true,seconds*1000);
 }
 function resetPad(){
+ carKeys.clear();for(const id of ['turnLeft','turnRight','reverse'])$(id).classList.remove('held');
  braking=false;$('brake').classList.remove('held');
  keys.clear();depthTouches.clear();resetStick();pedal=false;$('pedal').classList.remove('held');
 }
@@ -134,9 +149,9 @@ function help(){
  show('Reef Rover 3D','<div class="line"><b>Playing as '+s.playerName+'</b>'+btn('rename','Change name','mini')+'</div>'+
  '<p>Start in the lounge. Tap a room to visit, or steer with the joystick, WASD or arrows.</p>'+
  '<p>Walk through the aquarium to the left balcony for the stairs. Press E or tap Go upstairs. Tap a couch to sit. Walk to stand up.</p>'+
- '<p>Choose Go to car, then Sit in car. Hold Drive, W or the up arrow to follow your GPS to the marina. Steer with the stick or A and D. Release to stop. Use Turn around to change destinations.</p>'+
- '<p>Open City map (M), tap a building or road and choose Set GPS. Hold Drive to follow the turns. Steer with A and D. Hold B or Space to brake, H to honk, J for lights, L for the speed limiter and V for the camera.</p>'+
- '<p>Stop at red lights and wait one second at STOP signs. If the police follow you, release Drive and stay stopped until they leave. Take Harbor Drive to Sunset Point for the 200 mph mountain road. Dodge cones and rocks.</p>'+
+ '<p>Choose Go to car, then Sit in car. Your driveway joins the roads around the house. Use the city map to find the marina, stores or the new House Road Loop.</p>'+
+ '<p>Choose a destination on City map (M). Hold W or Drive to accelerate, A / D or the Left / Right buttons to steer, and S or Reverse to back up. Slow down before a turn. GPS gives directions while you choose the turns. Press E to park when stopped near a building.</p>'+
+ '<p>Hold B or Space to brake, H to honk, J for lights, L for the speed limiter and V for the camera. Parking sensors beep faster near obstacles. Stop at red lights and wait one second at STOP signs. Police can arrest you and take you to the station for a short stay. Your money, fish and gear are kept. Harbor Drive leads to the 200 mph mountain road.</p>'+
  '<p>Choose Groceries, park, then Enter store. Tap a shelf or open All groceries. Take a snack from Bag → Food or cook at home in the kitchen.</p>'+
  '<p>Invite Nia and Kai from the lounge. In Crew, choose who will ride with you and who will pilot their own sub. At sea, each friend can get out and swim.</p>'+
  '<p>At the marina, walk to your marked sub and sit down to dive. Choose Marina after a dive. Walk to the red car, sit down and drive home. E uses the main action.</p>'+
@@ -333,7 +348,7 @@ function visitCity(){
  const day=s.days;
  const sections={
   hospital:'<p>Visit the dive clinic for one free spare air refill per day.</p>'+btn('clinic',s.clinicDay===day?'Collected today':s.gear.bottle>=5?'Bag full':'Get a refill','primary',s.clinicDay===day||s.gear.bottle>=5),
-  police:'<p>Warnings · '+(s.warnings||0)+'</p><p>Last warning · '+(s.lastWarning||'None')+'</p><p>Wait for green, stop for one second at stop signs and stay under the posted limit. Release Drive to pull over.</p>',
+  police:'<p>Arrests · '+(s.arrests||0)+'</p><p>Last arrest · '+(s.lastArrest||'None')+'</p><p>Wait for green, stop for one second at stop signs and stay under the posted limit. Pull over if the police follow you. After a brief stay at the station you can drive again with all your belongings.</p>',
   hall:'<p>City stops visited · '+Object.keys(s.visited).length+'</p><p>Dishes cooked · '+(s.dishes||0)+'</p><p>Shared meals · '+s.meals+'</p>',
   school:'<p>Which creature builds a reef?</p><div class="actions">'+btn('quiz:0','Dolphin')+btn('quiz:1','Coral')+btn('quiz:2','Turtle')+'</div>',
   fire:'<p>The harbor rescue crew keeps watch over divers. If you run out of air underwater, they’ll take you home with your gear.</p>',
@@ -347,7 +362,7 @@ function visitCity(){
 }
 function onRoad(name,value){
  const t=s.trip;
- if(t.mode==='board')return;
+ if(t.mode==='board'||t.mode==='custody')return;
  if(name==='cityGPS'&&s.hours<19)return cityMap();
  if(name==='preview'&&byId[value])return cityMap(byId[value]);
  if(name==='navigate'&&s.hours<19&&R.setRoute(t,mapGoal)){
@@ -369,11 +384,16 @@ function onRoad(name,value){
  if(name==='watch'){t.watch=true;close();return}
  if(name==='garageLimit'){s.limiter=t.limited=t.limited===false;return visitCity()}
  if(t.mode==='drive'){
-  if(name==='horn'){tone([330,294,330]);toast('Beep beep!',.7)}
+  if(name==='horn'){carSound(true);toast('Honk!',.7)}
   if(name==='lights')s.lights=t.lights=!t.lights;
   if(name==='camera')t.camera=((t.camera||0)+1)%3;
   if(name==='limit')s.limiter=t.limited=t.limited===false;
  }
+ if(name==='parkCar'){
+  const parked=R.parkCar(t);
+  if(parked){resetPad();save()}return;
+ }
+ if(name==='slowPark'){toast(t.police?'Pull over for the police.':'Stop beside a building, clear of the junction.');return}
  if(name==='marketGPS'&&s.hours<19){
   R.shopStop(t);save();return;
  }
@@ -411,8 +431,16 @@ function tripTick(dt,mx,my){
  if(s.trip.watch&&(mx||my))s.trip.watch=false;
  const event=scene().tick(dt,mx,pedal?1:my,braking||keys.has('b')||keys.has(' '));
  if(s.trip.mode==='drive')s.bestSpeed=Math.max(s.bestSpeed||0,mph(s.trip.speed));
- const warning=patrol(s,dt);
- if(warning){toast('Warning · '+warning+'. You can drive again.');save()}
+ const police=patrol(s,dt);
+ if(police?.type==='arrest'){
+  R.detain(s.trip);resetPad();save();
+ }else if(police?.type==='released'){
+  toast('Released · Your car is outside. Drive safely, '+s.playerName+'.',4);save();
+ }
+ const sensor=s.trip.mode==='drive'&&s.trip.sensor;
+ sensorPulse-=dt;
+ if(sensor?.warning&&sensorPulse<=0){carSound();sensorPulse=.14+sensor.close*.17}
+ if(!sensor?.warning)sensorPulse=0;
  if(!event)return;
  resetPad();
  if(event==='sail')setSail();
@@ -662,11 +690,17 @@ function axis(e){
 }
 $('pedal').onpointerdown=e=>{
  if(s.trip?.mode!=='drive')return;
+ enableSound();
  e.currentTarget.setPointerCapture(e.pointerId);pedal=true;e.currentTarget.classList.add('held');
 };
 $('pedal').onpointerup=$('pedal').onpointercancel=$('pedal').onlostpointercapture=()=>{pedal=false;$('pedal').classList.remove('held')};
 $('brake').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);braking=true;e.currentTarget.classList.add('held')};
 $('brake').onpointerup=$('brake').onpointercancel=$('brake').onlostpointercapture=()=>{braking=false;$('brake').classList.remove('held')};
+for(const [id,key] of [['turnLeft','a'],['turnRight','d'],['reverse','s']]){
+ const b=$(id);
+ b.onpointerdown=e=>{if(s.trip?.mode!=='drive')return;enableSound();b.setPointerCapture(e.pointerId);carKeys.add(key);b.classList.add('held')};
+ b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{carKeys.delete(key);b.classList.remove('held')};
+}
 pad.onpointerdown=e=>{if(s.home)enableSound();joy.id=e.pointerId;pad.setPointerCapture(e.pointerId);axis(e)};
 pad.onpointermove=e=>{if(e.pointerId===joy.id)axis(e)};
 pad.onlostpointercapture=pad.onpointercancel=pad.onpointerup=e=>{if(e.pointerId===joy.id)resetStick()};
@@ -731,7 +765,7 @@ addEventListener('keydown',e=>{
   e.preventDefault();keys.add(k);return;
  }
  if(['arrowdown','arrowup','arrowleft','arrowright','a','d','w','s'].includes(k)){
-  e.preventDefault();if(s.home&&!s.trip)enableSound();keys.add(k);return;
+  e.preventDefault();if(s.home)enableSound();keys.add(k);return;
  }
  if(/^[a-z]$/.test(k)){
   e.preventDefault();
@@ -771,14 +805,14 @@ function updateRoad(){
   labelStamp=id;
   const road=$('roadAction');
   road.dataset.go=action;put(road,label);road.disabled=action==='boarding';
-  road.hidden=driving&&night;
+  road.hidden=false;
   $('otherAction').hidden=!other;$('otherAction').dataset.go=other||'';
   if(other)put($('otherAction'),otherTitle);
-  for(const key of ['pedal','speed','map','carTools','brake'])$(key).hidden=!driving;
-  $('pad').hidden=t.mode==='board';
+  for(const key of ['pedal','speed','map','carTools','brake','steering','proximity'])$(key).hidden=!driving;
+  $('pad').hidden=driving||t.mode==='board'||t.mode==='custody';
   const iconId=store||market||t.shopStop?'shop':driving?(R.target(t).id==='marina'?'sub':'car'):(pier?'sub':'house');
-  $('marketGPS').hidden=market||night||t.mode==='board'||store;
-  $('cityGPS').hidden=night||t.mode==='board'||store;
+  $('marketGPS').hidden=market||night||t.mode==='board'||t.mode==='custody'||store;
+  $('cityGPS').hidden=night||t.mode==='board'||t.mode==='custody'||store;
   $('marketGPS').classList.toggle('active',!!t.shopStop);
   put($('marketGPS'),t.shopStop?'Cancel stop':'Groceries');
   put(go('camera'),['Rear view','Wide view','Chase view'][t.camera||0]);
@@ -789,11 +823,19 @@ function updateRoad(){
   put($('routeName'),driving?gps.destination:site?.name||streets[currentRoad(t)].name);
   for(const i of [0,1])$('berth'+i).hidden=driving||!pier||t.mode==='board';
  }
- marker.hidden=driving||!!t.walk||t.mode==='board'||store||!!t.police||!!t.watch;
+ marker.hidden=driving||!!t.walk||t.mode==='board'||t.mode==='custody'||store||!!t.police||!!t.watch;
+ $('custody').hidden=t.mode!=='custody';
+ if(t.custody)put($('custody'),'POLICE STATION\n'+s.playerName+', you are under arrest for '+t.custody.reason.toLowerCase()+'.\nRelease in '+Math.ceil(t.custody.remaining)+' seconds. Your belongings are safe.');
  const [rule,message]=driving?alertText(t):['',''];
  $('traffic').hidden=!message;
  if(message){$('traffic').dataset.rule=rule;put($('traffic'),message)}
  if(driving){
+  const sensor=t.sensor;
+  if(sensor){
+   const sides=['front','rear','left','right'],side=sides.reduce((a,b)=>sensor[a]<sensor[b]?a:b);
+   $('proximity').dataset.warning=String(sensor.warning);
+   put($('proximity'),sensor[side]<5?'Parking sensors · '+side+' · '+sensor[side].toFixed(1)+' m':'Parking sensors · Clear');
+  }
   put($('bearing'),'GPS · '+gps.turn);put($('remaining'),gps.distance+' m');
   dash($('speed'),t);drawGps($('map'),t);
  }else{
@@ -922,9 +964,9 @@ function loop(now){
  const paused=document.hidden||current||getComputedStyle($('rotate')).display!=='none';
  if(!paused){
   elapsed+=dt;
-  const held=(a,b)=>keys.has(a)||keys.has(b)?1:0;
+  const held=(a,b)=>keys.has(a)||keys.has(b)||carKeys.has(b)?1:0;
   let mx=joy.x+held('arrowright','d')-held('arrowleft','a'),my=joy.y+held('arrowup','w')-held('arrowdown','s');
-  let mag=Math.max(1,Math.hypot(mx,my));mx/=mag;my/=mag;
+  let mag=Math.max(1,s.trip?.mode==='drive'?Math.max(Math.abs(mx),Math.abs(my)):Math.hypot(mx,my));mx/=mag;my/=mag;
   if(mx||my)hover=null;
   const before=s.hours;if(!s.grilling)s.hours=Math.min(19,s.hours+dt/60);
   if(before<18&&s.hours>=18)toast('Sunset in one minute. Your house is ready.');

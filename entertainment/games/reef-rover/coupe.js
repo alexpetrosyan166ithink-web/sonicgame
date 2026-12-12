@@ -106,6 +106,7 @@ export function coupe(){
   });
   for(const z of [-1.398,1.398]){
    const pos=group(car,side*.854,.38,z);
+   pos.name=z<0?'frontAxle':'rearAxle';
    const o=put(pos,axle.clone());o.scale.x=side;
    o.name='wheel';wheels.push({pos,o,front:z<0});
    box(body,0xdd2616,side*.996,.398,z+.165,.035,.224,.097);
@@ -190,6 +191,15 @@ export function coupe(){
  });
  mesh(body,new T.PlaneGeometry(.535,.163),new T.MeshBasicMaterial({map:tag}),0,.515,2.311).name='plate';
  body.traverse(o=>{if(o.isMesh)o.castShadow=true});
+ // Merge panels by material once. Traffic shares this detailed geometry
+ // without multiplying hundreds of separate draw calls per car.
+ const panels=new Map();
+ for(const o of [...body.children])if(o.isMesh&&!o.name){
+  if(!panels.has(o.material))panels.set(o.material,new T.Group());
+  panels.get(o.material).add(o);
+ }
+ for(const [material,g] of panels){const m=batch(g,material);m.castShadow=true;body.add(m)}
+ body.name='bodywork';
  const shadow=canvasTexture(128,256,(c,w,h)=>{
   c.translate(w/2,h/2);c.scale(w/2,h/2);
   const g=c.createRadialGradient(0,0,.32,0,0,1);
@@ -204,15 +214,15 @@ export function coupe(){
    guest.position.set(back?-.372:.392,back?.362:.413,back?.791:.05);
   });
   for(const {pos,o,front} of wheels){
-   if(front)pos.rotation.y=-steer*.29;
+   if(front)pos.rotation.y=-steer*.58/(1+(Math.abs(speed)/16)**1.4);
    o.rotation.x-=speed*dt/.38;
   }
   body.rotation.z=steer*speed*.00165;
   led.color.set(Math.abs(speed)<.3||night?0xff301c:0xce130d);
  };
  // The friends' cars share the body geometry and light probe.
- car.neighbor=i=>{
-  const f=companions[i],model=car.clone(),finish=paint.clone(),tires=[];
+ const copy=f=>{
+  const model=car.clone(),finish=paint.clone(),tires=[],axles=[];
   finish.color.set(f.car);
   const pilot=model.getObjectByName('pilot');
   const occupant=put(pilot.parent,human(f.shirt,f.hair,f.skin,'sit'),-.392,.42,.05);
@@ -221,16 +231,31 @@ export function coupe(){
    if(o.material===paint)o.material=finish;
    if(o.name==='pilot'||o.name==='rider')o.visible=false;
    if(o.name==='wheel')tires.push(o);
+   if(o.name==='frontAxle')axles.push(o);
   });
   const plate=canvasTexture(256,80,c=>{
    c.fillStyle='#fffdeb';c.fillRect(0,0,256,80);c.font='bold 60px Arial';c.fillStyle='#18375a';c.textAlign='center';
    c.fillText(f.name.toUpperCase(),128,62);
   });
   model.getObjectByName('plate').material=new T.MeshBasicMaterial({map:plate});
-  model.roll=(dt,speed,inCar)=>{
+  model.roll=(dt,speed,inCar=true,steer=0)=>{
    occupant.visible=inCar;
    for(const tire of tires)tire.rotation.x-=dt*speed/.38;
+   for(const axle of axles)axle.rotation.y=steer;
   };
+  return model;
+ };
+ car.neighbor=i=>copy(companions[i]);
+ car.traffic=(color,name='AZURE',police=false)=>{
+  const model=copy({car:color,name,shirt:police?0x153859:0x6289a5,hair:0x483225,skin:0xb87d53});
+  if(police){
+   box(model,0x162c42,0,1.45,0,1.19,.071,.37);
+   model.beacons=[-1,1].map(k=>box(model,new T.MeshBasicMaterial({color:k<0?0x2752ff:0xff1737}),k*.32,1.55,0,.58,.16,.29));
+   const badge=canvasTexture(256,80,(c,w,h)=>{
+    c.fillStyle='#132f4c';c.fillRect(0,0,w,h);c.fillStyle='white';c.font='bold 46px Arial';c.textAlign='center';c.fillText('POLICE',w/2,56);
+   });
+   for(const k of [-1,1])mesh(model,new T.PlaneGeometry(.88,.25),new T.MeshBasicMaterial({map:badge}),k*.98,.65,0).rotation.y=k*PI/2;
+  }
   return model;
  };
  return car;

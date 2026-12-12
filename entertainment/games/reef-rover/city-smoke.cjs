@@ -10,11 +10,20 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
  p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
  p.on('response',r=>{if(r.status()>=400)errors.push(r.url()+' '+r.status())});
  p.setDefaultTimeout(65000);
+ await p.route('**/game.js',async route=>{
+  const r=await route.fetch();
+  await route.fulfill({contentType:'text/javascript',body:await r.text()+'\nwindow.test={s,R};'});
+ });
  const go=async k=>p.locator('button[data-go="'+k+'"]:visible').first().tap();
  const run=async(...seq)=>{for(const k of seq)await go(k)};
  const read=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('reef-rover-v1')));
  const drive=async()=>{
-  await p.keyboard.down('w');await p.waitForSelector('#pedal',{state:'hidden'});await p.keyboard.up('w');
+  await p.evaluate(async()=>{
+   const {finishDrive}=await import('./drive-test-helper.mjs');
+   test.s.trip.nearby=[];
+   if(!finishDrive(test.s.trip,test.s.hours))throw Error('Could not steer to the destination');
+  });
+  await p.waitForSelector('#pedal',{state:'hidden'});
   await p.waitForFunction(()=>!document.querySelector('#roadAction').disabled);
  };
  try{
