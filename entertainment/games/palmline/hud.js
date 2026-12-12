@@ -1,6 +1,7 @@
 import { X, Z, district, street, home, distance, route, sites, fires, diveLine, atlas, islands, stations, bayRoad } from './plan.js'
 import { nearby, interaction } from './game.js'
 import { models } from './traffic.js'
+import { loop, coast } from './bay.js'
 
 export const $ = sel => document.querySelector(sel)
 const stars = $('#stars')
@@ -16,7 +17,28 @@ export function map(s, large = false) {
   c.scale(scale, scale)
   if (!large) c.rotate(-p.yaw)
   c.translate(-dx, -dz)
-  c.fillStyle = '#195366'; c.fillRect(-500, -500, 1000, 1000)
+  c.fillStyle = '#144b60'; c.fillRect(-850, -600, 1500, 1200)
+  function outline() {
+    c.beginPath()
+    c.moveTo(coast[0].x,coast[0].z)
+    for (const v of coast) c.lineTo(v.x,v.z)
+    c.closePath()
+  }
+  for (const size of [29,13,5]) {
+    c.strokeStyle = '#4bd2c72d'
+    c.lineWidth = size
+    outline()
+    c.stroke()
+    for (const i of islands) {
+      c.beginPath()
+      c.roundRect(i.x-47,i.z-85,94,170,12)
+      c.stroke()
+    }
+    c.strokeRect(-192,-246,399,456)
+  }
+  outline()
+  c.fillStyle = '#2d554d'
+  c.fill()
   c.fillStyle = '#252934'; c.fillRect(-193, -246, 401, 456)
   c.fillStyle = '#73665a'; c.fillRect(191, -241, 16, 447)
   for (const island of islands) {
@@ -28,14 +50,20 @@ export function map(s, large = false) {
     c.fillRect(b.x - 27, b.z - 27, 54, 54)
   }
   c.fillStyle = '#40464d'
+  c.fillRect(-456,99,56,12)
+  for (const x of [-440,-416]) c.fillRect(x-4,136,8,17)
   for (const b of s.plan.buildings) c.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
   for (const [color, width] of [['#171c25', 12], ['#989d9f', 9.5], ['#707780', 7.6]]) {
     c.strokeStyle = color; c.lineWidth = width
     c.beginPath()
     for (const z of Z) { c.moveTo(-185, z); c.lineTo(185, z) }
     for (const x of X) { c.moveTo(x, -239); c.lineTo(x, 203) }
-    for (const i of islands) { c.moveTo(-180,i.bridge); c.lineTo(bayRoad,i.bridge) }
+    for (const i of islands) { c.moveTo(-180,i.bridge); c.lineTo(-416,i.bridge) }
     c.moveTo(bayRoad,-206); c.lineTo(bayRoad,170)
+    c.moveTo(-476,-18); c.lineTo(-380,-18)
+    c.moveTo(loop[0].x,loop[0].z)
+    for (const q of loop) c.lineTo(q.x,q.z)
+    c.closePath()
     c.stroke()
   }
   if (s.target) {
@@ -57,7 +85,7 @@ export function map(s, large = false) {
     }
     c.restore()
   }
-  if (large) for (const i of islands) {
+  if (large) for (const i of [...islands,{x:-428,z:-107,name:'Mirage Isle'}]) {
     c.font = 'bold 16px Arial'; c.textAlign = 'center'
     c.lineWidth = 5; c.strokeStyle = '#173543'
     c.strokeText(i.name, i.x, i.z-92)
@@ -70,7 +98,7 @@ export function map(s, large = false) {
   for (const place of sites) {
     icon(place, '#ffbb49', '$', 13)
     if (large) {
-      c.font = 'bold 15px Arial'; c.textAlign = place.x > 140 ? 'right' : place.x < -130 ? 'left' : 'center'
+      c.font = 'bold 15px Arial'; c.textAlign = place.x > 140 ? 'right' : place.x === -180 ? 'left' : 'center'
       c.lineWidth = 4; c.strokeStyle = '#161c27'
       c.strokeText(place.name, place.x, place.z - 14)
       c.fillStyle = 'white'; c.fillText(place.name, place.x, place.z - 14)
@@ -85,7 +113,7 @@ export function map(s, large = false) {
   for (const cop of s.police) icon(cop, s.time % .4 < .2 ? '#ff4542' : '#509eff', '', 12)
   for (const cop of s.patrols) {
     if (cop.officer) icon(cop.officer, '#ff705c', '', 8)
-    if (!cop.responding) icon(cop, '#719dff', '', 7)
+    if (!cop.responding && !cop.disabled) icon(cop, '#719dff', '', 7)
   }
   if (s.target) icon(s.target, '#ffba35', '•', 16)
   c.translate(p.x, p.z)
@@ -123,14 +151,14 @@ export function hud(s, point) {
   text('#message', air ? (s.air < 25 && s.diving ? 'Surface now  ·  ' : '') + 'Air  ' + Math.ceil(s.air) + '%' : s.messageTime > 0 ? s.message : '')
   $('#message').classList.toggle('warning', air && s.air < 25)
   $('#onfoot').hidden = !!(car || s.takeover || s.swimming)
-  $('#reticle').hidden = !!(car || s.takeover || !(s.blaster || s.swing))
+  $('#reticle').hidden = !!(car || s.takeover || !(s.pistol || s.swing))
   $('#reticle').classList.toggle('hit', s.hitMarker > 0)
   $('#hitDirection').hidden = !s.hurt || s.hitAngle === null
   $('#hitDirection').style.transform = 'rotate(' + (s.hitAngle || 0) + 'rad)'
-  text('#mode span', s.blaster ? 'Fists' : 'Blaster')
+  text('#mode span', s.pistol ? 'Fists' : 'Pistol')
   text('#run span', s.runMode ? 'Walk' : 'Run')
   $('#run').setAttribute('aria-pressed', String(s.runMode))
-  text('#strike span', s.blaster ? 'Fire' : 'Punch')
+  text('#strike span', s.pistol ? 'Fire' : 'Punch')
   stars.classList.toggle('search', s.escape > 0)
   stars.setAttribute('aria-label', s.stars + ' of 5 wanted stars')
   for (let i = 0; i < 5; i++) stars.children[i].classList.toggle('on', i < s.stars)

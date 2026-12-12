@@ -72,7 +72,7 @@ export function label(str, bg, fg, w = 512, h = 96, type = 'bold') {
 
 export async function textures() {
   const a = {}
-  await Promise.all(['materials', 'decor', 'foliage', 'facades', 'shops', 'sky', 'faces', 'cloth'].map(async key => {
+  await Promise.all(['materials', 'decor', 'foliage', 'facades', 'shops', 'horizon', 'faces', 'cloth', 'coastal', 'shrubs'].map(async key => {
     const img = new Image()
     img.src = './art/' + key + '.webp'
     await img.decode()
@@ -84,6 +84,16 @@ export async function textures() {
   }
   const mats = {}
   const standard = (map, color = 0xffffff) => new T.MeshLambertMaterial({ map, color })
+  mats.night = { value: 0 }
+  for (const [i, key] of ['bark','grass','sand','terracotta'].entries()) {
+    const map = cut(a.coastal,i)
+    map.wrapS = map.wrapT = T.MirroredRepeatWrapping
+    mats[key] = standard(map)
+  }
+  const foliage = new T.Texture(a.shrubs)
+  foliage.colorSpace = T.SRGBColorSpace
+  foliage.needsUpdate = true
+  mats.shrub = new T.MeshLambertMaterial({map:foliage, side:T.DoubleSide, alphaTest:.42, emissive:0x24222a, emissiveMap:foliage})
   for (const key of ['faces', 'cloth']) {
     const map = new T.Texture(a[key])
     map.colorSpace = T.SRGBColorSpace
@@ -100,16 +110,17 @@ export async function textures() {
     mats['shop' + i] = new T.MeshLambertMaterial({ map: glass, emissive: 0x777064, emissiveMap: glass })
   }
   mats.frond = new T.MeshLambertMaterial({ map: cut(a.foliage, 0, 1, 1), side: T.DoubleSide, alphaTest: .37 })
-  mats.sky = new T.Texture(a.sky)
+  mats.sky = new T.Texture(a.horizon)
   mats.sky.colorSpace = T.SRGBColorSpace
   mats.sky.needsUpdate = true
-  mats.asphalt.color.set(0x9396a4)
+  mats.asphalt.color.set(0x9197a0)
+  mats.asphalt.userData.road = true
   mats.asphalt.map.repeat.set(70, 77)
   mats.cement.map.wrapS = mats.cement.map.wrapT = T.MirroredRepeatWrapping
   mats.wood.map.repeat.set(2.35, 3.5)
   mats.linen.map.repeat.set(1.65, 1.65)
   mats.road = new T.MeshLambertMaterial({ map: canvas(512, 512, (c, w, h) => {
-    c.drawImage(a.materials, 630, 630, 620, 620, 0, 0, w, h)
+    c.drawImage(mats.cement.map.image, 0, 0, w, h)
     for (const i of [0, 256]) for (const j of [0, 256]) {
       c.fillStyle = 'rgba(53,46,42,' + (.014 + (i + j * 2) / 9000) + ')'
       c.fillRect(i, j, 256, 256)
@@ -117,6 +128,7 @@ export async function textures() {
       c.strokeStyle = '#fff7dd80'; c.lineWidth = 1.6; c.strokeRect(i + 2.4, j + 2.4, 251, 251)
     }
   }) })
+  mats.road.color.set(0xdddcdb)
   return mats
 }
 export const shadowMap = canvas(128, 128, (ctx, w, h) => {

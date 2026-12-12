@@ -1,7 +1,9 @@
 import { T, PI, cos, sin, lamp, group, box, mesh, orb, plane, floor, rod, shade, bake, tile, label, canvas, put } from './mesh.js'
-import { X, Z, random, fires, shore, buoys, seaLevel, beachHeight } from './plan.js'
+import { X, Z, random, fires, shore, buoys, seaLevel, beachHeight, streets, avenues } from './plan.js'
 import { green } from './traffic.js'
-import { bungalow, palm } from './home.js'
+import { bungalow, palm, shrub } from './home.js'
+import { sailboat, sunshade, surf } from './seaside.js'
+import { halos } from './atmosphere.js'
 import { waterfront } from './waterfront.js'
 
 function highrise(g, m, b, signs) {
@@ -27,6 +29,15 @@ function highrise(g, m, b, signs) {
     }
     box(side, color, 0, 3.75, edge + .17, width + .9, .72, .9)
     box(side, dark, 0, 3.32, edge + .4, width + 1, .085, 1)
+    const trim = [0xff8257,0x58ffe0,0xffc359,0xff62b1][shop]
+    if (x>115 || tint<.58) {
+      tile(box(side,m.neon,0,3.54,edge+.633,width+.89,.072,.072),1,1,trim)
+      tile(box(side,m.neon,0,h+.08,edge+.394,width+.79,.125,.076),1,1,trim)
+      if (style===3 || x>135) {
+        for (const dx of [-.1,.1])
+          tile(box(side,m.neon,width/2-.22+dx,h/2+2,edge+.279,.054,h-4,.074),1,1,trim)
+      }
+    }
     for (const sign of [-1, 1]) box(side, color, sign * (width / 2 - .22), (style === 0 ? 2 : h / 2), edge, .49, style === 0 ? 4 : h, .51)
     if (style === 1) for (let y = 7.2; y < h - .8; y += 3.2) {
       box(side, 0xfff5e2, 0, y, edge + .29, width + .6, .19, .82)
@@ -39,13 +50,19 @@ function highrise(g, m, b, signs) {
   }
 }
 
-function streetscape(g, block, m, lights) {
+function streetscape(g, block, m, lights, halos) {
   const { x, z, garden, villas, plaza } = block
   const curb = 0xc3bbaf, metal = 0x29363e
   const hub = group(g, x, 0, z)
   const greenSpace = garden || villas
   tile(floor(hub, greenSpace ? m.grass : m.road, 0, .145, 0, 50.4, 50.4), 15, 15)
   if (garden) {
+    for (const k of [-1,1]) for (const l of [-1,1]) {
+      for (let j=0;j<9;j++) {
+        const angle = j*PI/16, radius = 17.1+1.84*sin(j*7)
+        shrub(hub,m,k*(4+radius*sin(angle)),l*(4+radius*cos(angle)),j%4,2.5+cos(j),1.77+.6*sin(j))
+      }
+    }
     for (let i = 0; i < 2; i++) tile(floor(hub, m.road, 0, .15, 0, i ? 5 : 50.4, i ? 50.4 : 5), i ? 2 : 16, i ? 16 : 2)
     rod(hub, curb, [0, .15, 0], [0, .71, 0], 3.6, 3.6, 32)
     rod(hub, 0x327e89, [0, .71, 0], [0, .76, 0], 3.25, 3.25, 32)
@@ -90,7 +107,12 @@ function streetscape(g, block, m, lights) {
     rod(side, metal, [lx, 6.2, 29], [lx, 6.85, 31.38], .07, .046)
     box(side, metal, lx, 6.86, 31.5, .45, .19, 1.16)
     box(side, lights, lx, 6.74, 31.5, .39, .09, .99)
-    floor(side, m.pool, lx, .037, 32, 8, 7.6)
+    halos.push(x+lx*cos(i*PI/2)+31.5*sin(i*PI/2),6.65,z+31.5*cos(i*PI/2)-lx*sin(i*PI/2))
+    floor(side, m.pool, lx, .037, 32, 14, 13)
+    if (!greenSpace && !plaza) {
+      box(side,0xaaa89e,9.5,.348,24.83,2.94,.41,.84)
+      shrub(side,m,9.49,24.86,(i+block.j)%3,2.85,1.7)
+    }
     if (!(i % 2)) {
       for (const a of [-1, 1]) box(side, metal, -10 + a, .46, 28.97, .11, .62, .56)
       for (let k = 0; k < 5; k++) box(side, 0x8a492e, -10, k < 3 ? .65 : .8 + .17 * (k - 3), k < 3 ? 28.69 + .19 * k : 29.21, 2.56, .134, .159)
@@ -101,10 +123,10 @@ function streetscape(g, block, m, lights) {
 }
 function beach(scene, m) {
   const g = new T.Group()
-  tile(floor(g, m.cement, 196, .136, -18, 20, 480), 6, 80, 0xffddac)
-  const slope = tile(floor(g, m.cement, shore + 5, beachHeight(shore + 5), -18, Math.hypot(10, 4.7), 480), 4, 80, 0xffdaa2)
+  tile(floor(g, m.sand, 196, .136, -18, 20, 480), 5, 98)
+  const slope = tile(floor(g, m.sand, shore + 5, beachHeight(shore + 5), -18, Math.hypot(10, 4.7), 480), 3, 98, 0xd9baa2)
   slope.rotation.set(-PI / 2, 0, -Math.atan(.47), 'ZXY')
-  tile(floor(g, m.cement, 236, beachHeight(216), -18, 40, 480), 12, 80, 0xb8a67b)
+  tile(floor(g, m.sand, 236, beachHeight(216), -18, 40, 480), 12, 98, 0xb8a67b)
   const waves = canvas(256,256,(ctx,w,h) => {
     const pixels = ctx.createImageData(w,h)
     for (let i=0; i<w*h; i++) {
@@ -116,31 +138,28 @@ function beach(scene, m) {
   })
   waves.colorSpace = T.NoColorSpace
   waves.repeat.set(205, 167)
-  const sea = new T.MeshStandardMaterial({ color: 0x197889, roughness: .32, metalness: .16,
-    bumpMap: waves, bumpScale: .032, side: T.DoubleSide })
+  const sea = new T.MeshStandardMaterial({ color: 0x168b98, roughness: .225, metalness: .29,
+    bumpMap: waves, bumpScale: .061, side: T.DoubleSide })
+  const wavesAt = surf(sea,m)
   floor(g, sea, 0, seaLevel, 0, 1750, 1850)
+  const reef = new T.Group()
+  const rock = new T.IcosahedronGeometry(1,0)
   for (let z = -245; z <= 210; z+=6) {
     orb(g, 0xeb592f, buoys, seaLevel+.065, z, .188)
     rod(g, 0xf2eedf, [buoys,seaLevel+.036,z],[buoys,seaLevel+.036,z+6],.013)
     for (let i=0; i<3; i++) {
       const x = buoys - 4 + i*4 + cos(z)
-      orb(g, 0x697363, x,-4.46,z+i,.77,.37+.28*sin(z),1.05)
-      rod(g, 0x367e55, [x,-4.51,z+i],[x+.4,-3.42+.53*sin(z),z+i],.15,.019)
+      mesh(reef,rock,0x697363,x,-4.46,z+i).scale.set(.77,.37+.28*sin(z),1.05)
+      rod(reef, 0x367e55, [x,-4.51,z+i],[x+.4,-3.42+.53*sin(z),z+i],.15,.019)
     }
   }
   for (let i = -10; i <= 10; i++) {
     const z = -18 + i * 19
+    shrub(g,m,188,z,2,2.7,2.38)
+    for (let j=0;j<4;j++) shrub(g,m,190+sin(i+j),z+1.26*j,3,2.25,1+.48*cos(j))
     if (Math.abs(z + 135) < 16) continue
-    rod(g, 0x94704c, [199, .13, z], [199, 2.45, z], .05)
-    rod(g, i % 2 ? 0xff7455 : 0x25b8ca, [199, 2.21, z], [199, 2.92, z], 1.91, .04, 12)
-    for (const s of [-1, 1]) box(g, 0xfff2d1, 199, .4, z + s * 1.1, 2.4, .32, .85)
-    const x = 235 + 13 * cos(i)
-    rod(g, 0xfdf3d8, [x, 0, z - 4], [x, 0, z + 4], 1.1, 1, 10)
-    rod(g, 0xfaf0c9, [x, 1, z], [x, 8, z], .08)
-    const sail = new T.BufferGeometry()
-    sail.setAttribute('position', new T.Float32BufferAttribute([x, 1, z, x, 1, z + 3.6, x, 8, z], 3))
-    sail.computeVertexNormals()
-    mesh(g, sail, 0xfaf3e4)
+    sunshade(g,m,199,z,i)
+    if (i%3!==1) sailboat(g,244+19*cos(i*8),z+sin(i)*4,i)
   }
   const wheel = group(scene, 200, 16.6, -135)
   const rim = new T.Group(), bulb = lamp(0xffde9a)
@@ -157,7 +176,12 @@ function beach(scene, m) {
   wheel.add(bake(rim))
   wheel.rotation.y = -PI / 2
   scene.add(bake(g))
-  return time => {
+  const seaFloor = bake(reef)
+  scene.add(seaFloor)
+  return s => {
+    const time = s.time
+    seaFloor.visible = s.swimming
+    wavesAt(time)
     wheel.rotation.z = time * .08
     waves.offset.set(time*.056, time*.017)
   }
@@ -198,7 +222,8 @@ function bonfires(scene) {
 
 export function city(scene, m, plan) {
   const rand = random(15)
-  m.grass = new T.MeshLambertMaterial({ map: m.cement.map, color: 0x75a043 })
+  m.neon = lamp(0xffffff)
+  const glows = []
   m.tactile = new T.MeshLambertMaterial({ map: canvas(128, 128, c => {
     c.fillStyle = '#dfa339'; c.fillRect(0, 0, 128, 128)
     for (let i = 0; i < 64; i++) {
@@ -216,6 +241,7 @@ export function city(scene, m, plan) {
     label(s, ['#9e3822', '#104d51', '#1c423b', '#201f29'][i], '#fff1ce'))
   const lamps = lamp(0xffe8bb), red = [lamp(0xf3381e), lamp(0xf3381e)], go = [lamp(0x28ffa3), lamp(0x28ffa3)]
   const roads = new T.Group()
+  const names = [...streets,...avenues].map(name=>label(name.toUpperCase(),'#08504b','#f5ffee',512,96))
   floor(roads, m.asphalt, 0, 0, -18, 392, 496)
   for (const x of X) for (const z of Z) {
     const node = group(roads, x, 0, z)
@@ -232,6 +258,8 @@ export function city(scene, m, plan) {
       rod(a, 0x384044, [-6.68, .13, -6.68], [-6.68, 5.55, -6.68], .095)
       rod(a, 0x384044, [-6.68, 5.53, -6.68], [-2.13, 5.53, -6.68], .073)
       box(a, 0x28232a, -2.32, 4.99, -6.68, .55, 1.36, .46)
+      const index = traffic ? X.indexOf(x) : X.length+Z.indexOf(z)
+      plane(a,names[index],-4.59,5.17,-6.49,3.13,.59)
       for (let j = 0; j < 3; j++) box(a, [red[traffic], 0x47372b, go[traffic]][j], -2.32, 5.41 - .42 * j, -6.43, .31, .31, .07)
     }
   }
@@ -245,16 +273,26 @@ export function city(scene, m, plan) {
   const neighborhoods = []
   for (const block of plan.blocks) {
     const g = new T.Group()
-    streetscape(g, block, m, lamps)
+    streetscape(g, block, m, lamps, glows)
     for (const b of plan.buildings) if (Math.abs(b.x - block.x) < 36 && Math.abs(b.z - block.z) < 36) highrise(g, m, b, signs)
     const chunk = bake(g)
     scene.add(chunk)
     neighborhoods.push({ ...block, chunk })
   }
   // Use shared geometry for the palms, including depth-tested cutout leaves.
-  const trees = new T.Group()
-  for (const t of plan.trees) palm(trees, m, t.x, t.z, t.height, 12 + Math.floor(rand() * 4))
-  scene.add(bake(trees))
+  const groves = new Map()
+  for (const t of plan.trees) {
+    const key = Math.round(t.x/96)+','+Math.round(t.z/96)
+    if (!groves.has(key)) groves.set(key,new T.Group())
+    palm(groves.get(key), m, t.x, t.z, t.height, 12 + Math.floor(rand() * 4))
+  }
+  for (const trees of groves.values()) {
+    const chunk = bake(trees)
+    const center = new T.Box3().setFromObject(chunk).getCenter(new T.Vector3())
+    neighborhoods.push({ x:center.x, z:center.z, chunk })
+    scene.add(chunk)
+  }
+  const blooms = halos(scene,glows,m)
   bungalow(scene, m)
   const animateBay = waterfront(scene,m,plan)
   const animateBeach = beach(scene, m)
@@ -263,13 +301,15 @@ export function city(scene, m, plan) {
     animateFires(s)
     animateBay(s)
     for (const c of neighborhoods) c.chunk.visible = Math.hypot(c.x - s.player.x, c.z - s.player.z) < 244
-    animateBeach(s.time)
+    animateBeach(s)
     for (let i = 0; i < 2; i++) {
       const pass = green(s.time, Boolean(i))
       red[i].color.set(pass ? 0x53211a : 0xff2916)
       go[i].color.set(pass ? 0x22ff92 : 0x164039)
     }
     lamps.color.set(s.night ? 0xffdc77 : 0xfff8e3)
-    m.pool.opacity = s.night ? .82 : .04
+    blooms.visible = s.night
+    m.neon.color.set(s.night ? 0xffffff : 0xc9b5a9)
+    m.pool.opacity = s.night ? .56 : .022
   }
 }

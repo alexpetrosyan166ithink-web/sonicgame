@@ -33,7 +33,7 @@ export function clearFraction(plan, a, b, padding = 0) {
 export function footCamera(s) {
   const p = s.player, eye = ground(p.x, p.z) + 1.61 - s.depth * 2.18
   if (!s.thirdPerson || s.takeover) return { ...p, y: eye, third: false }
-  const back = s.swimming ? 2.6 : s.blaster ? 2.45 : 3.65
+  const back = s.swimming ? 2.6 : s.pistol ? 2.45 : 3.65
   const dest = offset(p, .59, -back * Math.cos(s.pitch))
   let t = clearFraction(s.plan, p, dest, .23)
   for (const v of [...s.cars, ...s.patrols]) {
@@ -52,13 +52,13 @@ export function footCamera(s) {
 
 function flash(s, a, b, police) {
   const start = offset(a, .22, .47)
-  s.bolts.push({ start: { ...start, y: ground(a.x, a.z) + 1.37 },
+  s.shots.push({ start: { ...start, y: ground(a.x, a.z) + 1.37 },
     end: { x: b.x, y: b.y ?? ground(b.x, b.z) + 1.2, z: b.z }, police, age: 0 })
 }
 
 export function switchMode(s) {
   if (s.car || s.takeover || s.ending || s.swimming) return
-  s.blaster = !s.blaster
+  s.pistol = !s.pistol
   s.draw = .34
   s.swing = 0
   s.guard = 0
@@ -75,9 +75,9 @@ export function punchPose(remaining) {
 }
 export function attack(s) {
   if (s.car || s.takeover || s.ending || s.swimming || s.stumble || s.cooldown > 0) return
-  s.cooldown = s.blaster ? .34 : punchDuration
+  s.cooldown = s.pistol ? .34 : punchDuration
   s.swing = s.cooldown
-  if (s.blaster) resolveHit(s)
+  if (s.pistol) resolveHit(s)
   else {
     s.side *= -1
     s.guard = 1.32
@@ -87,35 +87,38 @@ export function attack(s) {
 export function updatePunch(s, dt) {
   const previous = s.swing
   s.swing = Math.max(0, previous - dt)
-  if (s.blaster || s.car || s.takeover || s.stumble || s.swimming) return
+  if (s.pistol || s.car || s.takeover || s.stumble || s.swimming) return
   const at = punchDuration - contactTime
   if (previous > at && s.swing <= at) resolveHit(s)
 }
 
 function resolveHit(s) {
   const p = s.player, cam = footCamera(s)
-  const range = s.blaster ? 32 : 1.37
+  const range = s.pistol ? 32 : 1.37
   const direction = offset(cam, 0, range + distance(cam, p))
   const t = clearFraction(s.plan, cam, direction)
   let end = { x: cam.x + t * (direction.x - cam.x), z: cam.z + t * (direction.z - cam.z),
     y: Math.max(.1, cam.y + distance(cam, direction) * t * Math.tan(s.pitch)) }
   let target, closest = Infinity
   for (const person of [...s.people, ...s.police.map(c => c.officer).filter(Boolean)]) {
-    if (person.fall || person.exit < .5) continue
+    if (person.dead || (person.fall && !s.pistol) || person.exit < .5) continue
     const d = distance(p, person)
     if (d > range || d >= closest || clearFraction(s.plan, p, person) < 1) continue
-    const { side, ahead } = relative(person, s.blaster ? cam : p)
-    if (ahead < 0 || Math.abs(side) > (s.blaster ? .62 + ahead * .042 : .54)) continue
+    const { side, ahead } = relative(person, s.pistol ? cam : p)
+    if (ahead < 0 || Math.abs(side) > (s.pistol ? .62 + ahead * .042 : .54)) continue
     const y = cam.y + ahead * Math.tan(s.pitch) - ground(person.x, person.z)
-    if (s.blaster && (y < -.24 || y > 2.1 + ahead * .035)) continue
+    if (s.pistol && (y < -.24 || y > (person.fall ? .8 : 2.1) + ahead * .035)) continue
     closest = d
     target = person
   }
   if (target) {
-    target.fallBack = !s.blaster || relative(p, target).ahead > 0
-    if (s.blaster) {
+    if (!target.fall) target.fallBack = !s.pistol || relative(p, target).ahead > 0
+    if (s.pistol) {
+      target.dead = true
+      target.idle = true
+      target.aim = false
       target.bleed = 8
-      target.fall = 3.4
+      target.fall = target.fall ? Math.max(1.7,target.fall) : 3.4
     } else {
       if (target.bruise > 9) target.fall = 3.4
       target.bruise = 12
@@ -124,16 +127,16 @@ function resolveHit(s) {
       target.yaw = Math.atan2(p.x - target.x, target.z - p.z)
       s.shake = .13
     }
-    target.alert = 5
+    target.alert = target.dead ? 0 : 5
     end = target
     s.hitMarker = .22
     s.crime(target.style === 12 ? 'Officer hit' : 'Assault', target.style === 12 ? 2 : 1)
-  } else if (s.blaster) s.crime('Blaster fired')
-  if (s.blaster) flash(s, p, end, false)
+  } else if (s.pistol) s.crime('Pistol fired')
+  if (s.pistol) flash(s, p, end, false)
 }
 
 // On foot, officers have to arrive, step out and face the player before firing.
-// Buildings between the two block the arcade pulse and its damage.
+// Buildings between the two block the shot and its damage.
 export function officerAction(s, officer, dt) {
   const p = s.player
   const gap = distance(officer, p)

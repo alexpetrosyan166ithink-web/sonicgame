@@ -13,8 +13,8 @@ export function newGame(save = {}) {
     shake: 0, hurt: 0, stride: 0, ending: '', cause: '', fee: 0, countdown: 0, takeover: null,
     forwardSpeed: 0, sideSpeed: 0, pace: 0, gaitForward: 0, gaitSide: 0, guard: 0, runMode: false,
     swimming: false, diving: false, depth: 0, air: 100, hazardDelay: 0,
-    thirdPerson: true, blaster: false, cooldown: 0, swing: 0, side: 1, draw: 0, hitMarker: 0,
-    bolts: [], skids: [], walking: false, sprinting: false, stumble: 0, hitAngle: null,
+    thirdPerson: true, pistol: false, cooldown: 0, swing: 0, side: 1, draw: 0, hitMarker: 0,
+    shots: [], skids: [], walking: false, sprinting: false, stumble: 0, hitAngle: null,
     message: '', messageTime: 0, night: false, hood: false, started: false,
     notice(message, duration = 2.8) { this.message = message; this.messageTime = duration },
     crime(name, level = 1) {
@@ -78,7 +78,7 @@ function enter(s, c) {
   s.forwardSpeed = s.sideSpeed = s.pace = s.guard = 0
   s.gaitForward = s.gaitSide = 0
   s.runMode = s.walking = s.sprinting = false
-  s.blaster = false
+  s.pistol = false
   s.swing = 0
   s.started = true
   s.pitch = -.09
@@ -209,7 +209,7 @@ function walk(s, keys, dt) {
     return
   }
   p.yaw += (keys.turn || 0) * dt * 2.2
-  const speed = s.swimming ? (keys.sprint ? 3 : 1.85) : s.swing && !s.blaster ? 1.15 : keys.sprint || s.runMode ? 5.8 : 1.86
+  const speed = s.swimming ? (keys.sprint ? 3 : 1.85) : s.swing && !s.pistol ? 1.15 : keys.sprint || s.runMode ? 5.8 : 1.86
   const scale = speed / Math.max(1, Math.hypot(keys.side, keys.forward))
   const blend = 1 - Math.exp(-dt * (keys.forward || keys.side ? 10 : 16))
   s.forwardSpeed += (keys.forward * scale - s.forwardSpeed) * blend
@@ -240,7 +240,7 @@ function beachHazards(s, dt) {
   const p = s.player
   s.swimming = !s.car && !s.takeover && p.x >= swimLine
   if (s.swimming) {
-    s.blaster = false
+    s.pistol = false
     s.runMode = false
     s.swing = s.guard = 0
   }
@@ -316,7 +316,7 @@ function drive(s, keys, dt) {
 function dispatch(s) {
   const p = s.player
   const cost = v => Math.abs(v.x - p.x) + Math.abs(v.z - p.z) + (relative(p, v).ahead < 0 ? 12 : 0)
-  const c = s.patrols.filter(v => !v.responding).sort((a, b) => cost(a) - cost(b))[0]
+  const c = s.patrols.filter(v => !v.responding && !v.disabled).sort((a, b) => cost(a) - cost(b))[0]
   if (!c) return
   c.path = null
   c.responding = true
@@ -325,6 +325,14 @@ function dispatch(s) {
 }
 function pursue(s, dt) {
   if (!s.stars) return
+  // Keep the officer in the world independently of pursuit and vehicle state.
+  for (let i = s.police.length - 1; i >= 0; i--) {
+    const unit = s.police[i]
+    if (!unit.officer?.dead) continue
+    s.people.push(unit.officer)
+    Object.assign(unit, {officer:null, disabled:true, responding:false, speed:0, path:null})
+    s.police.splice(i,1)
+  }
   if (s.police.length < s.stars + (s.stars === 5 ? 2 : 0) && !(s.nextUnit > s.time)) {
     dispatch(s)
     s.nextUnit = s.time + 1.75
@@ -410,7 +418,8 @@ function pursue(s, dt) {
   }
   s.hold = clamp(s.hold + dt * (contact ? 1 : -2), 0, 3)
   if (s.hold >= 2.6) end(s, 'BUSTED')
-  s.escape = closest > 85 && s.police.length >= s.stars && s.crimeDelay <= 0 ? s.escape + dt : 0
+  const required = Math.min(s.stars, s.patrols.filter(c => !c.disabled).length)
+  s.escape = closest > 85 && s.police.length >= required && s.crimeDelay <= 0 ? s.escape + dt : 0
   if (s.escape >= 7 + s.stars) {
     for (const c of s.police) {
       c.responding = false
@@ -441,8 +450,8 @@ export function tick(s, keys, dt) {
   s.time += dt
   while (s.skids.length && s.time - s.skids[0].time > 8) s.skids.shift()
   for (const k of ['horn', 'messageTime', 'crimeDelay', 'shake', 'hurt', 'cooldown', 'draw', 'hitMarker', 'stumble', 'guard', 'hazardDelay']) s[k] = Math.max(0, s[k] - dt)
-  for (const fx of s.bolts) fx.age += dt
-  s.bolts = s.bolts.filter(fx => fx.age < .22)
+  for (const fx of s.shots) fx.age += dt
+  s.shots = s.shots.filter(fx => fx.age < .22)
   if (s.takeover) takeover(s, dt)
   else if (s.car) drive(s, keys, dt)
   else walk(s, keys, dt)

@@ -1,5 +1,7 @@
 import { T, PI, put, group, box, rod, plane, floor, bake, lamp, tile, label, mesh, shade } from './mesh.js'
 import { bayRoad, islands, stations, distance } from './plan.js'
+import { shrub } from './home.js'
+import { mirage } from './mirage.js'
 
 function road(g, m, x, z, length, east, bridge) {
   const deck = group(g,x,bridge ? .015 : east ? .004 : 0,z)
@@ -57,10 +59,15 @@ function villa(root, m, h) {
   const wall = (x,z,w,d) => tile(box(g,m.stucco,x,1.76,z,w,3.52,d),3,2,tone)
   tile(floor(g,m.wood,0,.005,0,12,10),2,2)
   box(g,0xb95b40,0,3.61,0,12.78,.31,10.86)
-  box(g,0x853a32,0,3.869,0,10.68,.29,8.98)
+  rod(g,0xb45e39,[-6.55,4.74,0],[6.55,4.74,0],.145)
   wall(0,4.9,12,.2)
   const wood = 0x663d2d
   for (const k of [-1,1]) {
+    tile(box(g,m.terracotta,0,4.17,k*2.77,13.05,.185,5.74),6,2.6).rotation.x = k*.19
+    shrub(root,m,h.x+4.66*k,h.z-5.78,(h.id+1)%3,2.82,1.58)
+    shrub(root,m,h.x+2.89*k,h.z-5.82,3,1.18,.97)
+    shrub(root,m,h.x+5.25*k,h.z+5.72,2,3.35,2.4)
+    for (let i=0;i<8;i++) box(g,tone,k*5.94,3.74+i*.122,0,.2,.124,10.22-i*1.29)
     wall(k*5.9,0,.2,10)
     wall(k*3.55,-4.9,4.9,.2)
     box(g,wood,k*1.117,1.49,-4.958,.135,3.05,.24)
@@ -102,6 +109,7 @@ export function waterfront(scene,m,plan) {
     for (const k of [-1,1]) {
       for (const [a,b] of [[island.z-73,island.bridge-6],[island.bridge+6,island.z+73]]) {
         box(g,0x8fa864,bayRoad+k*25,.049,(a+b)/2,38,.175,b-a)
+        tile(floor(g,m.grass,bayRoad+k*27,.144,(a+b)/2,33,b-a),8,(b-a)/4)
         tile(floor(g,m.road,bayRoad+k*8.5,.145,(a+b)/2,5,b-a),2,(b-a)/3)
       }
     }
@@ -113,7 +121,17 @@ export function waterfront(scene,m,plan) {
     plane(g,sign,-230,5.56,island.bridge-3.61,7.9,1.19,PI/2)
   }
   road(g,m,bayRoad,-18,56,false,true)
+  const west = new T.Group()
+  mirage(west,m,road)
+  const port = bake(west)
+  scene.add(port)
   for (const station of stations) serviceStation(g,m,station)
+  for (const k of [-1,1]) {
+    shrub(g,m,5.47*k,-4.42,1,2.53,1.94)
+    shrub(g,m,5.58*k,-7.06,0,2.34,1.58)
+    shrub(g,m,5.71*k,-9.38,2,2.35,1.47)
+    shrub(g,m,3.64*k,-9.43,3,1.31,1.22)
+  }
   for (const h of plan.houses) villa(g,m,h)
   scene.add(bake(g))
 
@@ -131,6 +149,7 @@ export function waterfront(scene,m,plan) {
     bills: put(scene,cash.clone(),h.desk.x,1.09,h.desk.z)
   }))
   return s => {
+    port.visible = s.player.x < -45
     for (const {h,node,bills} of entries) {
       node.rotation.y = h.door.open ? -PI*.495 : 0
       bills.visible = !s.collected.has(h.id) && distance(s.player,h)<18

@@ -1,3 +1,5 @@
+import { bayRoad, bridges, baySnap, bayRoute, ringDistance, westGround } from './bay.js'
+
 // World distances in metres. North is -Z, headings increase clockwise.
 export const X = [-180, -108, -36, 36, 108, 180]
 export const Z = [-234, -162, -90, -18, 54, 126, 198]
@@ -8,19 +10,21 @@ export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 export const angle = v => Math.atan2(Math.sin(v), Math.cos(v))
 export const nearest = (v, list) => list.reduce((a, b) => Math.abs(a - v) < Math.abs(b - v) ? a : b)
 export const home = { x: 0, z: 0, name: 'Your bungalow' }
-export const bayRoad = -274
+export { bayRoad }
 export const islands = [
   { x: bayRoad, z: -126, bridge: -162, name: 'Coral Key' },
   { x: bayRoad, z: 90, bridge: 126, name: 'Luna Key' }
 ]
 export const stations = [{ x: 0, z: -43 }, { x: -297, z: 70 }]
-export const atlas = { x: -55, z: -18, scale: 1.285 }
+export const atlas = { x: -143, z: -18, scale: .977 }
 export const sites = [
   { x: 80, z: -18, name: 'Palm Court' }, { x: 180, z: -135, name: 'Ocean Pier' },
   { x: -59, z: -162, name: 'The Meridian' }, { x: -180, z: 16, name: 'West Gardens' },
   { x: -108, z: 126, name: 'Market Square' }, { x: 108, z: 164, name: 'South Marina' },
+  { x: -428, z: -18, name: 'Mirage Plaza' }, { x: -380, z: 91, name: 'Port Azure' },
 ]
 export function district(p) {
+  if (p.x < -340) return p.z < 10 ? 'Mirage Isle' : 'Port Azure'
   if (p.x < -192) return p.z < -18 ? islands[0].name : islands[1].name
   if (Math.abs(p.x) < 5 && Math.abs(p.z) < 4.5) return 'Home'
   if (p.x > 156) return 'Ocean Beach'
@@ -29,6 +33,8 @@ export function district(p) {
   return p.x < -95 ? 'West Gardens' : 'Palm Heights'
 }
 export function street(p) {
+  if (p.x < -357) return Math.abs(p.z+18) < 6 ? 'Azure Blvd' : 'Mirage Loop'
+  if (p.x < -321) return 'Harbor Bridge'
   if (p.x < -192) return p.x > -227 ? 'Sunset Causeway' : 'Lagoon Drive'
   const x = nearest(p.x, X), z = nearest(p.z, Z)
   return Math.abs(x - p.x) < Math.abs(z - p.z) ? streets[X.indexOf(x)] : avenues[Z.indexOf(z)]
@@ -41,6 +47,7 @@ export const fires = [{ x: 202, z: -27 }, { x: 202, z: 48 }, { x: 202, z: -104 }
 export const shore = 206, seaLevel = -.43, swimLine = 210, diveLine = 213, buoys = 221
 export const beachHeight = x => .136 - clamp(x - shore, 0, 10) * .47
 export function ground(x, z) {
+  if (x < -321) return .145 * clamp((westGround(x,z)-5.8)/.8, 0, 1)
   if (x < -192) return .145 * clamp((Math.min(Math.abs(x-bayRoad), Math.abs(z+162), Math.abs(z-126)) - 5.8)/.8, 0, 1)
   if (x >= 196) return Math.max(seaLevel - 1.31, beachHeight(x))
   const d = Math.min(Math.abs(nearest(x, X) - x), Math.abs(nearest(z, Z) - z))
@@ -145,16 +152,37 @@ export function makePlan() {
       }
     }
   }
+  for (const k of [-1,1]) {
+    for (let j=0;j<4;j++) {
+      const x=-428+k*17, z=-125+j*26
+      building(x,z,24,22,16+rand()*52,j%2,(j+1)%4,rand())
+    }
+    for (let z=-117;z<=85;z+=14) {
+      if (Math.abs(z+18)>11) palm(-428+k*57,z,9+rand()*5)
+    }
+    for (const n of [8,26]) {
+      const x = -428+k*n
+      solid(x,-26.84,3.86,1.77,'planter')
+      palm(x,-26.84,n===8?10:13)
+    }
+    for (const side of [-1,1]) for (let i=0;i<5;i++)
+      solid(-428+36*k,-18+side*(18+i*19),2.42,4.96,'planter')
+    for (const z of [13,45,80]) building(-428+k*18,z,25,23,6+rand()*6,2,2,rand())
+    solid(-428+k*14.87,105,22.76,10,'containers')
+    solid(-428+k*12,141,9.3,6.3,'crane')
+  }
   for (const station of stations) for (const side of [-1,1]) {
     solid(station.x+side*3.75, station.z, 1.32, 3.8, 'pump')
   }
   return { blocks, buildings, walls, trees, houses }
 }
 
-// Two islands with rounded seawalls and three elevated road connections.
+// The three island shorelines and five connecting bridges.
 function bayLand(x,z,r) {
+  if (ringDistance(x,z) <= 20-r) return true
+  if (x >= -416 && bridges.some(b=>Math.abs(z-b)<=8-r)) return true
   if (Math.abs(x-bayRoad) <= 8-r && z >= -126 && z <= 90) return true
-  return islands.some(i => (x>=i.x && Math.abs(z-i.bridge)<=8-r) ||
+  return islands.some(i =>
     Math.hypot(Math.max(0,Math.abs(x-i.x)-35), Math.max(0,Math.abs(z-i.z)-73)) <= 12-r)
 }
 
@@ -173,11 +201,7 @@ export function blocked(plan, x, z, r, driving, swimmer = false) {
 }
 
 export function roadPoint(p) {
-  if (p.x < -192) {
-    const bridge = p.z < -18 ? -162 : 126
-    return p.x > -227 || Math.abs(p.z-bridge) < Math.abs(p.x-bayRoad) && p.x >= bayRoad ?
-      {x: p.x,z:bridge} : {x:bayRoad,z:clamp(p.z,-196,160)}
-  }
+  if (p.x < -192) return baySnap(p).point
   const x = nearest(p.x, X), z = nearest(p.z, Z)
   return Math.abs(x - p.x) < Math.abs(z - p.z)
     ? { x, z: clamp(p.z, Z[0], Z.at(-1)) } : { x: clamp(p.x, X[0], X.at(-1)), z }
@@ -185,17 +209,8 @@ export function roadPoint(p) {
 
 // Evaluate both Manhattan routes between road edges, including the shared-street shortcut.
 export function route(from, to) {
+  if (from.x < -192 || to.x < -192) return bayRoute(from,to,route)
   const a = roadPoint(from), b = roadPoint(to)
-  if (a.x < -192 && b.x < -192) {
-    return a.z === b.z ? [a,b,to] : [a,{x:bayRoad,z:a.z},{x:bayRoad,z:b.z},b,to]
-  }
-  if (a.x < -192 || b.x < -192) {
-    const west = a.x < -192 ? a : b
-    const z = west.z < -18 ? -162 : 126
-    const gate = {x:-180,z}
-    const path = [west,{x:west.x,z},gate]
-    return a.x < -192 ? [...path, ...route(gate,to)] : [...route(from,gate), ...path.reverse(),to]
-  }
   const corners = p => {
     const points = []
     for (const x of X) for (const z of Z)

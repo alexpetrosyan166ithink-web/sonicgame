@@ -251,6 +251,7 @@ export function walker(parts) {
   })
   root.rightArm = limbs[1].elbow
   root.animate = (p, time) => {
+    if (p.dead) time = 0
     const pace = p.idle ? 0 : p.pace || p.speed || 0
     const move = unit(pace / 1.23), run = unit((pace - 1.95) / 2.55)
     const phase = p.phase, cycle = phase / (2*PI)
@@ -259,7 +260,7 @@ export function walker(parts) {
     const fall = unit(Math.min(p.fall, 3.4 - p.fall) * 2.55)
     const hit = (p.flinch || 0) / .68, recoil = sin(hit * PI) * hit * 1.6
     const guard = unit(Math.min((p.guard || 0) * 3.6, (1.32 - (p.guard || 0)) * 9))
-    const { extend, load } = punchPose(p.aim ? 0 : p.swing || 0)
+    const { extend, load } = punchPose(p.aim || p.dead ? 0 : p.swing || 0)
     const drive = extend - .47 * load
     const twist = (p.side || 1) * drive
     const height = .93 - move * (.055 + .034*cos(phase*2 - run*1.42)) - guard * .037

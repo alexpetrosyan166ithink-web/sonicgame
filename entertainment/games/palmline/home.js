@@ -1,6 +1,6 @@
 import { T, PI, cos, sin, tile, lamp, group, box, mesh, orb, plane, floor, rod, shade, bake, put } from './mesh.js'
 
-const leaf = new T.PlaneGeometry(1, 1, 8, 2)
+const leaf = new T.PlaneGeometry(1, 1, 6, 2)
 const pos = leaf.attributes.position
 for (let i = 0; i < pos.count; i++) {
   const a = pos.getX(i) + .5, b = pos.getY(i)
@@ -11,7 +11,7 @@ export function palm(g, m, x, z, h, count = 13) {
   const dx = .06 * h * sin(x * 8 + z)
   const r = .13 + h * .009
   const trunk = [x + dx, h, z]
-  const wood = tile(rod(g, m.wood, [x, .14, z], trunk, r, r * .58, 9), .22, .84, 0xae937e)
+  const wood = tile(rod(g, m.bark, [x, -.02, z], trunk, r, r * .58, 10), 1, h / 1.45, 0xe3d7c9)
   wood.receiveShadow = true
   rod(g, 0x615128, [x + dx * .96, h - .6, z], [x + dx, h + .19, z], r, r * 1.34)
   for (let i = 0; i < count; i++) {
@@ -20,8 +20,28 @@ export function palm(g, m, x, z, h, count = 13) {
     o.scale.set(size, size, size * .4)
     o.rotation.order = 'YXZ'
     o.rotation.set(.18 * sin(i), theta, -.69 + 1.87 * i / count)
-    o.tint = new T.Color().setScalar(.56 + .66 * i / count)
+    o.tint = new T.Color().setScalar(.78 + .60 * i / count)
   }
+}
+// Two curved, crossing foliage cards per plant. Keep the four varieties on one atlas.
+const leaves = Array.from({length:4},(_,i)=>{
+  const geo = new T.PlaneGeometry(1,1,4,1)
+  const {uv,position} = geo.attributes
+  for (let j=0;j<uv.count;j++) {
+    const x = uv.getX(j), y = uv.getY(j)
+    position.setZ(j, .15*sin(PI*x) + y*.11)
+    uv.setXY(j, (i%2+.008+.984*x)*.5, (i<2 ? .5 : 0)+.004+.492*y)
+  }
+  geo.computeVertexNormals()
+  return geo
+})
+export function shrub(g,m,x,z,i,w=1.8,h=1.5) {
+  for (const a of [0,PI/2]) {
+    const o = mesh(g,leaves[i],m.shrub,x,.14+h*.418,z)
+    o.scale.set(w,h,w)
+    o.rotation.y = a + .31*sin(x*7+z)
+  }
+  shade(g,x,.163,z,1.33*w,.81*w)
 }
 function plant(g, m, x, y, z, s) {
   const p = group(g, x, y, z)
@@ -54,6 +74,13 @@ function cushion(g, m, x, y, z, w, h, d, tint) {
 export function bungalow(scene, m) {
   const g = new T.Group()
   floor(g, m.wood, 0, .164, 0, 9.6, 8.26)
+  // Contact shadows at the floor and wall seams.
+  for (const k of [-1,1]) {
+    shade(g,4.52*k,.176,0,1.42,13)
+    shade(g,3.24*k,.177,-3.91,4.65,1.6)
+  }
+  shade(g,0,.178,3.98,14,2.75)
+  shade(g,3.78,.179,-1.35,3.1,5.48)
   box(g, m.stucco, 0, 3.38, 0, 10, .24, 8.95)
   box(g, m.stucco, 0, 1.72, 4.05, 9.62, 3.18, .22)
   box(g, 0x503020, 0, 3.18, -3.91, 9.46, .22, .32)
@@ -93,6 +120,9 @@ export function bungalow(scene, m) {
   }
   box(g, 0x482b1d, -1.94, .49, -1, 1.02, .114, 1.71)
   tile(floor(g, m.wood, -1.94, .549, -1, 1.02, 1.71), .22, .21, 0xbe8a6b)
+  shade(g,-2,.557,-1.32,.69,.78)
+  shade(g,-1.8,.557,-.83,.32,.29)
+  shade(g,-2.05,.557,-.41,.52,.42)
   for (let i = 0; i < 3; i++) box(g, [0x14444a, 0xfff8de, 0xb34522][i], -2.05, .58 + i * .05, -1.36, .38, .049, .45).rotation.y = i * .11
   rod(g, 0xffffe5, [-1.8, .56, -.83], [-1.8, .712, -.83], .064, .08, 24)
   rod(g, 0x38251a, [-1.8, .71, -.83], [-1.8, .715, -.83], .069, .069, 24)
@@ -110,7 +140,7 @@ export function bungalow(scene, m) {
   rod(g, 0x9e6b3c, [3.87, 1, -2.6], [3.87, 1.77, -2.6], .035)
   orb(g, 0x274749, 3.87, 1.24, -2.6, .21, .28, .21)
   rod(g, lamp(0xffd69a), [3.87, 1.64, -2.6], [3.87, 2.1, -2.6], .39, .27, 28)
-  put(scene, new T.PointLight(0xffac58, 4.5, 4), 3.77, 1.72, -2.56)
+  put(scene, new T.PointLight(0xffb867, 8.8, 6.8), 3.77, 1.72, -2.56)
   plant(g, m, 3.14, .17, -3.39, .79)
   // Sleeping nook at the rear.
   box(g, 0x6b4332, 1.8, .39, 3, 3.5, .4, 1.75)

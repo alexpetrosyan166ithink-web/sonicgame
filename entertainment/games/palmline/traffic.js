@@ -1,4 +1,5 @@
 import { X, Z, angle, clamp, distance, nearest, random, blocked, bayRoad, islands } from './plan.js'
+import { heights } from './bay.js'
 
 export const strideLength = speed => clamp(1.1 + .33 * speed, 1.32, 3.02)
 export function updateInjuries(person, dt) {
@@ -204,6 +205,25 @@ export function populate(plan) {
         speed:1.22+rand()*.49,phase:rand()*6,fall:0,alert:0})
     }
   }
+  for (const cw of [true,false]) {
+    const {x,z,w,d,r} = heights
+    const around = inset => circuit(x-w,z-d,w*2,d*2,cw,inset,r-inset)
+    const path = around(cw ? 2.32 : -2.32)
+    for (let k=0;k<7;k++) {
+      const progress = path.length*(k+.23)/7
+      const p = path.point(progress), escort = k===0
+      const c = vehicle(p.x,p.z,p.yaw,escort ? 7 : [0,5,8,3,2,9,4][k],escort ? 4 : k)
+      Object.assign(c,{path,progress,cruise:10+k,speed:6})
+      if (escort) patrols.push(Object.assign(c,{unit:patrols.length+1,responding:false}))
+      else cars.push(Object.assign(c,{driver:k}))
+    }
+    const walk = around(cw ? 7.72 : -7.42)
+    for (let i=0;i<8;i++) {
+      const progress = walk.length*(i+rand())/8
+      people.push({...walk.point(progress),path:walk,progress,style:people.length%12,
+        speed:1.24+rand()*.46,phase:rand()*6,fall:0,alert:0})
+    }
+  }
   // Keep junctions clear at startup so drivers can yield before entering.
   const placed = cars.filter(c => !c.path)
   for (const c of [...cars, ...patrols]) if (c.path) {
@@ -224,6 +244,7 @@ function insideJunction(p, x = nearest(p.x, X), z = nearest(p.z, Z)) {
 // Admit one vehicle at a time across conflicting paths, including left turns.
 // Once inside, clear the intersection even if the signal changes.
 function stopLine(c, time, cars) {
+  if (c.x < X[0]-16) return false
   const x = nearest(c.x, X), z = nearest(c.z, Z)
   const horizontal = Math.abs(Math.sin(c.yaw)) > .99
   const d = horizontal ? (x - c.x) * Math.sin(c.yaw) : (c.z - z) * Math.cos(c.yaw)
@@ -258,6 +279,12 @@ export function ambient(state, dt) {
     Object.assign(c, next)
   }
   for (const p of people) {
+    if (p.dead) {
+      updateInjuries(p, dt)
+      // Finish the fall and hold its resting pose, skipping the get-up phase.
+      p.fall = Math.max(1.7, p.fall - dt)
+      continue
+    }
     // A displaced driver has no sidewalk route. Turn away from the player
     // before resuming the escape, including after recovering from a fall.
     if (!p.path && (p.flinch > 0 || p.fall > 0) && Math.max(p.flinch || 0, p.fall) <= dt) {
@@ -313,5 +340,5 @@ export function ambient(state, dt) {
       state.crime('Pedestrian hit', 2)
     }
   }
-  state.people = people.filter(p => p.life === undefined || p.life > 0 || distance(p, player) < 50)
+  state.people = people.filter(p => p.dead || p.life === undefined || p.life > 0 || distance(p, player) < 50)
 }

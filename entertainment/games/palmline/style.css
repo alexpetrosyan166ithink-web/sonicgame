@@ -72,8 +72,12 @@ p{font-size:14px;line-height:1.5;color:#cad0d6;font-weight:normal}
 #buttons{margin-top:16px}
 #buttons>*{text-align:center;background:#ffffff14;padding:12px 6px;border-radius:6px;font-size:14px}
 #buttons #resume,#buttons>*:hover{color:#111821;background:var(--gold)}
-#atlas canvas{display:block;margin:9px auto 0;width:min(100%,61dvh);cursor:crosshair}
+#panel:has(#atlas:not([hidden])){width:min(94vw,760px)}
+#atlas canvas{display:block;margin:9px auto 0;width:min(100%,max(56dvh,calc((95dvh - 222px)*1.107)));cursor:crosshair}
 #atlas p{text-align:center;margin:6px 0}
+@media(min-width:720px){
+ #panel:has(#atlas:not([hidden])) #buttons{grid-template-columns:repeat(4,1fr)}
+}
 #ending{backdrop-filter:none;gap:15px;background:linear-gradient(transparent 28%,#141216b5 49%,transparent 72%)}
 #ending strong{font:italic 1000 12vw/.93 'Arial Black',Arial;letter-spacing:-.05em;color:#fc4739;text-shadow:0 .05em .12em #0006;animation:impact .36s ease-out}
 #ending small{color:white;text-align:center;line-height:1.6;padding:0 14px}

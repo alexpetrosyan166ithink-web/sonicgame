@@ -37,7 +37,7 @@ async function smoke() {
         bruised: s.people.some(h => h.bruise > 0), bleeding: s.people.some(h => h.bleed > 0),
         officers: s.police.filter(c => c.officer).length, ending: s.ending, fallen: s.people.some(h => h.fall > 0),
         paused: test.paused, target: s.target?.name, money: s.cash, hood: s.hood,
-        third: s.thirdPerson, blaster: s.blaster, swing: s.swing, pulse: s.bolts.length, stumble: s.stumble }
+        third: s.thirdPerson, pistol: s.pistol, swing: s.swing, shotEffect: s.shots.length, stumble: s.stumble }
     }, seconds)
     const press = key => p.keyboard.press(key)
     const fresh = () => p.evaluate(() => test.reset(test.state))
@@ -65,13 +65,15 @@ async function smoke() {
     assert.ok((await step(.05)).swing > 0)
     await step(.45)
     await p.click('#mode')
-    assert.ok((await step(.4)).blaster)
+    assert.ok((await step(.4)).pistol)
+    assert.equal(await p.locator('#strike span').textContent(),'Fire')
     await p.click('#strike')
-    assert.ok((await step(.06)).pulse > 0)
-    await snapshot('blaster')
+    assert.ok((await step(.06)).shotEffect > 0)
+    await snapshot('pistol')
     await press('g')
-    assert.ok(!(await step(0)).blaster)
-    console.log('PASS  on-foot camera toggle, punch, blaster and pulse')
+    assert.ok(!(await step(0)).pistol)
+    assert.equal(await p.locator('#mode span').textContent(),'Pistol')
+    console.log('PASS  on-foot camera toggle, punch and pistol')
     await fresh()
     await p.evaluate(() => {
       const s = test.state
@@ -94,8 +96,24 @@ async function smoke() {
     const shot = await step(.07)
     assert.ok(shot.bleeding && shot.fallen)
     await snapshot('impact')
+    const location = await p.evaluate(() => {
+      const s = test.state
+      const {x,z,dead} = s.people[0]
+      const from = {player:{...s.player}, x,z,dead}
+      s.player.x = -115
+      return from
+    })
+    assert.ok(location.dead)
+    await step(5)
+    await p.evaluate(from => Object.assign(test.state.player,from.player),location)
+    await step(.1)
+    assert.deepEqual(await p.evaluate(() => {
+      const person = test.state.people[0]
+      return [person.dead,person.idle,person.fall,person.x,person.z]
+    }),[true,true,1.7,location.x,location.z])
+    await snapshot('return')
     await press('v')
-    console.log('PASS  delayed punch contact, cheek bruise and temporary bleeding after a pulse')
+    console.log('PASS  punch contact, cheek bruise and fatal hit after leaving and returning')
     for (const type of [8, 9]) {
       await fresh()
       await p.evaluate(t => {
@@ -323,6 +341,29 @@ async function smoke() {
     assert.ok(serviced.fuel===100 && !serviced.dents && serviced.money<wallet.money)
     console.log('PASS  house entry, cash, wallet, island road, handbrake drift, dents and gas station service')
     await fresh()
+    await p.evaluate(() => {
+      const s=test.state
+      s.car=s.own
+      s.started=true
+      Object.assign(s.car,{x:-315,z:-164.3,speed:23,yaw:-Math.PI/2})
+    })
+    await step(.1)
+    await snapshot('harbor')
+    await p.keyboard.down('w')
+    const isle = await step(2.31)
+    await p.keyboard.up('w')
+    assert.ok(isle.x < -362 && !isle.stars)
+    assert.match(await p.locator('#district').textContent(),/Mirage Isle/)
+    await press('m')
+    const chart = await p.locator('#atlas canvas').boundingBox()
+    await p.mouse.click(chart.x+chart.width*.114,chart.y+chart.height*.5)
+    const goal = await p.evaluate(()=>test.state.target)
+    assert.ok(Math.abs(goal.x+428)<3 && goal.z===-18)
+    await press('t')
+    await step(.1)
+    await snapshot('loop')
+    console.log('PASS  Harbor Bridge to Mirage Isle, touchable map, western waypoint and night skyline')
+    await fresh()
     await step(0)
 
     const session = await p.context().newCDPSession(p)
@@ -349,11 +390,11 @@ async function smoke() {
     await step(0)
     await touch([await center('#mode')])
     await touch([])
-    await p.waitForFunction(() => test.state.blaster)
+    await p.waitForFunction(() => test.state.pistol)
     await step(.4)
     await touch([await center('#strike')])
     await touch([])
-    await p.waitForFunction(() => test.state.bolts.length > 0)
+    await p.waitForFunction(() => test.state.shots.length > 0)
     await fresh()
     await step(0)
     await touch([await center('#stick', 0, -39)])

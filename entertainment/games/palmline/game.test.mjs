@@ -4,6 +4,7 @@ import { X, Z, distance, blocked, home, sites, route, fires, shore, buoys, islan
 import { advanceFrame, tick, use, nearby, newGame, startJob, interaction, reset } from './game.js'
 import { green, offset, occupied, overlaps, vehicle, vehicleHit, models } from './traffic.js'
 import { attack, footCamera, switchMode } from './action.js'
+import { loop, bridges } from './bay.js'
 
 const run = (s, seconds, input) => {
   for (let i = 0; i < Math.round(seconds * 60); i++)
@@ -30,9 +31,9 @@ test('front door is walkable and driveway clears the walls', () => {
 })
 test('ambient traffic, junctions, walkers and buildings', () => {
   const s = newGame()
-  assert.equal(s.people.length, 140)
-  assert.equal(s.cars.length, 185)
-  assert.equal(s.cars.filter(c => c.driver).length, 94)
+  assert.equal(s.people.length, 156)
+  assert.equal(s.cars.length, 197)
+  assert.equal(s.cars.filter(c => c.driver).length, 106)
   assert.ok(s.people.some(p => p.x < -192) && s.cars.some(c => c.driver && c.x < -192))
   assert.equal(new Set(s.cars.map(c => c.type)).size, 9)
   assert.ok(s.plan.buildings.length > 80 && s.plan.trees.length > 300)
@@ -101,7 +102,10 @@ test('deliveries pay once, and street routes stay on the road network', () => {
   for (const from of sites) for (const to of sites) {
     let p = from
     for (const q of route(from, to)) {
-      assert.ok((p.x === q.x && X.includes(q.x)) || (p.z === q.z && Z.includes(q.z)))
+      if (p.x>=-180 && q.x>=-180)
+        assert.ok((p.x === q.x && X.includes(q.x)) || (p.z === q.z && Z.includes(q.z)))
+      else for (let j=0;j<=10;j++)
+        assert.ok(!blocked(s.plan,p.x+(q.x-p.x)*j/10,p.z+(q.z-p.z)*j/10,1,true))
       p = q
     }
   }
@@ -213,7 +217,7 @@ test('stepping into moving traffic can knock the player down without adding star
   run(s, 1.4)
   assert.equal(s.stumble, 0)
 })
-test('third person, first person, punches and arcade pulses', () => {
+test('third person, first person, punches and pistol shots', () => {
   const s = newGame()
   assert.ok(footCamera(s).third)
   s.thirdPerson = false
@@ -227,21 +231,47 @@ test('third person, first person, punches and arcade pulses', () => {
   run(s, .06)
   assert.ok(person.bruise > 11 && person.flinch && s.stars === 1)
   assert.equal(person.fall, 0)
-  assert.equal(s.bolts.length, 0)
+  assert.equal(s.shots.length, 0)
   run(s, .55)
   switchMode(s)
   attack(s)
-  assert.ok(s.blaster && s.bolts.length === 1)
-  assert.ok(person.bleed > 0 && person.fall > 0)
+  assert.ok(s.pistol && s.shots.length === 1)
+  assert.ok(person.dead && person.bleed > 0 && person.fall > 0)
+  const where = {x:person.x,z:person.z}
+  person.life = .1
   attack(s)
-  assert.equal(s.bolts.length, 1)
+  assert.equal(s.shots.length, 1)
   switchMode(s)
-  assert.ok(!s.blaster)
+  assert.ok(!s.pistol)
   s.patrols = []
   s.police = []
+  s.player.x = 100
   run(s, 13)
+  assert.ok(s.people.includes(person) && person.dead && person.idle)
+  assert.equal(distance(where,person),0)
+  assert.equal(person.fall,1.7)
   assert.equal(person.bleed, 0)
   assert.equal(person.bruise, 0)
+})
+
+test('a fallen officer stays down when the pursuit ends and leaves the cruiser empty', () => {
+  const s = newGame(), unit = s.patrols[0]
+  const officer = { ...offset(s.player,0,1.7), yaw:Math.PI, style:12, exit:1, fall:0, phase:0, aim:true }
+  s.patrols = [unit]
+  s.police = [unit]
+  s.people = []
+  s.thirdPerson = false
+  Object.assign(unit,{responding:true,path:null,officer})
+  switchMode(s)
+  attack(s)
+  run(s,.4)
+  assert.ok(officer.dead && !officer.aim && s.people.includes(officer))
+  assert.ok(unit.disabled && !unit.officer && !unit.responding)
+  assert.equal(s.police.length,0)
+  run(s,13)
+  assert.equal(s.stars,0)
+  assert.equal(officer.fall,1.7)
+  assert.equal(s.health,100)
 })
 
 test('a missed punch causes no injury, quick hits alternate hands and stagger then knock down', () => {
@@ -260,6 +290,18 @@ test('a missed punch causes no injury, quick hits alternate hands and stagger th
   run(s, .25)
   assert.equal(p.cheek, -side)
   assert.ok(p.fall > 3)
+})
+
+test('a pistol hit during a temporary knockdown cancels recovery without replaying the fall', () => {
+  const s = newGame(), person = s.people[0]
+  s.thirdPerson = false
+  s.pitch = -.51
+  Object.assign(person,offset(s.player,0,2.3),{fall:1.2,fallBack:false})
+  switchMode(s)
+  attack(s)
+  assert.ok(person.dead && person.fall===1.7 && !person.fallBack)
+  run(s,4)
+  assert.ok(person.dead && person.fall===1.7)
 })
 
 test('traffic on foot can be fatal, and charges only available cash once', () => {
@@ -446,4 +488,22 @@ test('both causeways and the road between islands are drivable and routed', () =
   }
   for (let z=-162;z<126;z++) assert.equal(occupied(s.plan,{x:bayRoad,z,yaw:0,type:1}),false)
   assert.ok(blocked(s.plan,-210,0,.3,false))
+})
+
+test('Mirage Loop, port and both harbor bridges have continuous roads, traffic and routes',()=>{
+  const s = newGame()
+  assert.equal(s.patrols.filter(c=>c.x<-357).length,2)
+  assert.equal(s.cars.filter(c=>c.x<-357 && c.driver).length,12)
+  assert.equal(s.people.filter(p=>p.x<-357).length,16)
+  for (const z of bridges) for (let x=-274;x>=-416;x--)
+    assert.ok(!occupied(s.plan,{type:4,x,z,yaw:Math.PI/2}))
+  for (const p of loop) {
+    assert.ok(!blocked(s.plan,p.x,p.z,3,true))
+    for (const q of route(home,p)) assert.ok(!blocked(s.plan,q.x,q.z,.3,false))
+  }
+  assert.ok(blocked(s.plan,-347,-20,.3,false))
+  for (const c of s.cars.filter(c=>c.x<-357)) {
+    for (let i=0;i<c.path.length;i+=2)
+      assert.ok(!occupied(s.plan,{...c.path.point(i),type:c.type}))
+  }
 })

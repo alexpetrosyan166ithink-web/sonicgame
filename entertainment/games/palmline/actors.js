@@ -7,19 +7,34 @@ import { walker, peopleModels, passenger } from './people.js'
 import { punchPose } from './action.js'
 import { crumple, tireTracks } from './damage.js'
 
-function pulseGlove() {
-  const g = new T.Group(), light = lamp(0x25ffed)
-  orb(g, 0x171e34, 0, 0, 0, .091, .128, .095)
-  for (const y of [-.09, 0, .09]) {
-    mesh(g, new T.TorusGeometry(.087, .012, 6, 24), light, 0, y, 0).rotation.x = PI / 2
+// Original stylized silhouette, shared by the two camera rigs and patrols.
+function pistolModel() {
+  const g = new T.Group(), shape = new T.Shape()
+  shape.moveTo(-.064,.119)
+  for (const [x,y] of [[.208,.119],[.208,.063],[.049,.055],[.023,-.093],[-.049,-.093],[-.024,.049],[-.064,.061]])
+    shape.lineTo(x,y)
+  shape.closePath()
+  const geo = new T.ExtrudeGeometry(shape, {depth:.046, bevelSize:.006, bevelThickness:.006, bevelSegments:2})
+  geo.translate(0,0,-.023)
+  mesh(g,geo,0x2d3440).rotation.y = PI/2
+  box(g,0x161b22,0,.063,-.073,.061,.024,.235)
+  box(g,0x515763,0,.113,-.073,.057,.024,.27)
+  box(g,0x1c202c,0,-.093,.012,.066,.022,.086)
+  for (const side of [-1,1]) {
+    box(g,0xffad55,.03*side,.087,-.131,.004,.008,.118)
+    for (let i=0;i<5;i++) box(g,0x111923,.03*side,.096,.048-i*.013,.004,.038,.006).rotation.x = -.22
   }
-  orb(g, light, 0, -.157, 0, .046)
   return bake(g)
 }
 export function actors(scene, camera, m) {
   const fleet = models.map((_, i) => buildCar(i)), walkers = peopleModels(m)
   const avatar = put(scene, walker(walkers[13]))
-  const glove = put(avatar.rightArm, pulseGlove(), 0, -.303, -.006)
+  const prop = pistolModel()
+  function equip(actor) {
+    actor.pistol = put(actor.rightArm, prop.clone(), 0, -.318, -.012)
+    actor.pistol.rotation.x = -PI / 2
+  }
+  equip(avatar)
   const hands = [-1, 1].map(side => {
     const hand = new T.Group()
     orb(hand, 0x202638, 0, 0, 0, .085, .079, .105)
@@ -29,8 +44,7 @@ export function actors(scene, camera, m) {
     rod(hand, 0x10514a, [side*.019, -.071, .107], [0,-.039,.058], .078, .074, 16)
     return put(camera, bake(hand))
   })
-  const pulse = put(hands[1], pulseGlove(), 0, 0, -.065)
-  pulse.rotation.x = PI / 2
+  const firstPersonProp = put(hands[1], prop.clone(), 0, -.014, -.029)
   const beams = Array.from({ length: 8 }, () => {
     const beam = put(scene, new T.Mesh(new T.CylinderGeometry(1, 1, 1, 7), new T.MeshBasicMaterial({
       transparent: true, blending: T.AdditiveBlending, depthWrite: false
@@ -59,6 +73,11 @@ export function actors(scene, camera, m) {
   const flares = [0xff1225, 0x167bff].map(color => new T.SpriteMaterial({
     color, map: glow, depthWrite: false, blending: T.AdditiveBlending
   }))
+  const flashMat = new T.SpriteMaterial({color:0xffba59,map:glow,depthWrite:false,blending:T.AdditiveBlending})
+  for (const gun of [firstPersonProp,avatar.pistol]) {
+    const spark = put(gun,new T.Sprite(flashMat),0,.09,-.248)
+    spark.scale.set(.52,.52,.52)
+  }
   const siren = put(scene, new T.PointLight(0x155dff, 0, 11))
   const headlamp = put(scene, new T.SpotLight(0xffecc7, 0, 38, .57, .62, 1.3))
   scene.add(headlamp.target)
@@ -97,7 +116,7 @@ export function actors(scene, camera, m) {
     node.animate = (s, d) => {
       beacons.visible = !!c.responding
       covers.visible = !!c.unit && !c.responding
-      driver.visible = !!(c.driver || (c.unit && !c.officer) || s.car === c) && d < 34
+      driver.visible = !!(c.driver || (c.unit && !c.officer && !c.disabled) || s.car === c) && d < 34
       const t = s.takeover
       const emerging = !!c.officer && c.officer.exit < .68
       door.visible = t?.car === c || emerging
@@ -128,31 +147,32 @@ export function actors(scene, camera, m) {
       const fall = s.ending === 'WASTED' ? Math.max(s.stumble * 2.87, 1.7 * clamp((3.8 - s.countdown) * 1.7, 0, 1)) : s.stumble * 2.87
       avatar.animate({ idle: moving < .01, phase: s.stride, pace: moving, swimming: s.swimming,
         forward: s.gaitForward / (moving || 1), sideways: s.gaitSide / (moving || 1),
-        fall, aim: s.blaster, pitch: s.pitch, draw: s.draw, swing: s.swing, side: s.side, guard: s.guard }, s.time)
-      glove.visible = s.blaster
+        fall, aim: s.pistol, pitch: s.pitch, draw: s.draw, swing: s.swing, side: s.side, guard: s.guard }, s.time)
+      avatar.pistol.visible = s.pistol
     }
     hands.forEach((hand, i) => {
       const side = i === 0 ? -1 : 1
-      hand.visible = !third && !s.car && !s.takeover && !s.ending && !s.swimming && (s.blaster ? i === 1 : s.guard > 0)
-      const {extend, load} = punchPose(!s.blaster && s.side === side ? s.swing : 0)
+      hand.visible = !third && !s.car && !s.takeover && !s.ending && !s.swimming && (s.pistol ? i === 1 : s.guard > 0)
+      const {extend, load} = punchPose(!s.pistol && s.side === side ? s.swing : 0)
       const swing = extend - .24*load
-      const rest = s.blaster ? s.draw : .18 * (1 - clamp(Math.min(s.guard, 1.32 - s.guard)*9, 0, 1))
-      hand.position.set(side * (.21 - swing * .15), -.177 + .259 * swing - rest, -.445 - swing * .32 + (s.blaster ? .16*s.swing : 0))
-      hand.rotation.set(.24*swing,.24 * side, -.2*swing*side)
+      const rest = s.pistol ? s.draw : .18 * (1 - clamp(Math.min(s.guard, 1.32 - s.guard)*9, 0, 1))
+      hand.position.set(side * (.18 - swing * .15), -.196 + .259 * swing - rest, -.48 - swing * .32 + (s.pistol ? .16*s.swing : 0))
+      hand.rotation.set(s.pistol ? .62*s.swing : .24*swing,.24 * side, -.2*swing*side)
     })
-    pulse.visible = s.blaster
+    firstPersonProp.visible = s.pistol
+    flashMat.opacity = clamp((s.swing-.23)*21,0,1)
     beams.forEach((beam, i) => {
-      const fx = s.bolts[i]
-      beam.visible = !!fx
-      if (!fx) return
+      const fx = s.shots[i]
+      beam.visible = !!fx && fx.age < .095
+      if (!beam.visible) return
       const origin = new T.Vector3().copy(fx.start)
       const delta = new T.Vector3().copy(fx.end).sub(origin)
       const length = delta.length()
-      beam.position.copy(origin).addScaledVector(delta, .15 + .7 * fx.age / .22)
+      beam.position.copy(origin).addScaledVector(delta, .2 + .72 * fx.age / .095)
       beam.quaternion.setFromUnitVectors(up, delta.normalize())
-      beam.scale.set(.037, .3 * length, .037)
-      beam.material.color.set(fx.police ? 0xff4c3b : 0x28ffed)
-      beam.material.opacity = 1 - fx.age / .3
+      beam.scale.set(.009, Math.min(2,.17 * length), .009)
+      beam.material.color.set(0xffcf87)
+      beam.material.opacity = .8 * (1 - fx.age / .095)
     })
     const blink = (s.time * 6) % 2 < 1
     red.color.set(blink ? 0xff153d : 0x920014)
@@ -169,12 +189,14 @@ export function actors(scene, camera, m) {
       visible.add(id)
       if (!items.has(id)) {
         const model = human ? walker(walkers[c.style]) : c === s.own ? personal : automobile(c)
+        if (human && c.style === 12) equip(model)
         scene.add(model)
         items.set(id, model)
       }
       const model = items.get(id)
       model.position.set(c.x, ground(c.x, c.z) + .013, c.z)
       model.rotation.y = -c.yaw
+      if (model.pistol) model.pistol.visible = !!c.aim && !c.dead && !c.fall
       if (human) model.animate(c, s.time)
       else {
         model.deform(c.dents)

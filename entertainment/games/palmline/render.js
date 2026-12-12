@@ -1,5 +1,6 @@
-import { T, PI, cos, sin, put, textures, canvas } from './mesh.js'
+import { T, PI, cos, sin, put, textures } from './mesh.js'
 import { angle, blocked, clamp, ground, seaLevel } from './plan.js'
+import { atmosphere, windows, reflections } from './atmosphere.js'
 import { city } from './city.js'
 import { actors } from './actors.js'
 import { footCamera } from './action.js'
@@ -12,21 +13,8 @@ export async function createView(el, state) {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   scene.fog = new T.FogExp2(0xf9d8b7, .0052)
-  const sky = new T.Mesh(new T.SphereGeometry(710, 64, 32), new T.MeshBasicMaterial({ map: m.sky, side: T.BackSide, fog: false }))
-  sky.rotation.y = -1.31
-  scene.add(sky)
-  // A low resolution light probe gives vehicles a skyline and a road to reflect.
-  const probe = canvas(1024, 512, (c, w, h) => {
-    c.drawImage(m.sky.image, 0, 0, w, h)
-    c.fillStyle = '#403938'; c.fillRect(0, 261, w, 260)
-    for (let j = 0; j < 65; j++) {
-      c.fillStyle = ['#443932', '#e5d9cd', '#685d5a', '#25373b'][j % 4]
-      c.fillRect(j * 16, 211 + 37 * sin(j * 19), 16, 71)
-    }
-  })
-  probe.mapping = T.EquirectangularReflectionMapping
-  scene.environment = probe
-  scene.environmentIntensity = 1.18
+  const sky = atmosphere(scene,m)
+  windows(m)
   const skyLight = new T.HemisphereLight(0xfff6ed, 0xe0c0af, 1.63)
   const sun = new T.DirectionalLight(0xffdfb0, 3.4)
   sun.castShadow = true
@@ -39,6 +27,7 @@ export async function createView(el, state) {
   const animateCity = city(scene, m, state.plan)
   scene.add(camera)
   const animateActors = actors(scene, camera, m)
+  const reflect = reflections(scene,renderer,m)
   const marker = put(scene, new T.Mesh(new T.TorusGeometry(3.6, .11, 6, 48), new T.MeshBasicMaterial({ color: 0xffb52b })))
   marker.rotation.x = -PI / 2
   let yaw = 0, previous = null, night = null, density = 1, lift = 0
@@ -55,13 +44,14 @@ export async function createView(el, state) {
     const p = s.player, c = s.car
     if (night !== s.night) {
       night = s.night
-      scene.fog.color.set(night ? 0x223655 : 0xffe3c9)
-      sky.material.color.set(night ? 0x344574 : 0xffffff)
-      skyLight.color.set(night ? 0xa4bcff : 0xfff8f1)
-      skyLight.intensity = night ? .76 : 1.66
-      sun.intensity = night ? .31 : 3.5
-      sun.color.set(night ? 0x98bdff : 0xffdfb7)
-      scene.environmentIntensity = night ? .32 : 1.24
+      m.night.value = Number(night)
+      skyLight.color.set(night ? 0x91afff : 0xe4eeff)
+      skyLight.groundColor.set(night ? 0xffabbd : 0xffc29c)
+      skyLight.intensity = night ? .73 : 1.88
+      sun.intensity = night ? .54 : 3.84
+      sun.color.set(night ? 0x98bdff : 0xffd297)
+      scene.environmentIntensity = night ? .39 : 1.34
+      for (let i=0;i<4;i++) m['shop'+i].emissive.set(night ? 0xe0bea5 : 0x777064)
     }
     animateCity(s)
     const foot = !c && footCamera(s)
@@ -69,7 +59,7 @@ export async function createView(el, state) {
     marker.visible = !!s.target
     if (marker.visible) marker.position.set(s.target.x, .31 + .08 * sin(s.time * 4), s.target.z)
     const sx = Math.round(p.x), sz = Math.round(p.z)
-    sun.position.set(sx - 33, 33, sz - 86)
+    sun.position.set(sx - 19, 44, sz - 86)
     sun.target.position.set(sx, 0, sz)
     let pitch = s.pitch
     const y = ground(p.x, p.z)
@@ -105,13 +95,13 @@ export async function createView(el, state) {
     } else {
       const bob = foot.third || s.takeover || s.swimming ? 0 : -cos(s.stride*2) * .016 * clamp(s.pace / 1.86, 0, 1)
       camera.position.set(foot.x, foot.y + bob + (foot.third ? 0 : -.76 * sin(PI * s.stumble / 1.18)), foot.z)
-      if (foot.third && !s.blaster) pitch -= s.swimming ? .19 : .058
+      if (foot.third && !s.pistol) pitch -= s.swimming ? .19 : .058
       if (s.ending === 'WASTED') pitch -= .211 * clamp(3.8 - s.countdown, 0, 1)
       camera.rotation.set(pitch, -p.yaw, 0, 'YXZ')
     }
     const underwater = camera.position.y < seaLevel
     scene.fog.density = underwater ? .115 : .0052
-    scene.fog.color.set(underwater ? 0x186979 : night ? 0x223655 : 0xffe3c9)
+    scene.fog.color.set(underwater ? 0x186979 : night ? 0x433e70 : 0xffc2a0)
     sky.visible = !underwater
     scene.background = underwater ? scene.fog.color : null
     previous = c
@@ -119,6 +109,8 @@ export async function createView(el, state) {
     camera.fov = (camera.aspect < .93 ? 83 : c ? 63 : 65) + (c ? Math.min(12, Math.abs(c.speed) * .31) : 0)
     camera.updateProjectionMatrix()
     sky.position.copy(camera.position)
+    const indoor = Math.abs(p.x)<5 && Math.abs(p.z)<4.5 || s.plan.houses.some(h=>Math.abs(p.x-h.x)<6 && Math.abs(p.z-h.z)<5)
+    reflect(camera,!indoor && !underwater && density>.8)
     renderer.render(scene, camera)
     const point = s.target || (!s.started && s.own)
     if (!point) return null
