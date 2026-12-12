@@ -1,6 +1,6 @@
-import { angle, clamp, distance, home, makePlan, route, sites, blocked } from './plan.js'
-import { ambient, models, occupied, offset, populate, relative, touches, vehicleHit } from './traffic.js'
-import { officerAction } from './action.js'
+import { angle, clamp, distance, home, makePlan, route, sites, blocked, fires, swimLine, diveLine } from './plan.js'
+import { ambient, models, occupied, offset, populate, relative, touches, vehicleHit, updateInjuries, strideLength } from './traffic.js'
+import { officerAction, updatePunch } from './action.js'
 
 const approach = (a, b, k) => a + clamp(b - a, -k, k)
 export function newGame(save = {}) {
@@ -9,7 +9,9 @@ export function newGame(save = {}) {
     plan, ...populate(plan), player: { ...home, z: 1.25, yaw: 0 }, pitch: -.095,
     time: 0, health: 100, cash: save.cash ?? 1250, jobs: save.jobs || 0, target: null,
     car: null, police: [], nextUnit: 0, stars: 0, escape: 0, hold: 0, horn: 0, crimeDelay: 0,
-    shake: 0, hurt: 0, stride: 0, ending: '', countdown: 0, takeover: null,
+    shake: 0, hurt: 0, stride: 0, ending: '', cause: '', fee: 0, countdown: 0, takeover: null,
+    forwardSpeed: 0, sideSpeed: 0, pace: 0, guard: 0,
+    swimming: false, diving: false, depth: 0, air: 100, hazardDelay: 0,
     thirdPerson: true, blaster: false, cooldown: 0, swing: 0, side: 1, draw: 0, hitMarker: 0,
     bolts: [], walking: false, sprinting: false, stumble: 0, hitAngle: null,
     message: '', messageTime: 0, night: false, hood: false, started: false,
@@ -24,12 +26,16 @@ export function newGame(save = {}) {
       }
       this.escape = 0
     },
-    damage(amount) {
+    damage(amount, cause) {
+      if (this.ending || this.car) return
       this.hitAngle = null
       this.health = Math.max(0, this.health - amount)
       this.hurt = .6
       this.shake = .38
-      if (!this.health) end(this, 'WASTED')
+      if (!this.health) {
+        this.cause = cause
+        end(this, 'WASTED')
+      }
     }
   }
   return s
@@ -39,7 +45,8 @@ function end(s, title) {
   if (s.ending) return
   s.ending = title
   s.countdown = 3.8
-  s.cash = Math.max(0, s.cash - (title === 'WASTED' ? 150 : 250))
+  s.fee = Math.min(s.cash, title === 'WASTED' ? 150 : 250)
+  s.cash -= s.fee
 }
 export function reset(s) {
   const { night, cash, jobs, plan, time, thirdPerson } = s
@@ -66,6 +73,7 @@ function doorPoint(s, v) {
 }
 function enter(s, c) {
   s.car = c
+  s.forwardSpeed = s.sideSpeed = s.pace = s.guard = 0
   s.blaster = false
   s.swing = 0
   s.started = true
@@ -78,6 +86,11 @@ function enter(s, c) {
 }
 export function use(s) {
   if (s.ending || s.takeover || s.stumble) return
+  if (s.swimming) {
+    if (s.player.x < diveLine) return s.notice('Swim toward the buoys to dive')
+    s.diving = !s.diving
+    return
+  }
   if (s.car) {
     const c = s.car
     if (Math.abs(c.speed) > 4) return s.notice('Slow down to get out')
@@ -137,18 +150,51 @@ function takeover(s, dt) {
 function walk(s, keys, dt) {
   const p = s.player
   s.walking = false
-  if (s.stumble) return
-  p.yaw += (keys.turn || 0) * dt * 2.2
-  const { x, z } = offset({ x: 0, z: 0, yaw: p.yaw }, keys.side, keys.forward)
-  const step = (keys.sprint ? 7.1 : 3.7) * dt / Math.max(1, Math.hypot(x, z))
-  for (const [axis, delta] of [['x', x], ['z', z]]) {
-    const q = { ...p, [axis]: p[axis] + step * delta }
-    if (blocked(s.plan, q.x, q.z, .3, false) || [...s.cars, ...s.patrols].some(c => touches(q, c, .28))) continue
-    p[axis] = q[axis]
-    s.stride += step * Math.abs(delta) * 2
-    if (delta) s.walking = true
+  if (s.stumble) {
+    s.forwardSpeed = s.sideSpeed = s.pace = 0
+    return
   }
-  s.sprinting = !!keys.sprint
+  p.yaw += (keys.turn || 0) * dt * 2.2
+  const speed = s.swimming ? (keys.sprint ? 3 : 1.85) : s.swing && !s.blaster ? 1.15 : keys.sprint ? 5.8 : 1.86
+  const scale = speed / Math.max(1, Math.hypot(keys.side, keys.forward))
+  const blend = 1 - Math.exp(-dt * (keys.forward || keys.side ? 10 : 16))
+  s.forwardSpeed += (keys.forward * scale - s.forwardSpeed) * blend
+  s.sideSpeed += (keys.side * scale - s.sideSpeed) * blend
+  const { x, z } = offset({ x: 0, z: 0, yaw: p.yaw }, s.sideSpeed, s.forwardSpeed)
+  const start = { ...p }
+  for (const [axis, delta] of [['x', x], ['z', z]]) {
+    if (Math.abs(delta) < .01) continue
+    const q = { ...p, [axis]: p[axis] + dt * delta }
+    if (blocked(s.plan, q.x, q.z, .3, false, true) || [...s.cars, ...s.patrols].some(c => touches(q, c, .28))) continue
+    if (s.people.some(other => !other.fall && distance(other, q) < .54 && distance(other, q) < distance(other, p))) continue
+    p[axis] = q[axis]
+  }
+  const travel = distance(start, p)
+  s.pace = travel / dt
+  s.walking = s.pace > .12
+  s.sprinting = s.pace > 2.6 && !s.swimming
+  s.stride += 2 * Math.PI * travel / strideLength(s.pace)
+}
+
+function beachHazards(s, dt) {
+  const p = s.player
+  s.swimming = !s.car && !s.takeover && p.x >= swimLine
+  if (s.swimming) {
+    s.blaster = false
+    s.swing = s.guard = 0
+  }
+  if (!s.swimming || p.x < diveLine) s.diving = false
+  s.depth = approach(s.depth, s.diving ? 1 : 0, 1.6 * dt)
+  s.air = clamp(s.air + dt * (s.depth > .15 ? -8 : 26), 0, 100)
+  if (s.car || s.takeover || s.hazardDelay) return
+  if (!s.air) {
+    s.damage(15, 'Drowned')
+    s.hazardDelay = .7
+  } else if (p.x > 200 && fires.some(f => distance(p, f) < 1.05)) {
+    s.damage(18, 'Beach fire')
+    s.hazardDelay = .7
+    s.notice('Step away from the fire', 1.2)
+  }
 }
 
 function roadImpact(s) {
@@ -160,7 +206,7 @@ function roadImpact(s) {
     const free = !blocked(s.plan, landing.x, landing.z, .32, false) &&
       ![...s.cars, ...s.patrols].some(v => touches(landing, v, .32))
     Object.assign(s.player, free ? landing : doorPoint(s, c) || s.player)
-    s.damage(Math.max(6, Math.round(c.speed * 4)))
+    s.damage(Math.max(6, Math.round(c.speed * 4)), 'Hit by traffic')
     s.stumble = 1.18
     s.walking = false
     c.speed = 0
@@ -174,7 +220,7 @@ function drive(s, keys, dt) {
   c.steer = approach(c.steer, keys.side, dt * (keys.side ? 4 : 6))
   c.speed = approach(c.speed, keys.brake ? 0 : keys.forward * (keys.forward < 0 ? 13 : spec.top),
     dt * (keys.brake ? 28 : !keys.forward ? 3.5 + v * .085 : c.speed * keys.forward < 0 ? 21 : spec.accel * (1 - .47 * v / spec.top)))
-  const yaw = c.yaw + c.steer * Math.sign(c.speed) * Math.min(v * .32, 2.12) * dt * (keys.brake ? 1.35 : 1) / (1 + v * .023)
+  const yaw = c.yaw + c.steer * Math.sign(c.speed) * Math.min(v * .32, 2.12) * dt * (spec.grip || 1) * (keys.brake ? 1.35 : 1) / (1 + v * .023)
   const q = { ...c, yaw }
   Object.assign(q, offset(q, 0, c.speed * dt))
   const hit = vehicleHit(s, c, q)
@@ -183,7 +229,6 @@ function drive(s, keys, dt) {
     if (v > 5 && !c.impact) {
       s.shake = .24
       if (hit) { hit.impact = 1.45; hit.speed = 0 }
-      if (v > 10) s.damage(Math.round((v - 9) * 2.05))
       c.impact = .55
     }
     c.speed *= -.19
@@ -222,6 +267,8 @@ function pursue(s, dt) {
     }
     if (c.officer) {
       const officer = c.officer, gap = distance(officer, p)
+      updateInjuries(officer, dt)
+      officer.idle = true
       c.speed = 0
       officer.aim = false
       officer.swing = Math.max(0, officer.swing - dt)
@@ -231,6 +278,7 @@ function pursue(s, dt) {
         continue
       }
       if (officer.fall > 0) { officer.fall = Math.max(0, officer.fall - dt); continue }
+      if (officer.flinch > 0) continue
       const back = !stopped || d > 23
       const target = back ? c : p
       officer.yaw = Math.atan2(target.x - officer.x, officer.z - target.z)
@@ -246,7 +294,9 @@ function pursue(s, dt) {
           const q = { ...officer, [k]: next[k] }
           if (!blocked(s.plan, q.x, q.z, .23, false)) officer[k] = q[k]
         }
-        officer.phase += dt * 14
+        officer.idle = false
+        officer.pace = 5.4
+        officer.phase += dt * 2 * Math.PI * 5.4 / strideLength(5.4)
         officer.alert = 1
       }
       if (back && (distance(officer, c) < 1 || d > 30)) c.officer = null
@@ -273,7 +323,7 @@ function pursue(s, dt) {
       c.repath = 0
       if (hit === s.car && s.car) {
         s.car.speed *= .88
-        if (!s.hurt && Math.abs(s.car.speed) > 7) s.damage(11)
+        if (Math.abs(s.car.speed) > 7) s.shake = .17
       } else if (!reversing) {
         c.avoid = hit && relative(hit, c).side > 0 ? -1.3 : 1.3
         c.backUntil = s.time + .56
@@ -306,15 +356,19 @@ export function tick(s, keys, dt) {
     return
   }
   s.time += dt
-  for (const k of ['horn', 'messageTime', 'crimeDelay', 'shake', 'hurt', 'cooldown', 'swing', 'draw', 'hitMarker', 'stumble']) s[k] = Math.max(0, s[k] - dt)
+  for (const k of ['horn', 'messageTime', 'crimeDelay', 'shake', 'hurt', 'cooldown', 'draw', 'hitMarker', 'stumble', 'guard', 'hazardDelay']) s[k] = Math.max(0, s[k] - dt)
   for (const fx of s.bolts) fx.age += dt
   s.bolts = s.bolts.filter(fx => fx.age < .22)
   if (s.takeover) takeover(s, dt)
   else if (s.car) drive(s, keys, dt)
   else walk(s, keys, dt)
+  beachHazards(s, dt)
+  if (s.ending) return
+  updatePunch(s, dt)
   ambient(s, dt)
   pursue(s, dt)
   roadImpact(s)
+  if (s.ending) return
   if (s.target && distance(s.player, s.target) < 7) {
     if (sites.includes(s.target)) {
       s.cash += 350

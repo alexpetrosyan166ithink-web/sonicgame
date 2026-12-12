@@ -10,11 +10,34 @@ try { progress = JSON.parse(localStorage.getItem(saveKey)) || {} } catch {}
 const state = newGame(progress)
 const el = $('#view'), keys = new Set()
 let view, paused = false, pointer, orbit = 0, stickX = 0, stickY = 0, muted = false
-let audio, voices, lastMoney = state.cash
+let audio, voices, footstep, impact, lastStep = 0, lastHit = 0, lastMoney = state.cash
+
+function contactSound(duration, bass, noise) {
+  const buffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * duration), audio.sampleRate)
+  const samples = buffer.getChannelData(0)
+  let filtered = 0
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / audio.sampleRate, f = t / duration
+    filtered += .18 * (Math.random() * 2 - 1 - filtered)
+    const thud = Math.sin(Math.PI * 2 * t * bass * (1 - .4 * f))
+    samples[i] = Math.min(1, t*640) * Math.exp(-7*f) * (.46*thud + noise*filtered)
+  }
+  return buffer
+}
+function playContact(buffer, volume, rate) {
+  const source = audio.createBufferSource(), gain = audio.createGain()
+  source.buffer = buffer
+  source.playbackRate.value = rate
+  gain.gain.value = volume
+  source.connect(gain).connect(audio.destination)
+  source.start()
+}
 
 function audioStart() {
   if (muted || audio || !window.AudioContext) return
   audio = new AudioContext()
+  footstep = contactSound(.17, 112, 1.43)
+  impact = contactSound(.245, 133, 1.91)
   voices = ['sawtooth', 'sine', 'triangle', 'triangle', 'sine', 'triangle', 'sine'].map(type => {
     const tone = audio.createOscillator(), level = audio.createGain()
     level.gain.value = 0
@@ -26,6 +49,15 @@ function audioStart() {
 }
 function sound(s) {
   if (!audio) return
+  const step = Math.floor(s.stride / Math.PI)
+  if (!muted && !paused && !s.ending) {
+    if (step !== lastStep && s.walking && !s.swimming && !s.car && !s.takeover) {
+      playContact(footstep, s.sprinting ? .19 : .11, step % 2 ? .93 : 1.05)
+    }
+    if (s.hitMarker > lastHit && !s.blaster) playContact(impact, .47, 1 + .055*s.side)
+  }
+  lastStep = step
+  lastHit = s.hitMarker
   const v = Math.abs(s.car?.speed || 0)
   const siren = s.police.reduce((a, c) => Math.min(a, distance(c, s.player)), 90)
   const engine = 36 + (v % 13) * 4.5 + v
@@ -33,7 +65,7 @@ function sound(s) {
   const freq = [engine, 610 + 248 * Math.sin(s.time * 4.3), 351, 438, engine * 2,
     pulse ? (pulse.police ? 640 : 1000) * (1 - pulse.age * 3.8) : 0, 80 + 129 * s.swing]
   const volume = [s.car ? .026 : 0, .092 * (1 - siren / 90), s.horn ? .13 : 0, s.horn ? .09 : 0,
-    s.car ? .039 : 0, pulse ? .09 * (1 - pulse.age / .22) : 0, !s.blaster && s.swing > .18 ? .14 : 0]
+    s.car ? .039 : 0, pulse ? .09 * (1 - pulse.age / .22) : 0, !s.blaster && s.swing > .31 ? .047 : 0]
   voices.forEach(({ tone, level }, i) => {
     level.gain.setTargetAtTime(muted || paused || s.ending ? 0 : volume[i], audio.currentTime, .045)
     tone.frequency.setTargetAtTime(freq[i], audio.currentTime, .047)

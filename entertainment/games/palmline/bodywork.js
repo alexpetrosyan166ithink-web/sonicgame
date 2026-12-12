@@ -61,12 +61,77 @@ function wheelModel() {
 }
 export const wheel = wheelModel()
 
+function exoticBody(g, paint, glass, spec) {
+  const wing = spec === models[8], l = spec.length / 2, h = spec.height
+  const carbon = new T.MeshStandardMaterial({ color: 0x171b21, metalness: .37, roughness: .32 })
+  const hood = wing ? .45 : .53
+  shell(g, paint, [
+    [-l, .56, hood - .11, hood], [-l + .14, .936, hood + .013, hood + .065],
+    [-l + .48, 1.007, .634, .599], [-l + .92, 1.026, .791, .673],
+    [-.91, .97, .764, .743], [-.12, .922, .714, .771], [.42, .95, .72, .752],
+    [l - 1.19, 1.029, .844, .775], [l - .86, 1.03, .871, .814],
+    [l - .21, .997, .789, .801], [l, .78, .69, .784]
+  ], .135)
+  const start = wing ? -1.49 : -1.28, roof = wing ? -.32 : -.13
+  shell(g, glass, [[start, .7, .686, .699], [-.96, .839, .778, .88],
+    [roof, .76, h - .091, h - .01], [.41, .759, h - .08, h],
+    [.825, .776, h - .21, h - .127], [1.69, .73, .797, .833]], .644, true)
+  shell(g, wing ? carbon : paint, [[roof - .115, .49, h - .081, h - .032],
+    [roof + .12, .623, h - .033, h + .02], [.43, .638, h - .04, h + .021],
+    [.72, .566, h - .116, h - .04]], h - .144)
+  for (const k of [-1, 1]) {
+    const x = n => n * k
+    trim(g, paint, [[x(.72), .698, start], [x(.706), .831, -.9], [x(.59), h - .05, roof],
+      [x(.61), h - .035, .415], [x(.702), .965, .87], [x(.766), .838, 1.68]], .046, 24)
+    trim(g, carbon, [[x(.961), .21, -1.15], [x(.99), .162, .166], [x(1.03), .308, 1.13]], .065)
+    orb(g, dark, x(.972), .485, .66, .067, .206, .39).rotation.x = -.33
+    trim(g, paint, [[x(.97), .269, -.55], [x(.979), .362, .377], [x(1.029), .713, .955]], .038)
+    rod(g, carbon, [x(.815), .727, -.577], [x(1.036), .85, -.635], .024)
+    orb(g, carbon, x(1.069), .864, -.63, .135, .049, .076)
+    box(g, dark, x(.354), .774, .355, .48, .19, .121)
+    for (const z of [-l + .9, l - .9]) {
+      rod(g, tire, [x(.889), .36, z], [x(1.049), .36, z], .387, .387, 30)
+      const arc = Array.from({length: 15}, (_, i) => [x(1.047), .36 + .398 * sin(i * PI / 14), z + .408 * cos(i * PI / 14)])
+      trim(g, paint, arc, .018, 20)
+    }
+    const light = [[x(.48), hood - .039, -l], [x(.827), hood + .027, -l + .064], [x(.945), .62, -l + .39]]
+    trim(g, dark, light, .064)
+    trim(g, white, light.map(([x,y,z]) => [x, y + .035, z - .058]), .014)
+    const vent = [[x(.41), .25, -l - .008], [x(.776), .277, -l + .041], [x(.944), .29, -l + .161]]
+    trim(g, carbon, vent, .094)
+    trim(g, carbon, [[x(.021), .145, -l - .08], [x(.79), .14, -l - .026], [x(1), .16, -l + .191]], .039)
+    rod(g, chrome, [x(.535), .361, l - .076], [x(.535), .361, l + .113], .088, .101, 24)
+    rod(g, dark, [x(.535), .361, l + .11], [x(.535), .361, l + .116], .084, .084, 24)
+    if (wing) {
+      rod(g, carbon, [x(.61), .758, l - .389], [x(.61), 1.034, l - .215], .029)
+      box(g, carbon, x(.927), 1.056, l - .21, .028, .122, .31)
+    } else for (const x0 of [.545, .793]) {
+      mesh(g, new T.TorusGeometry(.085, .022, 8, 24), led, x(x0), .615, l + .077)
+    }
+  }
+  box(g, carbon, 0, .592, l - .015, 1.8, .236, .167)
+  box(g, carbon, 0, .19, l, 1.67, .116, .154)
+  for (let j = -3; j <= 3; j++) box(g, dark, j * .259, .21, l + .051, .026, .17, .193)
+  if (wing) {
+    box(g, carbon, 0, 1.045, l - .218, 1.868, .043, .258).rotation.x = -.12
+    trim(g, led, [[-.88, .684, l + .086], [0, .603, l + .088], [.88, .684, l + .086]], .022)
+  }
+  for (let i = 0; i < 6; i++) box(g, carbon, 0, h - .045 - i * .065, .75 + i * .184, 1.15, .042, .157).rotation.x = .23
+  plane(g, plate, 0, .395, l + .09, .419, .123)
+}
+
 export function buildCar(type) {
   const spec = models[type], l = spec.length / 2, h = spec.height
   const van = type === 4, truck = type === 6, suv = type === 2, sport = type === 0 || type === 5
   const b = sport ? .84 : van || truck ? 1.1 : suv ? 1.04 : .95
   const g = new T.Group(), paint = new T.MeshStandardMaterial({ roughness: .205, metalness: .48 })
   const glass = new T.MeshStandardMaterial({ color: 0x21333e, metalness: .54, roughness: .15, transparent: true, opacity: .76 })
+  if (spec.exotic) {
+    exoticBody(g, paint, glass, spec)
+    shade(g, 0, .034, 0, 3.5, spec.length + 1.65)
+    const body = bake(g)
+    return { body, paintIndex: body.children.findIndex(o => o.material === paint) }
+  }
   const nose = sport ? .605 : b - .115
   shell(g, paint, [
     [-l, .55, nose - .12, nose - .072], [-l + .095, .79, nose - .055, nose],

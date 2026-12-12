@@ -1,107 +1,11 @@
-import { T, PI, sin, cos, group, mesh, box, orb, plane, rod, shade, lamp, bake, put, canvas } from './mesh.js'
+import { T, PI, sin, cos, group, mesh, box, orb, rod, lamp, bake, put, canvas } from './mesh.js'
 import { clamp, ground, distance } from './plan.js'
 import { models, colors, relative } from './traffic.js'
 import { coupe } from '../reef-rover/coupe.js'
-import { buildCar, wheel, red, blue, badge, plate } from './bodywork.js'
+import { buildCar, wheel, red, blue, plate } from './bodywork.js'
+import { walker, peopleModels, passenger } from './people.js'
+import { punchPose } from './action.js'
 
-const dark = 0x151820
-
-const styles = [0xd9572d, 0x3d918b, 0xffbf57, 0xeaefe6, 0x425e8a, 0xd58a82, 0x30303a, 0xffe5c1, 0xa92f34, 0x739082, 0xe3af44, 0x7f5072, 0x1b3050, 0x154349]
-const skin = [0xc9814f, 0xe2a576, 0x7e482e, 0xad694a]
-function pedestrian(style) {
-  const tee = styles[style], tone = skin[style % 4], pants = [0x242e3f, 0x40444b, 0x958062][style % 3]
-  const hair = [0x2c1916, 0x683f24, 0x1b1816, 0x332223, 0xc18a46][style % 5]
-  const torso = new T.Group(), legs = new T.Group(), lower = new T.Group(), arm = new T.Group()
-  rod(torso, pants, [0, -.055, 0], [0, .1, 0], .16, .145, 12).scale.z *= .78
-  rod(torso, tee, [0, .065, 0], [0, .48, -.02], .164, .212, 16).scale.z *= .68
-  orb(torso, tee, 0, .455, -.018, .222, .087, .147)
-  rod(torso, tone, [0, .505, 0], [0, .616, -.01], .067)
-  orb(torso, tone, 0, .68, -.028, .106, .145, .116)
-  orb(torso, tone, 0, .659, -.136, .022, .026, .024)
-  orb(torso, hair, 0, .751, -.005, .115, .102, .132)
-  if (style % 3 === 1 && style !== 13) orb(torso, hair, 0, .63, .066, .117, .181, .081)
-  if (style === 13) {
-    // Satin club jacket with a sunset embroidered across the back.
-    orb(torso, 0x171823, 0, .738, .028, .12, .117, .125)
-    orb(torso, 0x171823, 0, .76, -.111, .122, .027, .137)
-    orb(torso, 0xffad3c, 0, .526, 0, .106, .04, .096)
-    rod(torso, 0xffb246, [0, .066, 0], [0, .087, 0], .168, .168, 16).scale.z *= .705
-    const patch = canvas(256, 256, c => {
-      c.fillStyle = '#ffb941'; c.beginPath(); c.arc(128, 102, 83, 0, 7); c.fill()
-      for (let k = 0; k < 6; k++) c.clearRect(0, 100 + k * 14, 256, k + 3)
-      c.fillStyle = '#fff1c6'; c.font = 'italic 1000 40px Arial'; c.textAlign = 'center'
-      c.fillText('PALMLINE', 128, 234)
-    })
-    plane(torso, new T.MeshLambertMaterial({ map: patch, alphaTest: .4 }), 0, .342, .137, .236, .236)
-  }
-  if (style % 3 === 0) orb(torso, tee, 0, .773, -.086, .134, .026, .156)
-  if (style === 12) {
-    box(torso, 0xd6b658, -.073, .405, -.16, .05, .065, .018)
-    box(torso, dark, 0, .076, 0, .346, .069, .258)
-    box(torso, 0xd6b658, 0, .796, -.112, .035, .041, .024)
-    plane(torso, badge, 0, .4, .129, .25, .072)
-  }
-  for (const s of [-1, 1]) {
-    orb(torso, dark, s * .047, .697, -.136, .043, .03, .018)
-    orb(torso, tone, s * .11, .674, -.004, .012, .029, .02)
-  }
-  rod(legs, pants, [0, 0, 0], [0, -.427, 0], .096, .065)
-  orb(legs, pants, 0, -.41, 0, .069)
-  rod(lower, pants, [0, 0, 0], [0, -.398, 0], .071, .05)
-  orb(lower, 0x29262a, 0, -.394, -.041, .064, .07, .137)
-  orb(lower, 0xe7ded2, 0, -.438, -.041, .066, .031, .142)
-  rod(arm, tee, [0, 0, 0], [0, -.178, .023], .082, .069)
-  if (style === 13) {
-    orb(arm, 0xe9b96a, 0, .01, 0, .086, .068, .086)
-    rod(arm, 0xe9b96a, [0, .03, 0], [0, -.32, .034], .084, .067, 12)
-    rod(arm, 0xe9b96a, [0, -.299, .034], [0, -.53, -.032], .069, .049, 12)
-    rod(arm, tee, [0, -.525, -.03], [0, -.57, -.044], .051)
-  }
-  rod(arm, tone, [0, -.16, .02], [0, -.3, .034], .061, .045)
-  rod(arm, tone, [0, -.298, .034], [0, -.568, -.044], .05, .036)
-  orb(arm, tone, 0, -.607, -.055, .04, .071, .049)
-  return [torso, legs, lower, arm].map(bake)
-}
-function walker(models) {
-  const root = new T.Group(), body = put(root, models[0].clone(), 0, .9, 0)
-  const limbs = [-1, 1].map(s => {
-    const leg = put(body, models[1].clone(), .093 * s)
-    const shin = put(leg, models[2].clone(), 0, -.411, 0)
-    const arm = put(body, models[3].clone(), s * .217, .457)
-    arm.rotation.z = .096 * s
-    return { s, leg, shin, arm }
-  })
-  root.add(footShadow.clone())
-  root.animate = p => {
-    const wave = p.idle ? 0 : sin(p.phase), run = p.alert > 0 ? 1.64 : 1
-    const fall = clamp(Math.min(p.fall, 3.4 - p.fall) * 2.4, 0, 1)
-    body.rotation.x = -fall * 1.46 - (run - 1) * .12
-    body.rotation.z = fall * .19
-    body.position.y = .9 - .72 * fall + (p.idle ? 0 : .029 * cos(2 * p.phase))
-    if (p.exit < .5) body.position.y -= .35 * (1 - p.exit * 2)
-    for (const { s, leg, shin, arm } of limbs) {
-      leg.rotation.x = p.idle ? s * .09 : .14 + s * wave * .5 * run
-      shin.rotation.x = p.idle ? 0 : -.08 - .69 * run * Math.max(0, -cos(p.phase) * s)
-      arm.rotation.x = -.52 * s * wave * run - .55 * fall
-      arm.rotation.z = s * (.096 + 1.06 * fall)
-      if (!fall && p.aim && s === 1) {
-        arm.rotation.x = 1.6 + (p.pitch || 0) - (p.draw || 0) * 4.5 + p.swing * .6
-        arm.rotation.z = .025
-      } else if (!p.aim && p.swing && p.side === s) {
-        arm.rotation.x = 1.62 * sin(PI * p.swing / .46)
-      }
-    }
-  }
-  root.rightArm = limbs[1].arm
-  return root
-}
-function shadeHolder() {
-  const g = new T.Group()
-  shade(g, 0, .024, 0, 1, 1)
-  return g
-}
-
-const footShadow = bake(shadeHolder())
 function pulseGlove() {
   const g = new T.Group(), light = lamp(0x25ffed)
   orb(g, 0x171e34, 0, 0, 0, .091, .128, .095)
@@ -111,15 +15,17 @@ function pulseGlove() {
   orb(g, light, 0, -.157, 0, .046)
   return bake(g)
 }
-export function actors(scene, camera) {
-  const fleet = models.map((_, i) => buildCar(i)), walkers = styles.map((_, i) => pedestrian(i))
+export function actors(scene, camera, m) {
+  const fleet = models.map((_, i) => buildCar(i)), walkers = peopleModels(m)
   const avatar = put(scene, walker(walkers[13]))
-  const glove = put(avatar.rightArm, pulseGlove(), 0, -.61, -.055)
+  const glove = put(avatar.rightArm, pulseGlove(), 0, -.303, -.006)
   const hands = [-1, 1].map(side => {
     const hand = new T.Group()
     orb(hand, 0x202638, 0, 0, 0, .085, .079, .105)
     orb(hand, 0x202638, -side * .06, -.015, 0, .041, .044, .055)
-    rod(hand, 0xdda757, [0, -.14, .23], [0, -.04, .06], .092, .071)
+    for (let i = 0; i < 4; i++) orb(hand, 0x303647, -.053 + i*.035, .031, -.054, .025, .044, .044)
+    rod(hand, 0xd4a457, [side*.197, -.348, .52], [0, -.04, .06], .112, .071, 16)
+    rod(hand, 0x10514a, [side*.019, -.071, .107], [0,-.039,.058], .078, .074, 16)
     return put(camera, bake(hand))
   })
   const pulse = put(hands[1], pulseGlove(), 0, 0, -.065)
@@ -163,7 +69,7 @@ export function actors(scene, camera) {
       paints.set(key, mat)
     }
     shell.children[paintIndex].material = paints.get(key)
-    const driver = put(node, walkers[c.unit ? 12 : c.driver || 0][0].clone(), -.39, models[c.type].height - .89, 0)
+    const driver = put(node, passenger(walkers[c.unit ? 12 : c.driver || 13]), -.39, models[c.type].height - .867, 0)
     const beacons = group(node)
     const covers = group(node)
     if (c.unit) for (const side of [-1, 1]) {
@@ -175,7 +81,7 @@ export function actors(scene, camera) {
     }
     const wheels = []
     for (const a of [-1, 1]) for (const b of [-1, 1]) {
-      const w = put(node, wheel.clone(), .89 * a, .36, (models[c.type].length / 2 - .9) * b)
+      const w = put(node, wheel.clone(), (models[c.type].exotic ? .928 : .89) * a, .36, (models[c.type].length / 2 - .9) * b)
       w.scale.x = a
       wheels.push(w)
     }
@@ -211,18 +117,23 @@ export function actors(scene, camera) {
     const p = s.player
     avatar.visible = third
     if (third) {
-      avatar.position.set(p.x, ground(p.x, p.z) + .018, p.z)
+      avatar.position.set(p.x, ground(p.x, p.z) + .018 - 2.18*s.depth, p.z)
       avatar.rotation.y = -p.yaw
-      avatar.animate({ idle: !s.walking, phase: s.stride * 2.15, alert: s.sprinting && s.walking,
-        fall: s.stumble * 2.87, aim: s.blaster, pitch: s.pitch, draw: s.draw, swing: s.swing, side: s.side })
+      const moving = Math.hypot(s.forwardSpeed, s.sideSpeed) || 1
+      const fall = s.ending === 'WASTED' ? Math.max(s.stumble * 2.87, 1.7 * clamp((3.8 - s.countdown) * 1.7, 0, 1)) : s.stumble * 2.87
+      avatar.animate({ idle: !s.walking, phase: s.stride, pace: s.pace, swimming: s.swimming,
+        forward: s.forwardSpeed / moving, sideways: s.sideSpeed / moving,
+        fall, aim: s.blaster, pitch: s.pitch, draw: s.draw, swing: s.swing, side: s.side, guard: s.guard }, s.time)
       glove.visible = s.blaster
     }
     hands.forEach((hand, i) => {
       const side = i === 0 ? -1 : 1
-      hand.visible = !third && !s.car && !s.takeover && !s.ending && (s.blaster ? i === 1 : s.swing > 0)
-      const swing = !s.blaster && s.side === side ? sin(PI * s.swing / .46) : 0
-      hand.position.set(side * (.21 - swing * .13), -.19 + .105 * swing - s.draw * .57, -.485 - swing * .19 + .16 * s.swing)
-      hand.rotation.y = .25 * side
+      hand.visible = !third && !s.car && !s.takeover && !s.ending && !s.swimming && (s.blaster ? i === 1 : s.guard > 0)
+      const {extend, load} = punchPose(!s.blaster && s.side === side ? s.swing : 0)
+      const swing = extend - .24*load
+      const rest = s.blaster ? s.draw : .18 * (1 - clamp(Math.min(s.guard, 1.32 - s.guard)*9, 0, 1))
+      hand.position.set(side * (.21 - swing * .15), -.177 + .259 * swing - rest, -.445 - swing * .32 + (s.blaster ? .16*s.swing : 0))
+      hand.rotation.set(.24*swing,.24 * side, -.2*swing*side)
     })
     pulse.visible = s.blaster
     beams.forEach((beam, i) => {
@@ -259,7 +170,7 @@ export function actors(scene, camera) {
       const model = items.get(id)
       model.position.set(c.x, ground(c.x, c.z) + .013, c.z)
       model.rotation.y = -c.yaw
-      if (human) model.animate(c)
+      if (human) model.animate(c, s.time)
       else model.animate(s, d)
       if (c.responding && d < closest) {
         closest = d

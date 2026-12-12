@@ -72,7 +72,7 @@ export function label(str, bg, fg, w = 512, h = 96, type = 'bold') {
 
 export async function textures() {
   const a = {}
-  await Promise.all(['materials', 'decor', 'foliage', 'facades', 'shops', 'sky'].map(async key => {
+  await Promise.all(['materials', 'decor', 'foliage', 'facades', 'shops', 'sky', 'faces', 'cloth'].map(async key => {
     const img = new Image()
     img.src = './art/' + key + '.webp'
     await img.decode()
@@ -84,6 +84,13 @@ export async function textures() {
   }
   const mats = {}
   const standard = (map, color = 0xffffff) => new T.MeshLambertMaterial({ map, color })
+  for (const key of ['faces', 'cloth']) {
+    const map = new T.Texture(a[key])
+    map.colorSpace = T.SRGBColorSpace
+    map.anisotropy = 4
+    map.needsUpdate = true
+    mats[key] = standard(map)
+  }
   for (const [i, key] of ['wood', 'stucco', 'asphalt', 'cement'].entries()) mats[key] = standard(cut(a.materials, i))
   for (const [i, key] of ['poster', 'print', 'rug', 'linen'].entries()) mats[key] = standard(cut(a.decor, i))
   for (let i = 0; i < 4; i++) {

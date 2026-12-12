@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { X, Z, distance, blocked, home, sites, route } from './plan.js'
+import { X, Z, distance, blocked, home, sites, route, fires, shore, buoys } from './plan.js'
 import { tick, use, nearby, newGame, startJob } from './game.js'
-import { green, offset, occupied, overlaps, vehicle, vehicleHit } from './traffic.js'
+import { green, offset, occupied, overlaps, vehicle, vehicleHit, models } from './traffic.js'
 import { attack, footCamera, switchMode } from './action.js'
 
 const run = (s, seconds, input) => {
@@ -14,7 +14,7 @@ test('front door is walkable and driveway clears the walls', () => {
   assert.equal(blocked(s.plan, 0, -4, .3, false), false)
   assert.equal(blocked(s.plan, 4.6, 1, .3, false), true)
   assert.equal(blocked(s.plan, 0, -4, .3, true), true)
-  run(s, 1.9, { forward: 1 })
+  run(s, 3.95, { forward: 1 })
   assert.equal(nearby(s), s.own)
   use(s)
   assert.equal(s.car, s.own)
@@ -33,7 +33,7 @@ test('ambient traffic, junctions, walkers and buildings', () => {
   assert.equal(s.people.length, 120)
   assert.equal(s.cars.length, 175)
   assert.equal(s.cars.filter(c => c.driver).length, 84)
-  assert.equal(new Set(s.cars.map(c => c.type)).size, 7)
+  assert.equal(new Set(s.cars.map(c => c.type)).size, 9)
   assert.ok(s.plan.buildings.length > 80 && s.plan.trees.length > 300)
   assert.equal(green(1, true), true)
   assert.equal(green(1, false), false)
@@ -80,18 +80,18 @@ test('pedestrian collisions, recovery, wanted level cap and reinforcements', () 
   assert.equal(pedestrian.fall, 0)
   assert.ok(s.police.length >= 3)
 })
-test('a hard impact at low health triggers WASTED and restores health after respawn', () => {
+test('repeated high speed wall crashes at one health are survivable', () => {
   const s = newGame()
-  s.health = 10
+  s.health = 1
   s.car = s.own
-  Object.assign(s.car, { x: 36, z: -243, speed: 44, yaw: 0 })
-  run(s, .25, { forward: 1 })
-  assert.equal(s.ending, 'WASTED')
-  assert.equal(s.health, 0)
-  run(s, 4)
-  assert.equal(s.health, 100)
-  assert.equal(s.cash, 1100)
-  assert.equal(s.ending, '')
+  for (const speed of [44, 85, 91]) {
+    Object.assign(s.car, { x: 36, z: -243, speed, yaw: 0 })
+    run(s, .2, { forward: 1 })
+    assert.ok(s.car.speed < 0)
+    assert.equal(s.health, 1)
+    assert.equal(s.ending, '')
+    assert.equal(s.cash, 1250)
+  }
 })
 test('deliveries pay once, and street routes stay on the road network', () => {
   const s = newGame()
@@ -154,7 +154,7 @@ test('traffic keeps its place behind a stopped car even after the old timeout', 
   run(s, .5)
   assert.ok(follower.speed > 0)
 })
-test('car crashes damage the player without starting a pursuit, including hitting a cruiser', () => {
+test('hitting traffic or a cruiser costs no health and starts no pursuit', () => {
   for (const patrol of [false, true]) {
     const s = newGame()
     s.car = s.own
@@ -164,7 +164,7 @@ test('car crashes damage the player without starting a pursuit, including hittin
     s.patrols = patrol ? [obstacle] : []
     s.people = []
     run(s, .25, { forward: 1 })
-    assert.ok(s.health < 100 && !overlaps(s.car, obstacle))
+    assert.ok(s.health === 100 && !overlaps(s.car, obstacle))
     assert.equal(s.stars, 0)
     assert.equal(s.police.length, 0)
     const oldZ = s.car.z
@@ -191,6 +191,15 @@ test('patrol cars drive in from their existing beat and fire on a wanted player 
   assert.ok(s.health < 100 && patrol.officer.aim)
   assert.equal(s.hold, 0)
   for (const v of [...s.cars, ...s.patrols]) assert.equal(vehicleHit(s, v), null)
+  for (let i = 0; i < 200 && !s.ending; i++) run(s, .1)
+  assert.equal(s.ending, 'WASTED')
+  assert.equal(s.cause, 'Police fire')
+  assert.equal(s.health, 0)
+  run(s, 4)
+  assert.equal(s.health, 100)
+  assert.equal(s.cash, 1100)
+  assert.equal(s.ending, '')
+  assert.equal(s.cause, '')
 })
 test('stepping into moving traffic can knock the player down without adding stars', () => {
   const s = newGame()
@@ -209,16 +218,136 @@ test('third person, first person, punches and arcade pulses', () => {
   s.thirdPerson = false
   assert.ok(!footCamera(s).third)
   const person = s.people[0]
-  Object.assign(person, offset(s.player, 0, 1.25))
+  Object.assign(person, offset(s.player, 0, 1.06), {path: null, speed: 0, life: 60})
   attack(s)
-  assert.ok(person.fall > 0 && s.stars === 1)
+  run(s, .18)
+  assert.equal(s.stars, 0)
+  assert.ok(!person.bruise)
+  run(s, .06)
+  assert.ok(person.bruise > 11 && person.flinch && s.stars === 1)
+  assert.equal(person.fall, 0)
   assert.equal(s.bolts.length, 0)
   run(s, .55)
   switchMode(s)
   attack(s)
   assert.ok(s.blaster && s.bolts.length === 1)
+  assert.ok(person.bleed > 0 && person.fall > 0)
   attack(s)
   assert.equal(s.bolts.length, 1)
   switchMode(s)
   assert.ok(!s.blaster)
+  s.patrols = []
+  s.police = []
+  run(s, 13)
+  assert.equal(person.bleed, 0)
+  assert.equal(person.bruise, 0)
+})
+
+test('a missed punch causes no injury, quick hits alternate hands and stagger then knock down', () => {
+  const s = newGame(), p = s.people[0]
+  Object.assign(p, offset(s.player, 0, 1), {path:null, speed:0, life:30})
+  attack(s)
+  p.x += 2
+  run(s, .55)
+  assert.ok(!p.bruise && !s.stars)
+  p.x -= 2
+  attack(s)
+  run(s, .54)
+  const side = p.cheek
+  assert.equal(p.fall, 0)
+  attack(s)
+  run(s, .25)
+  assert.equal(p.cheek, -side)
+  assert.ok(p.fall > 3)
+})
+
+test('traffic on foot can be fatal, and charges only available cash once', () => {
+  const s = newGame({cash: 42})
+  const car = s.cars.find(c => c.driver && distance(c, home) < 22)
+  car.speed = 11
+  s.health = 8
+  Object.assign(s.player, offset(car, 0, 3.55))
+  run(s, .14)
+  assert.equal(s.ending, 'WASTED')
+  assert.equal(s.cause, 'Hit by traffic')
+  assert.equal(s.fee, 42)
+  assert.equal(s.cash, 0)
+})
+
+test('fire damage stops out of range, staying in the flames is lethal', () => {
+  const s = newGame()
+  Object.assign(s.player, fires[0])
+  run(s, .12)
+  assert.equal(s.health, 82)
+  run(s, 1.3, {forward:1, sprint:true})
+  assert.equal(s.health, 82)
+  Object.assign(s.player, fires[1])
+  run(s, 3.4)
+  assert.equal(s.cause, 'Beach fire')
+  assert.equal(s.ending, 'WASTED')
+})
+
+test('walk into the sea, dive, recover air, drown only after air runs out', () => {
+  const s = newGame()
+  Object.assign(s.player, {x:shore-1, z:-31, yaw:Math.PI/2})
+  run(s, 6, {forward:1})
+  assert.ok(s.swimming && s.player.x > 213 && s.player.x < buoys)
+  assert.equal(s.air, 100)
+  use(s)
+  run(s, 6)
+  assert.ok(s.air < 58 && s.health === 100)
+  attack(s)
+  assert.equal(s.swing, 0)
+  use(s)
+  run(s, 4)
+  assert.ok(!s.diving && s.air === 100)
+  use(s)
+  run(s, 17.4)
+  assert.equal(s.cause, 'Drowned')
+  assert.equal(s.ending, 'WASTED')
+  run(s,4)
+  assert.ok(!s.swimming && s.air === 100 && s.health === 100)
+})
+
+test('both supercars are available on Sunset Row, accelerate quickly and appear in traffic', () => {
+  for (const type of [8,9]) {
+    const s = newGame(), v = s.cars.find(c => c.type === type && c.owned)
+    assert.ok(v && distance(v,home) < 28)
+    assert.ok(s.cars.some(c => c.type === type && c.driver))
+    assert.ok(models[type].top > models[0].top && !vehicleHit(s,v))
+    Object.assign(s.player, offset(v, 1.66, 0))
+    use(s)
+    run(s, .5, {forward:1})
+    assert.equal(s.car, v)
+    assert.ok(s.car.speed > 8 && s.stars === 0)
+  }
+})
+
+test('the walk eases in and out, sprint moves faster, steps stop at walls', () => {
+  const s = newGame()
+  run(s,.05,{forward:1})
+  assert.ok(s.pace > 0 && s.pace < 1.3)
+  run(s,.6,{forward:1})
+  assert.ok(s.pace > 1.8 && s.pace < 2)
+  run(s,.52,{forward:1,sprint:true})
+  assert.ok(s.pace > 5 && s.sprinting)
+  run(s,.5)
+  assert.ok(!s.walking && s.pace < .02)
+  Object.assign(s.player, {x:4.295,z:2,yaw:Math.PI/2})
+  run(s,.3,{forward:1})
+  assert.ok(!s.walking)
+})
+
+test('a displaced driver retreats after flinching and cannot walk through the player', () => {
+  const s = newGame()
+  s.patrols = []
+  Object.assign(s.player, {x:16, z:-10, yaw:Math.PI/2})
+  const person = {x:17, z:-10, yaw:-Math.PI/2, style:6, speed:1.4, phase:0, alert:0, life:15, fall:0}
+  s.people = [person]
+  attack(s)
+  run(s, .3)
+  assert.ok(person.flinch > 0)
+  const before = distance(s.player,person)
+  run(s, .92)
+  assert.ok(distance(s.player,person) > before + 1 && person.x > s.player.x)
 })

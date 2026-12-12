@@ -31,7 +31,9 @@ async function smoke() {
       test.advance(d)
       const s = test.state
       return { x: s.player.x, z: s.player.z, yaw: s.player.yaw, night: s.night, health: s.health,
-        car: !!s.car, speed: s.car?.speed, stars: s.stars, police: s.police.length,
+        car: !!s.car, speed: s.car?.speed, stars: s.stars, police: s.police.length, cause: s.cause,
+        air: s.air, swimming: s.swimming, diving: s.diving, pace: s.pace, model: s.car?.type,
+        bruised: s.people.some(h => h.bruise > 0), bleeding: s.people.some(h => h.bleed > 0),
         officers: s.police.filter(c => c.officer).length, ending: s.ending, fallen: s.people.some(h => h.fall > 0),
         paused: test.paused, target: s.target?.name, money: s.cash, hood: s.hood,
         third: s.thirdPerson, blaster: s.blaster, swing: s.swing, pulse: s.bolts.length, stumble: s.stumble }
@@ -58,8 +60,48 @@ async function smoke() {
     assert.ok(!(await step(0)).blaster)
     console.log('PASS  on-foot camera toggle, punch, blaster and pulse')
     await fresh()
+    await p.evaluate(() => {
+      const s = test.state
+      Object.assign(s.player, {x: 20, z: -10, yaw: Math.PI/2})
+      Object.assign(s.people[0], {x: 21.06, z: -10, yaw: -Math.PI/2, style: 6, path: null, life: 60, speed: 0})
+    })
+    await press('v')
+    await press('Space')
+    assert.ok(!(await step(.15)).bruised)
+    const punch = await step(.09)
+    assert.ok(punch.bruised && !punch.bleeding && punch.stars === 1)
+    await snapshot('punch')
+    await step(.36)
+    await p.keyboard.down('s')
+    await step(.34)
+    await p.keyboard.up('s')
+    await press('g')
+    await step(.4)
+    await press('Space')
+    const shot = await step(.07)
+    assert.ok(shot.bleeding && shot.fallen)
+    await snapshot('impact')
+    await press('v')
+    console.log('PASS  delayed punch contact, cheek bruise and temporary bleeding after a pulse')
+    for (const type of [8, 9]) {
+      await fresh()
+      await p.evaluate(t => {
+        const s = test.state, v = s.cars.find(c => c.type === t && c.owned)
+        Object.assign(s.player, {x:v.x, z:v.z+1.8, yaw:v.yaw})
+      }, type)
+      await press('e')
+      assert.equal((await step(.03)).model, type)
+      await p.keyboard.down('w')
+      const fast = await step(.58)
+      await p.keyboard.up('w')
+      assert.ok(fast.speed > 9 && !fast.stars)
+      await snapshot('supercar-' + type)
+    }
+    console.log('PASS  both supercars enter and accelerate without a pursuit')
+    await fresh()
     await p.keyboard.down('w')
-    assert.ok((await step(1.9)).z < -5)
+    const walk = await step(3.95)
+    assert.ok(walk.z < -5 && walk.pace > 1.8 && walk.pace < 2)
     await p.keyboard.up('w')
     assert.match(await p.locator('#action').textContent(), /Drive/)
     await press('e')
@@ -152,18 +194,56 @@ async function smoke() {
     assert.ok(collision.fallen && collision.stars === 2)
     await p.evaluate(() => {
       const s = test.state
-      s.health = 10
+      s.health = 1
       Object.assign(s.car, { x: 36, z: -243, speed: 44, yaw: 0 })
     })
-    const dead = await step(.25)
+    const crash = await step(.2)
+    assert.ok(!crash.ending && crash.health === 1 && crash.speed < 0)
+    await fresh()
+    await p.evaluate(() => {
+      const s = test.state
+      const c = s.cars.find(c => c.driver && Math.hypot(c.x, c.z) < 22)
+      Object.assign(s.player, { x: c.x, z: c.z - 1.6, yaw: Math.PI })
+      s.health = 10
+    })
+    await press('e')
+    await step(2.5)
+    await press('e')
+    const dead = await step(1.5)
     assert.equal(dead.ending, 'WASTED')
+    assert.equal(dead.cause, 'Police fire')
     assert.ok(await p.locator('#ending').isVisible())
     assert.equal(await p.locator('#ending strong').textContent(), 'WASTED')
+    assert.match(await p.locator('#ending small').textContent(), /Police fire/)
     await snapshot('wasted')
     const respawn = await step(4)
     assert.ok(!respawn.car && respawn.stars === 0 && respawn.health === 100 && respawn.money === 850)
     assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('palmline-v1')).cash), 850)
-    console.log('PASS  pedestrian collision, fatal crash, WASTED, respawn and cash save')
+    console.log('PASS  pedestrian collision, nonlethal crash, fatal police fire, WASTED, respawn and cash save')
+    await fresh()
+    await p.evaluate(() => {
+      Object.assign(test.state.player, {x:202,z:-27})
+      test.state.health = 5
+    })
+    assert.equal((await step(.12)).cause, 'Beach fire')
+    await fresh()
+    await p.evaluate(() => Object.assign(test.state.player, {x:205, z:-31, yaw:Math.PI/2}))
+    await p.keyboard.down('w')
+    assert.ok((await step(6)).swimming)
+    await p.keyboard.up('w')
+    await press('e')
+    const dive = await step(2)
+    assert.ok(dive.diving && dive.air < 90)
+    assert.match(await p.locator('#message').textContent(), /Air/)
+    await snapshot('dive')
+    await press('e')
+    assert.equal((await step(2)).air, 100)
+    await press('e')
+    await p.evaluate(() => { test.state.air = 1; test.state.health = 5 })
+    assert.equal((await step(.64)).cause, 'Drowned')
+    await fresh()
+    await step(0)
+    console.log('PASS  beach fires, swimming, air supply, surfacing and drowning')
 
     const session = await p.context().newCDPSession(p)
     await session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
@@ -187,7 +267,7 @@ async function smoke() {
     await fresh()
     await step(0)
     await touch([await center('#stick', 0, -39)])
-    assert.ok((await step(1.9)).z < -5)
+    assert.ok((await step(3.95)).z < -5)
     await touch([])
     await touch([await center('#interact')])
     await touch([])

@@ -1,5 +1,10 @@
 import { X, Z, angle, clamp, distance, nearest, random, blocked } from './plan.js'
 
+export const strideLength = speed => clamp(1.1 + .33 * speed, 1.32, 3.02)
+export function updateInjuries(person, dt) {
+  for (const key of ['flinch', 'bruise', 'bleed']) if (person[key] > 0) person[key] = Math.max(0, person[key] - dt)
+}
+
 export const models = [
   { name: 'Vela GT', height: 1.29, top: 53, accel: 12, length: 4.6 },
   { name: 'Canto LX', height: 1.47, top: 39, accel: 8, length: 4.8 },
@@ -8,7 +13,9 @@ export const models = [
   { name: 'Sierra Van', height: 2.24, top: 32, accel: 6, length: 5.4 },
   { name: 'Juno Sport', height: 1.42, top: 48, accel: 11, length: 4.3 },
   { name: 'Ridge Pickup', height: 1.85, top: 39, accel: 8, length: 5.35 },
-  { name: 'Patrol', height: 1.5, top: 51, accel: 12, length: 4.9 }
+  { name: 'Patrol', height: 1.5, top: 51, accel: 12, length: 4.9 },
+  { name: 'Solara R', height: 1.16, top: 85, accel: 20, length: 4.66, grip: 1.18, exotic: true },
+  { name: 'Tempest V12', height: 1.22, top: 91, accel: 18, length: 4.92, grip: 1.12, exotic: true }
 ]
 export const colors = [0xf54c0a, 0xefe9d9, 0xb41218, 0x1753aa, 0x282a31, 0x146b69, 0x708497, 0xeaa30b, 0x472a52, 0x353f4b]
 export function vehicle(x, z, yaw, type, paint) {
@@ -127,6 +134,15 @@ export function populate(plan) {
         { path, progress, driver: 1 + cars.length % 11, cruise: 8 + 5 * rand(), speed: 6 }))
     }
   }
+  // Reserve both curb spaces on Sunset Row as part of the player's collection.
+  // Reuse existing spaces and routes so the intersections stay clear.
+  for (const [index, c] of cars.entries()) {
+    if (!c.driver && Math.abs(c.x) < 24 && Math.abs(c.z + 18) < 6) {
+      Object.assign(c, { type: c.x < 0 ? 8 : 9, paint: c.x < 0 ? 7 : 3, owned: true })
+    } else if (c.driver && index % 11 === 0) {
+      c.type = 8 + index % 2
+    }
+  }
   // Cruisers are ordinary road users until dispatch calls one off its beat.
   const patrols = []
   for (const [i, j, direction] of [[2,3,-1], [0,3,1], [1,1,1], [3,2,1], [4,4,-1],
@@ -193,10 +209,18 @@ export function ambient(state, dt) {
     Object.assign(c, next)
   }
   for (const p of people) {
+    // A displaced driver has no sidewalk route. Turn away from the player
+    // before resuming the escape, including after recovering from a fall.
+    if (!p.path && (p.flinch > 0 || p.fall > 0) && Math.max(p.flinch || 0, p.fall) <= dt) {
+      p.yaw = Math.atan2(p.x-player.x, player.z-p.z)
+    }
+    updateInjuries(p, dt)
+    p.idle = true
     if (p.fall > 0) {
       p.fall = Math.max(0, p.fall - dt)
       continue
     }
+    if (p.flinch > 0) continue
     const close = car && distance(p, car) < 9
     if (close && (state.horn > 0 || Math.abs(car.speed) > 6)) p.alert = 2.5
     p.alert = Math.max(0, p.alert - dt)
@@ -206,17 +230,35 @@ export function ambient(state, dt) {
       const dx = Math.abs(nearest(p.x, X) - p.x)
       const crossing = Math.abs(Math.sin(p.yaw)) > .99 && dx > 5.95 && dx < 6.6
       if (crossing && !green(time, true) && !p.alert) continue
+      let lane = 0
+      if (!car && distance(player, projected) < 2.4) {
+        const { side, ahead } = relative(player, projected)
+        if (!p.passSide) p.passSide = side > 0 ? -1 : 1
+        lane = p.passSide * Math.max(0, .86 - Math.abs(side)) * clamp((2.2 - Math.abs(ahead)) / 1.45, 0, 1)
+      } else p.passSide = 0
+      if (lane || p.lane) {
+        const shift = (p.lane || 0) + clamp(lane - (p.lane || 0), -speed*dt, speed*dt)
+        const proposed = offset(projected, shift, 0)
+        if (!blocked(state.plan, proposed.x, proposed.z, .27, false) && !cars.some(c => touches(proposed, c, .26))) {
+          p.lane = shift
+          Object.assign(projected, proposed)
+        }
+        if (!car && distance(projected, player) < .53 && distance(projected, player) < distance(player, p)) continue
+      }
       p.progress = (p.progress + dt * speed) % p.path.length
       Object.assign(p, projected)
     } else {
       const q = offset(p, 0, dt * speed)
-      if (blocked(state.plan, q.x, q.z, .29, false)) p.yaw += 1.8
+      if (blocked(state.plan, q.x, q.z, .29, false) || (!car && distance(q, player) < .52)) p.yaw += 1.8
       else Object.assign(p, q)
       p.life -= dt
     }
-    p.phase += speed * dt * 4.3
+    p.idle = false
+    p.pace = speed
+    p.phase += 2 * Math.PI * speed * dt / strideLength(speed)
     if (close && touches(p, car, .23) && Math.abs(car.speed) > 2.5) {
       p.fall = 3.4
+      p.fallBack = false
       p.alert = 4
       car.speed *= .82
       state.crime('Pedestrian hit', 2)

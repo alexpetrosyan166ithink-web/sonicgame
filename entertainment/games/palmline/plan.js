@@ -28,7 +28,11 @@ export function random(seed) {
   return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)
 }
 export const bounds = { left: -192, right: 207, top: -246, bottom: 210 }
+export const fires = [{ x: 202, z: -27 }, { x: 202, z: 48 }, { x: 202, z: -104 }, { x: 202, z: 106 }]
+export const shore = 206, seaLevel = -.43, swimLine = 210, diveLine = 213, buoys = 221
+export const beachHeight = x => .136 - clamp(x - shore, 0, 10) * .47
 export function ground(x, z) {
+  if (x >= 196) return Math.max(seaLevel - 1.31, beachHeight(x))
   const d = Math.min(Math.abs(nearest(x, X) - x), Math.abs(nearest(z, Z) - z))
   // Dropped kerb at the driveway, gentle ramp at pedestrian crossings.
   if (Math.abs(x) < 5 && z > -14 && z < 0) return .145 * clamp((z + 12.3) / 2.5, 0, 1)
@@ -109,8 +113,9 @@ export function makePlan() {
 }
 
 // Sliding disc against axis-aligned city geometry. Cars use a chain of discs.
-export function blocked(plan, x, z, r, driving) {
-  if (x < bounds.left + r || x > bounds.right - r || z < bounds.top + r || z > bounds.bottom - r) return true
+export function blocked(plan, x, z, r, driving, swimmer = false) {
+  const east = swimmer && !driving ? buoys : bounds.right
+  if (x < bounds.left + r || x > east - r || z < bounds.top + r || z > bounds.bottom - r) return true
   for (const o of plan.walls) {
     if (Math.abs(o.x - x) >= o.w + r || Math.abs(o.z - z) >= o.d + r) continue
     if (o.type === 'houseCar' && !driving) continue

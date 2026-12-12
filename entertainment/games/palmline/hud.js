@@ -1,4 +1,4 @@
-import { X, Z, district, street, home, distance, route, sites } from './plan.js'
+import { X, Z, district, street, home, distance, route, sites, fires, diveLine } from './plan.js'
 import { nearby } from './game.js'
 import { models } from './traffic.js'
 
@@ -52,6 +52,7 @@ export function map(s, large = false) {
     c.restore()
   }
   if (large || distance(home, p) > 8) icon(home, '#71e5bd', 'H', 15)
+  for (const f of fires) icon(f, '#ff7546', '', 7)
   for (const place of sites) {
     icon(place, '#ffbb49', '$', 13)
     if (large) {
@@ -62,7 +63,8 @@ export function map(s, large = false) {
   for (const car of s.cars) if (car !== s.car && !car.driver) {
     const own = car.owned && (large || distance(p, car) > 6)
     if (!own && large) continue
-    icon(car, own ? '#ffba35' : '#c9cbd1', '', own ? 10 : 4.6)
+    const exotic = own && models[car.type].exotic
+    icon(car, own ? '#ffba35' : '#c9cbd1', exotic ? 'S' : '', exotic ? 14 : own ? 10 : 4.6)
   }
   for (const cop of s.police) icon(cop, s.time % .4 < .2 ? '#ff4542' : '#509eff', '', 12)
   for (const cop of s.patrols) {
@@ -92,7 +94,7 @@ export function hud(s, point) {
   $('#vignette').style.boxShadow = s.hurt && !dead ? 'inset 0 0 90px rgba(250,21,9,' + s.hurt + ')' : ''
   if (dead) {
     text('#ending strong', s.ending)
-    text('#ending small', (s.ending === 'WASTED' ? 'Hospital fee  ·  $150' : 'Fine  ·  $250') + '  /  Returning home')
+    text('#ending small', (s.cause ? s.cause + '  ·  Hospital fee' : 'Fine') + '  $' + s.fee + '  /  Returning home')
     return
   }
   map(s)
@@ -101,8 +103,10 @@ export function hud(s, point) {
   text('#cash', '$' + s.cash.toLocaleString('en-US'))
   text('#street', street(p))
   text('#district', district(p) + '  ·  ' + (s.night ? '9:18 PM' : '5:42 PM'))
-  text('#message', s.messageTime > 0 ? s.message : '')
-  $('#onfoot').hidden = !!(car || s.takeover)
+  const air = s.swimming && (s.diving || s.air < 100)
+  text('#message', air ? (s.air < 25 && s.diving ? 'Surface now  ·  ' : '') + 'Air  ' + Math.ceil(s.air) + '%' : s.messageTime > 0 ? s.message : '')
+  $('#message').classList.toggle('warning', air && s.air < 25)
+  $('#onfoot').hidden = !!(car || s.takeover || s.swimming)
   $('#reticle').hidden = !!(car || s.takeover || !(s.blaster || s.swing))
   $('#reticle').classList.toggle('hit', s.hitMarker > 0)
   $('#hitDirection').hidden = !s.hurt || s.hitAngle === null
@@ -121,14 +125,15 @@ export function hud(s, point) {
     $('#waypoint').style.top = point.y + '%'
     text('#waypoint span', (s.target ? s.target.name + ' · ' : '') + Math.round(distance(p, s.target || s.own)) + ' m')
   }
-  if (mode !== !!car) {
-    mode = !!car
+  const current = car ? 'car' : s.swimming ? 'swim' : 'foot'
+  if (mode !== current) {
+    mode = current
     const list = car ? [['WASD', 'Drive'], ['Space', 'Brake'], ['V', 'View'], ['E', 'Exit'], ['M', 'Map']]
-      : [['WASD', 'Move'], ['Drag', 'Look'], ['Shift', 'Run'], ['M', 'Map']]
+      : [['WASD', s.swimming ? 'Swim' : 'Walk'], ['Drag', 'Look'], ['Shift', s.swimming ? 'Fast' : 'Run'], ['M', 'Map']]
     $('#hints').innerHTML = list.map(([key, action]) => '<span><kbd>' + key + '</kbd>' + action + '</span>').join('')
     for (const id of ['#reverse', '#brake']) $(id).hidden = !car
     $('#throttle').dataset.key = car ? 'KeyW' : 'ShiftLeft'
-    text('#throttle', car ? 'Gas' : 'Run')
+    text('#throttle', car ? 'Gas' : s.swimming ? 'Fast' : 'Run')
     $('#speed').hidden = !car
   }
   if (car) {
@@ -136,11 +141,12 @@ export function hud(s, point) {
     text('#model', (car.speed < -.1 ? 'R  ·  ' : '') + models[car.type].name)
     $('#speed i').style.setProperty('--speed', Math.abs(car.speed) / models[car.type].top * 100 + '%')
   }
-  const next = !car && !s.takeover && nearby(s)
-  const action = next ? (next.driver ? 'Pull driver out' : next.owned ? 'Drive' : 'Steal') + '  ·  ' + models[next.type].name : ''
+  const next = !car && !s.takeover && !s.swimming && nearby(s)
+  const swim = s.diving ? 'Surface' : 'Dive'
+  const action = s.swimming && p.x >= diveLine ? swim : next ? (next.driver ? 'Pull driver out' : next.owned ? 'Drive' : 'Steal') + '  ·  ' + models[next.type].name : ''
   if (last !== action) {
     $('#action').innerHTML = action ? '<kbd>E</kbd>' + action : ''
     last = action
   }
-  text('#interact', car ? 'Exit' : next?.driver ? 'Take' : next && !next.owned ? 'Steal' : 'Enter')
+  text('#interact', s.swimming ? swim : car ? 'Exit' : next?.driver ? 'Take' : next && !next.owned ? 'Steal' : 'Enter')
 }

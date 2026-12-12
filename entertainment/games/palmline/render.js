@@ -1,5 +1,5 @@
 import { T, PI, cos, sin, put, textures, canvas } from './mesh.js'
-import { angle, blocked, clamp, ground } from './plan.js'
+import { angle, blocked, clamp, ground, seaLevel } from './plan.js'
 import { city } from './city.js'
 import { actors } from './actors.js'
 import { footCamera } from './action.js'
@@ -38,7 +38,7 @@ export async function createView(el, state) {
   scene.add(skyLight, sun, sun.target)
   const animateCity = city(scene, m, state.plan)
   scene.add(camera)
-  const animateActors = actors(scene, camera)
+  const animateActors = actors(scene, camera, m)
   const marker = put(scene, new T.Mesh(new T.TorusGeometry(3.6, .11, 6, 48), new T.MeshBasicMaterial({ color: 0xffb52b })))
   marker.rotation.x = -PI / 2
   let yaw = 0, previous = null, night = null, density = 1, lift = 0
@@ -103,10 +103,17 @@ export async function createView(el, state) {
         camera.rotateZ(c.steer * Math.min(speed * .0016, .034))
       }
     } else {
-      const bob = s.takeover ? 0 : sin(s.stride) * .024
+      const bob = s.walking && !s.takeover && !s.swimming ? -cos(s.stride*2) * (foot.third ? .009 : .021) : 0
       camera.position.set(foot.x, foot.y + bob + (foot.third ? 0 : -.76 * sin(PI * s.stumble / 1.18)), foot.z)
+      if (foot.third && !s.blaster) pitch -= s.swimming ? .19 : .058
+      if (s.ending === 'WASTED') pitch -= .211 * clamp(3.8 - s.countdown, 0, 1)
       camera.rotation.set(pitch, -p.yaw, 0, 'YXZ')
     }
+    const underwater = camera.position.y < seaLevel
+    scene.fog.density = underwater ? .115 : .0052
+    scene.fog.color.set(underwater ? 0x186979 : night ? 0x223655 : 0xffe3c9)
+    sky.visible = !underwater
+    scene.background = underwater ? scene.fog.color : null
     previous = c
     if (s.shake) camera.rotateZ(.074 * s.shake * sin(s.time * 68))
     camera.fov = (camera.aspect < .93 ? 83 : c ? 63 : 65) + (c ? Math.min(12, Math.abs(c.speed) * .31) : 0)

@@ -72,7 +72,8 @@ p{font-size:14px;line-height:1.5;color:#cad0d6;font-weight:normal}
 #atlas p{text-align:center;margin:6px 0}
 #ending{backdrop-filter:none;gap:15px;background:linear-gradient(transparent 28%,#141216b5 49%,transparent 72%)}
 #ending strong{font:italic 1000 12vw/.93 'Arial Black',Arial;letter-spacing:-.05em;color:#fc4739;text-shadow:0 .05em .12em #0006;animation:impact .36s ease-out}
-#ending small{color:white}
+#ending small{color:white;text-align:center;line-height:1.6;padding:0 14px}
+#message.warning{border-color:#ff5032;background:#8e261ee6}
 @keyframes impact{from{transform:scale(1.4);opacity:0}}
 .mobile{display:none}
 @media(pointer:coarse){

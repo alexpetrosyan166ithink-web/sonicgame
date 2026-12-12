@@ -1,4 +1,4 @@
-import { angle, clamp, distance, ground } from './plan.js'
+import { angle, clamp, distance, ground, seaLevel } from './plan.js'
 import { models, offset, relative } from './traffic.js'
 
 // Return the first point at which a segment enters a rectangle, in [0, 1].
@@ -31,9 +31,9 @@ export function clearFraction(plan, a, b, padding = 0) {
 }
 
 export function footCamera(s) {
-  const p = s.player, eye = ground(p.x, p.z) + 1.61
+  const p = s.player, eye = ground(p.x, p.z) + 1.61 - s.depth * 2.18
   if (!s.thirdPerson || s.takeover) return { ...p, y: eye, third: false }
-  const back = s.blaster ? 2.45 : 3.65
+  const back = s.swimming ? 2.6 : s.blaster ? 2.45 : 3.65
   const dest = offset(p, .59, -back * Math.cos(s.pitch))
   let t = clearFraction(s.plan, p, dest, .23)
   for (const v of [...s.cars, ...s.patrols]) {
@@ -42,7 +42,8 @@ export function footCamera(s) {
     t = Math.min(t, entry(from.side, from.ahead, to.side - from.side, to.ahead - from.ahead, 1.1, models[v.type].length / 2 + .17))
   }
   if (t * back < .87) return { ...p, y: eye, third: false }
-  const y = eye + clamp((.28 - back * Math.sin(s.pitch)) * t, -.93, 2.7)
+  let y = eye + clamp((.28 - back * Math.sin(s.pitch)) * t, -.93, 2.7)
+  if (s.swimming) y = Math.max(ground(dest.x, dest.z) + .25 - 2.18 * s.depth, seaLevel + 1.25 - 2.45 * s.depth)
   const inside = Math.abs(p.x) < 4.9 && Math.abs(p.z) < 4.4
   return { x: p.x + (dest.x - p.x) * t, z: p.z + (dest.z - p.z) * t,
     y: inside ? Math.min(2.81, y) : y, yaw: p.yaw, third: true }
@@ -55,15 +56,44 @@ function flash(s, a, b, police) {
 }
 
 export function switchMode(s) {
-  if (s.car || s.takeover || s.ending) return
+  if (s.car || s.takeover || s.ending || s.swimming) return
   s.blaster = !s.blaster
   s.draw = .34
   s.swing = 0
+  s.guard = 0
+}
+
+export const punchDuration = .52, contactTime = .21
+// Share the same timing between simulation and both camera views.
+export function punchPose(remaining) {
+  const t = punchDuration - remaining
+  const smooth = v => (v = clamp(v, 0, 1), v * v * (3 - 2 * v))
+  const load = smooth(t / .09) * (1 - smooth((t - .09) / .1))
+  const extend = smooth((t - .095) / (contactTime - .095)) * (1 - smooth((t - .245) / .265))
+  return { load, extend }
 }
 export function attack(s) {
-  if (s.car || s.takeover || s.ending || s.stumble || s.cooldown > 0) return
+  if (s.car || s.takeover || s.ending || s.swimming || s.stumble || s.cooldown > 0) return
+  s.cooldown = s.blaster ? .34 : punchDuration
+  s.swing = s.cooldown
+  if (s.blaster) resolveHit(s)
+  else {
+    s.side *= -1
+    s.guard = 1.32
+  }
+}
+
+export function updatePunch(s, dt) {
+  const previous = s.swing
+  s.swing = Math.max(0, previous - dt)
+  if (s.blaster || s.car || s.takeover || s.stumble || s.swimming) return
+  const at = punchDuration - contactTime
+  if (previous > at && s.swing <= at) resolveHit(s)
+}
+
+function resolveHit(s) {
   const p = s.player, cam = footCamera(s)
-  const range = s.blaster ? 32 : 2.05
+  const range = s.blaster ? 32 : 1.37
   const direction = offset(cam, 0, range + distance(cam, p))
   const t = clearFraction(s.plan, cam, direction)
   let end = { x: cam.x + t * (direction.x - cam.x), z: cam.z + t * (direction.z - cam.z),
@@ -74,17 +104,25 @@ export function attack(s) {
     const d = distance(p, person)
     if (d > range || d >= closest || clearFraction(s.plan, p, person) < 1) continue
     const { side, ahead } = relative(person, s.blaster ? cam : p)
-    if (ahead < 0 || Math.abs(side) > (s.blaster ? .62 + ahead * .042 : 1.02)) continue
+    if (ahead < 0 || Math.abs(side) > (s.blaster ? .62 + ahead * .042 : .54)) continue
     const y = cam.y + ahead * Math.tan(s.pitch) - ground(person.x, person.z)
     if (s.blaster && (y < -.24 || y > 2.1 + ahead * .035)) continue
     closest = d
     target = person
   }
-  s.cooldown = s.blaster ? .34 : .46
-  s.swing = s.cooldown
-  s.side *= -1
   if (target) {
-    target.fall = 3.4
+    target.fallBack = !s.blaster || relative(p, target).ahead > 0
+    if (s.blaster) {
+      target.bleed = 8
+      target.fall = 3.4
+    } else {
+      if (target.bruise > 9) target.fall = 3.4
+      target.bruise = 12
+      target.cheek = s.side
+      target.flinch = .68
+      target.yaw = Math.atan2(p.x - target.x, target.z - p.z)
+      s.shake = .13
+    }
     target.alert = 5
     end = target
     s.hitMarker = .22
@@ -98,7 +136,7 @@ export function attack(s) {
 export function officerAction(s, officer, dt) {
   const p = s.player
   const gap = distance(officer, p)
-  const visible = gap <= 17 && clearFraction(s.plan, officer, p) === 1
+  const visible = s.depth < .2 && gap <= 17 && clearFraction(s.plan, officer, p) === 1
   officer.aim = visible
   officer.yaw = Math.atan2(p.x - officer.x, officer.z - p.z)
   if (!visible) return false
@@ -107,7 +145,7 @@ export function officerAction(s, officer, dt) {
     officer.cooldown = 1.55
     officer.swing = .26
     flash(s, officer, p, true)
-    s.damage(12)
+    s.damage(12, 'Police fire')
     s.hitAngle = angle(officer.yaw + Math.PI - p.yaw)
   }
   return gap < 8.5

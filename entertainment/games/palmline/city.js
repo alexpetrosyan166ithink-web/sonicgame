@@ -1,5 +1,5 @@
-import { T, PI, cos, sin, lamp, group, box, mesh, orb, plane, floor, rod, shade, bake, tile, label, canvas } from './mesh.js'
-import { X, Z, random } from './plan.js'
+import { T, PI, cos, sin, lamp, group, box, mesh, orb, plane, floor, rod, shade, bake, tile, label, canvas, put } from './mesh.js'
+import { X, Z, random, fires, shore, buoys, seaLevel, beachHeight } from './plan.js'
 import { green } from './traffic.js'
 import { bungalow, palm } from './home.js'
 
@@ -113,9 +113,33 @@ function streetscape(g, block, m, lights) {
 }
 function beach(scene, m) {
   const g = new T.Group()
-  tile(floor(g, m.cement, 200, .136, -18, 28, 480), 9, 80, 0xffddac)
-  const sea = new T.MeshStandardMaterial({ color: 0x197889, roughness: .32, metalness: .16 })
-  floor(g, sea, 0, -.43, 0, 1750, 1850)
+  tile(floor(g, m.cement, 196, .136, -18, 20, 480), 6, 80, 0xffddac)
+  const slope = tile(floor(g, m.cement, shore + 5, beachHeight(shore + 5), -18, Math.hypot(10, 4.7), 480), 4, 80, 0xffdaa2)
+  slope.rotation.set(-PI / 2, 0, -Math.atan(.47), 'ZXY')
+  tile(floor(g, m.cement, 236, beachHeight(216), -18, 40, 480), 12, 80, 0xb8a67b)
+  const waves = canvas(256,256,(ctx,w,h) => {
+    const pixels = ctx.createImageData(w,h)
+    for (let i=0; i<w*h; i++) {
+      const x = 2*PI*(i%w)/w, z = 2*PI*Math.floor(i/w)/h
+      const v = 127 + 45*sin(x*7 + 1.7*sin(z*3)) + 27*sin(x*13-z*4) + 21*sin(x*23+z*7+cos(z*5))
+      pixels.data.set([v,v,v,255], i*4)
+    }
+    ctx.putImageData(pixels,0,0)
+  })
+  waves.colorSpace = T.NoColorSpace
+  waves.repeat.set(205, 167)
+  const sea = new T.MeshStandardMaterial({ color: 0x197889, roughness: .32, metalness: .16,
+    bumpMap: waves, bumpScale: .032, side: T.DoubleSide })
+  floor(g, sea, 0, seaLevel, 0, 1750, 1850)
+  for (let z = -245; z <= 210; z+=6) {
+    orb(g, 0xeb592f, buoys, seaLevel+.065, z, .188)
+    rod(g, 0xf2eedf, [buoys,seaLevel+.036,z],[buoys,seaLevel+.036,z+6],.013)
+    for (let i=0; i<3; i++) {
+      const x = buoys - 4 + i*4 + cos(z)
+      orb(g, 0x697363, x,-4.46,z+i,.77,.37+.28*sin(z),1.05)
+      rod(g, 0x367e55, [x,-4.51,z+i],[x+.4,-3.42+.53*sin(z),z+i],.15,.019)
+    }
+  }
   for (let i = -10; i <= 10; i++) {
     const z = -18 + i * 19
     if (Math.abs(z + 135) < 16) continue
@@ -145,7 +169,43 @@ function beach(scene, m) {
   wheel.add(bake(rim))
   wheel.rotation.y = -PI / 2
   scene.add(bake(g))
-  return wheel
+  return time => {
+    wheel.rotation.z = time * .08
+    waves.offset.set(time*.056, time*.017)
+  }
+}
+
+function bonfires(scene) {
+  const stones = new T.Group(), flame = new T.Group()
+  const ember = lamp(0xff6817), core = lamp(0xffd34d)
+  for (let i = 0; i < 12; i++) {
+    const a = i * PI / 6
+    orb(stones, i % 2 ? 0x75645a : 0x675951, .78*cos(a), .088, .78*sin(a), .237, .17, .227)
+    if (i%2) rod(stones, 0x492928, [.64*cos(a), .17, .64*sin(a)], [0,.7,0], .095)
+    const x = cos(a)*.31, z = sin(a)*.31
+    rod(flame, ember, [x,.15,z],[x*.58,.92+sin(5*a)*.26,z*.7],.217,.006)
+    rod(flame, core, [x*1.3,.18,z*1.3],[x*1.4,.63+.16*cos(a*3),z*1.28],.118,.005)
+    orb(flame, core, x, 1.13+.17*sin(2*a), z, .016)
+  }
+  const base = bake(stones), plume = bake(flame)
+  const light = put(scene, new T.PointLight(0xff7722, 0, 7))
+  const flames = fires.map(({x,z}) => {
+    put(scene, base.clone(), x,.14,z)
+    return put(scene, plume.clone(), x,.14,z)
+  })
+  return s => {
+    light.intensity = 0
+    flames.forEach((f, i) => {
+      f.visible = Math.hypot(f.position.x-s.player.x, f.position.z-s.player.z)<80
+      if (!f.visible) return
+      f.scale.y = 1 + .164*sin(11*s.time+i) + .102*cos(s.time*17)
+      f.rotation.y = s.time*.64
+      if (Math.hypot(f.position.x-s.player.x, f.position.z-s.player.z)<12) {
+        light.position.copy(f.position).y += 1.32
+        light.intensity = 9 * f.scale.y
+      }
+    })
+  }
 }
 
 export function city(scene, m, plan) {
@@ -190,7 +250,7 @@ export function city(scene, m, plan) {
   // Low concrete sea walls mark the ends of the drivable streets.
   for (const k of [-1, 1]) {
     box(roads, 0xadaca1, 0, .38, -18 + k * 228.6, 408, .94, .61)
-    box(roads, 0xadaca1, k < 0 ? -192.5 : 207.45, .34, -18, .64, .79, 457)
+    if (k < 0) box(roads, 0xadaca1, -192.5, .34, -18, .64, .79, 457)
   }
   scene.add(bake(roads))
   const neighborhoods = []
@@ -207,10 +267,12 @@ export function city(scene, m, plan) {
   for (const t of plan.trees) palm(trees, m, t.x, t.z, t.height, 12 + Math.floor(rand() * 4))
   scene.add(bake(trees))
   bungalow(scene, m)
-  const wheel = beach(scene, m)
+  const animateBeach = beach(scene, m)
+  const animateFires = bonfires(scene)
   return s => {
+    animateFires(s)
     for (const c of neighborhoods) c.chunk.visible = Math.hypot(c.x - s.player.x, c.z - s.player.z) < 244
-    wheel.rotation.z = s.time * .08
+    animateBeach(s.time)
     for (let i = 0; i < 2; i++) {
       const pass = green(s.time, Boolean(i))
       red[i].color.set(pass ? 0x53211a : 0xff2916)
