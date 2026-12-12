@@ -1,0 +1,168 @@
+import { T, PI, sin, cos, mesh, rod, orb, box, plane, label, lamp, bake, shade, group } from './mesh.js'
+import { models } from './traffic.js'
+
+const dark = 0x151820, chrome = 0xb1b7b6, tire = 0x111014
+const white = lamp(0xfff9db), led = lamp(0xff1306)
+export const plate = label('PLM • 610', '#fff4ca', '#161e29', 192, 64)
+export const badge = label('POLICE', '#f3f5ef', '#161a27', 256, 72, 'italic 900')
+export const red = lamp(0xff173f), blue = lamp(0x157aff)
+
+// Each cross section is rounded in both directions. Interpolate matching points
+// from nose to tail so the light flows across the doors, fenders and hood.
+function shell(g, mat, profiles, base, cabin = false) {
+  const positions = [], indices = []
+  const rows = profiles.map(([z, w, edge, top]) => {
+    const h = edge - base
+    const half = [[0, base], [.73, base], [.92, base + h * .08],
+      [1, base + h * .42], [cabin ? .92 : 1, base + h * .84],
+      [cabin ? .83 : .928, edge], [.58, top - .016], [0, top]]
+    const ring = half.concat(half.slice(1, -1).reverse().map(([x, y]) => [-x, y]))
+    return new T.CatmullRomCurve3(ring.map(([x, y]) => new T.Vector3(x * w, y, z)), true)
+  })
+  const sides = 28, steps = (profiles.length - 1) * 3
+  for (let i = 0; i < sides; i++) {
+    const line = new T.CatmullRomCurve3(rows.map(r => r.getPoint(i / sides)))
+    for (let k = 0; k <= steps; k++) {
+      const p = line.getPoint(k / steps)
+      positions.push(p.x, p.y, p.z)
+      if (k === steps) continue
+      const a = i * (steps + 1) + k, b = ((i + 1) % sides) * (steps + 1) + k
+      indices.push(a, b, a + 1, b, b + 1, a + 1)
+    }
+  }
+  for (let i = 1; i < sides - 1; i++) {
+    const a = i * (steps + 1), b = a + steps + 1
+    indices.push(0, b, a, steps, a + steps, b + steps)
+  }
+  const geom = new T.BufferGeometry()
+  geom.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  geom.setIndex(indices)
+  geom.computeVertexNormals()
+  mesh(g, geom, mat)
+}
+
+function trim(g, mat, points, radius, divisions = 10) {
+  const curve = new T.CatmullRomCurve3(points.map(p => new T.Vector3(...p)))
+  mesh(g, new T.TubeGeometry(curve, divisions, radius, 6, false), mat)
+}
+function wheelModel() {
+  const g = new T.Group()
+  rod(g, tire, [-.122, 0, 0], [.122, 0, 0], .353, .353, 28)
+  mesh(g, new T.TorusGeometry(.313, .048, 6, 28), tire, .095, 0, 0).rotation.y = PI / 2
+  rod(g, chrome, [.126, 0, 0], [.14, 0, 0], .273, .273, 28)
+  rod(g, 0x2b2c32, [.14, 0, 0], [.15, 0, 0], .251, .251, 28)
+  for (let i = 0; i < 10; i++) {
+    const part = group(g)
+    part.rotation.x = i * PI / 5
+    box(part, i % 2 ? chrome : 0x636770, .16, .134, 0, .023, .268, .035).rotation.x = .13
+  }
+  rod(g, 0x575a5a, [.155, 0, 0], [.179, 0, 0], .068)
+  return bake(g)
+}
+export const wheel = wheelModel()
+
+export function buildCar(type) {
+  const spec = models[type], l = spec.length / 2, h = spec.height
+  const van = type === 4, truck = type === 6, suv = type === 2, sport = type === 0 || type === 5
+  const b = sport ? .84 : van || truck ? 1.1 : suv ? 1.04 : .95
+  const g = new T.Group(), paint = new T.MeshStandardMaterial({ roughness: .205, metalness: .48 })
+  const glass = new T.MeshStandardMaterial({ color: 0x21333e, metalness: .54, roughness: .15, transparent: true, opacity: .76 })
+  const nose = sport ? .605 : b - .115
+  shell(g, paint, [
+    [-l, .55, nose - .12, nose - .072], [-l + .095, .79, nose - .055, nose],
+    [-l + .33, .93, nose + .04, nose + .061], [-l + .91, 1.005, b + .028, b - .012],
+    [-l + 1.36, .981, b + .025, b], [-.27, .944, b, b + .026], [.39, .953, b + .008, b + .03],
+    [l - 1.33, .994, b + .057, b + .075], [l - .89, 1.012, b + .085, b + .078],
+    [l - .33, .967, b + .056, b + .039], [l - .079, .817, b - .012, b + .021],
+    [l, .62, b - .083, b - .038]
+  ], .185)
+
+  // Bowed glazing, domed roof and swept pillars. The high-roof van has a
+  // separate rounded cargo compartment behind the driver.
+  const rear = suv || van ? l - .49 : truck ? .46 : type === 5 ? .475 : .68
+  const tip = truck ? .86 : suv || van ? l - .24 : sport ? 1.72 : 1.54
+  const front = van ? -1.06 : sport ? -.24 : -.45, sill = van ? -2.12 : sport ? -1.27 : -1.39
+  const roofWidth = suv || van || truck ? .812 : .744
+  const upper = [
+    [sill, .78, b + .025, b + .061], [sill + .235, .875, b + .113, b + .154],
+    [front - .19, .851, h - .23, h - .148], [front + .06, .825, h - .115, h - .048],
+    [(front + rear) / 2, .82, h - .096, h - .022],
+    [rear - .06, .845, h - .142, h - .068],
+    [rear + .23 * (tip - rear), .876, h - .247, h - .162],
+    [tip - .09, .86, b + .128, b + .155], [tip, .75, b + .052, b + .096]
+  ]
+  shell(g, glass, upper, b - .046, true)
+  shell(g, paint, [
+    [front - .12, roofWidth * .77, h - .105, h - .07],
+    [front + .09, roofWidth, h - .071, h - .014],
+    [(rear + front) / 2, roofWidth, h - .054, h + .022],
+    [rear - .075, roofWidth, h - .085, h - .025],
+    [rear + .088, roofWidth * .79, h - .14, h - .103]
+  ], h - .177)
+  if (van) shell(g, paint, [
+    [.19, .83, h - .19, h - .108], [.38, .967, h - .121, h - .028],
+    [.72, .995, h - .075, h + .009], [l - .56, .983, h - .065, h],
+    [l - .195, .948, h - .151, h - .077], [l - .085, .76, h - .31, h - .184]
+  ], b - .31)
+  if (truck) {
+    box(g, dark, 0, b + .09, 1.685, 1.59, .06, 1.51)
+    for (const side of [-1, 1]) rod(g, paint, [side * .85, b + .1, .89], [side * .85, b + .1, l - .23], .074)
+  }
+  box(g, dark, 0, b, 0, 1.49, .07, 1.78)
+  for (const s of [-1, 1]) {
+    box(g, dark, .395 * s, b + .077, .41, .57, .28, .12)
+    orb(g, dark, .395 * s, b + .201, .42, .15, .098, .078)
+    const pillar = upper.map(([z, width, edge]) => [s * width * .84, edge + .007, z])
+    trim(g, paint, pillar, .043, 21)
+    trim(g, paint, pillar.slice(-4), .073)
+    if (!sport) rod(g, dark, [s * .85, b, .14], [s * .727, h - .058, .14], .044)
+    trim(g, chrome, [[s * .854, b + .044, sill + .18], [s * .874, b + .045, -.19], [s * .881, b + .08, tip - .1]], .012)
+    trim(g, dark, [[s * .99, .28, -l + 1.31], [s * .935, .219, 0], [s * .99, .28, l - 1.31]], .037)
+    orb(g, chrome, s * .956, b - .134, .365, .027, .021, .115)
+    rod(g, dark, [.82 * s, b, -.68], [s * 1.046, b + .151, -.71], .036)
+    orb(g, paint, 1.066 * s, b + .158, -.728, .139, .069, .105)
+    orb(g, chrome, 1.075 * s, b + .158, -.651, .114, .043, .032)
+    for (const j of [-1, 1]) {
+      const z = j * (l - .9)
+      rod(g, tire, [s * .89, .36, z], [s * 1.016, .36, z], .388, .388, 26)
+      const arch = []
+      for (let i = 0; i <= 10; i++) {
+        const a = i * PI / 10
+        arch.push([s * 1.013, .36 + .403 * sin(a), z + .403 * cos(a)])
+      }
+      trim(g, suv || truck ? dark : paint, arch, .022, 15)
+    }
+    // Swept running lights, with small inset projector lenses.
+    const lamps = [[s * .397, nose - .137, -l + .009], [s * .684, nose - .113, -l + .059], [s * .873, nose - .046, -l + .253]]
+    trim(g, dark, lamps, .074)
+    trim(g, white, lamps.map(([x, y, z]) => [x * 1.044, y + .027, z - .058]), .018)
+    for (let i = 0; i < 2; i++) orb(g, white, s * (.536 + i * .123), nose - .149, -l - .045 + i * .021, .029)
+    const tail = [[s * .261, b - .159, l + .023], [s * .704, b - .15, l + .005], [s * .926, b - .08, l - .182]]
+    trim(g, dark, tail, .088)
+    trim(g, led, tail.map(([x, y, z]) => [x * 1.054, y + .02, z + .066]), .029)
+    rod(g, chrome, [s * .604, .286, l - .06], [s * .604, .286, l + .127], .075, .084, 16)
+    rod(g, dark, [s * .604, .286, l + .123], [s * .604, .286, l + .131], .066, .066, 16)
+  }
+  orb(g, dark, 0, .318, -l, .547, .127, .061)
+  for (const y of [.287, .335, .383]) trim(g, 0x616568, [[-.438, y, -l - .036], [0, y, -l - .066], [.438, y, -l - .036]], .009)
+  orb(g, chrome, 0, nose - .136, -l - .012, .053, .034, .013)
+  for (const end of [-1, 1]) {
+    trim(g, dark, [[-.86, .25, end * (l - .147)], [-.612, .229, end * l], [0, .214, end * (l + .054)],
+      [.612, .229, end * l], [.86, .25, end * (l - .147)]], .054)
+  }
+  plane(g, plate, 0, .501, l + .05, .455, .147)
+  if (sport) trim(g, led, [[-.42, b - .136, l + .095], [0, b - .125, l + .109], [.42, b - .136, l + .095]], .015)
+  if (type === 3) orb(g, 0xffbd12, 0, h + .09, .12, .381, .15, .205)
+  if (type === 7) {
+    box(g, dark, 0, h + .036, .08, .8, .075, .23)
+    box(g, dark, 0, h + .105, .08, 1.39, .135, .32)
+    for (const s of [-1, 1]) {
+      box(g, s < 0 ? red : blue, .36 * s, h + .22, .08, .67, .145, .275)
+      plane(g, badge, s * .972, .662, 0, 1.59, .42, s * PI / 2)
+    }
+    plane(g, badge, 0, .755, l + .115, .83, .216)
+  }
+  shade(g, 0, .034, 0, 3.4, 6.5)
+  const body = bake(g)
+  return { body, paintIndex: body.children.findIndex(o => o.material === paint) }
+}

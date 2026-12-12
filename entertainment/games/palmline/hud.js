@@ -65,6 +65,10 @@ export function map(s, large = false) {
     icon(car, own ? '#ffba35' : '#c9cbd1', '', own ? 10 : 4.6)
   }
   for (const cop of s.police) icon(cop, s.time % .4 < .2 ? '#ff4542' : '#509eff', '', 12)
+  for (const cop of s.patrols) {
+    if (cop.officer) icon(cop.officer, '#ff705c', '', 8)
+    if (!cop.responding) icon(cop, '#719dff', '', 7)
+  }
   if (s.target) icon(s.target, '#ffba35', '•', 16)
   c.translate(p.x, p.z)
   if (large) c.rotate(p.yaw)
@@ -98,11 +102,19 @@ export function hud(s, point) {
   text('#street', street(p))
   text('#district', district(p) + '  ·  ' + (s.night ? '9:18 PM' : '5:42 PM'))
   text('#message', s.messageTime > 0 ? s.message : '')
+  $('#onfoot').hidden = !!(car || s.takeover)
+  $('#reticle').hidden = !!(car || s.takeover || !(s.blaster || s.swing))
+  $('#reticle').classList.toggle('hit', s.hitMarker > 0)
+  $('#hitDirection').hidden = !s.hurt || s.hitAngle === null
+  $('#hitDirection').style.transform = 'rotate(' + (s.hitAngle || 0) + 'rad)'
+  text('#mode span', s.blaster ? 'Fists' : 'Blaster')
+  text('#strike span', s.blaster ? 'Fire' : 'Punch')
   stars.classList.toggle('search', s.escape > 0)
   stars.setAttribute('aria-label', s.stars + ' of 5 wanted stars')
   for (let i = 0; i < 5; i++) stars.children[i].classList.toggle('on', i < s.stars)
   text('#pursuit', !s.stars ? '' : s.hold > .1 ? 'Arrest  ' + Math.round(s.hold * 100 / 2.6) + '%' :
-    s.escape > 0 ? 'Searching  ' + Math.ceil(7 + s.stars - s.escape) + 's' : 'In pursuit')
+    s.escape > 0 ? 'Searching  ' + Math.ceil(7 + s.stars - s.escape) + 's' :
+    s.police.some(c => c.officer?.aim) ? 'Under fire' : 'In pursuit')
   $('#waypoint').hidden = !point || !!s.takeover
   if (point) {
     $('#waypoint').style.left = point.x + '%'

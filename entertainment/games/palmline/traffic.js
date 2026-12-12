@@ -26,6 +26,41 @@ export function offset(v, side, ahead) {
   const c = Math.cos(v.yaw), s = Math.sin(v.yaw)
   return { x: v.x + c * side + s * ahead, z: v.z + s * side - c * ahead }
 }
+
+// The full footprint includes the mirrors, bumpers and exhaust tips. A separating
+// axis can belong to either car, particularly when their paths cross at an angle.
+const halfWidth = 1.23
+const halfLength = type => models[type].length / 2 + .18
+export function overlaps(a, b) {
+  const dx = b.x - a.x, dz = b.z - a.z
+  if (dx * dx + dz * dz > 40) return false
+  const ca = Math.cos(a.yaw), sa = Math.sin(a.yaw), cb = Math.cos(b.yaw), sb = Math.sin(b.yaw)
+  const cross = Math.abs(ca * sb - sa * cb), dot = Math.abs(ca * cb + sa * sb)
+  const la = halfLength(a.type), lb = halfLength(b.type), w = halfWidth * (1 + dot)
+  return Math.abs(dx * ca + dz * sa) < w + lb * cross &&
+    Math.abs(dx * cb + dz * sb) < w + la * cross &&
+    Math.abs(dx * sa - dz * ca) < la + lb * dot + halfWidth * cross &&
+    Math.abs(dx * sb - dz * cb) < lb + la * dot + halfWidth * cross
+}
+
+// Check each proposed move before committing it. Subdivide by corner travel,
+// including rotation, so fast cars cannot jump over another car between frames.
+export function vehicleHit(state, car, next = car) {
+  const dx = next.x - car.x, dz = next.z - car.z, turn = angle(next.yaw - car.yaw)
+  const travel = Math.hypot(dx, dz), range = 6.4 + travel
+  const steps = Math.max(1, Math.ceil((travel + 3.2 * Math.abs(turn)) / .16))
+  for (const fleet of [state.cars, state.patrols]) {
+    for (const other of fleet) {
+      if (other === car || Math.abs(other.x - car.x) > range || Math.abs(other.z - car.z) > range) continue
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps
+        if (overlaps({ x: car.x + t * dx, z: car.z + t * dz, yaw: car.yaw + t * turn, type: car.type }, other)) return other
+      }
+    }
+  }
+  return null
+}
+
 export function occupied(plan, p) {
   const length = models[p.type].length * .5 - .89
   for (const d of [-length, 0, length]) {
@@ -70,8 +105,8 @@ export function populate(plan) {
     for (const s of [-1, 1]) {
       const t = (i + 3 * j + (s === 1 ? 3 : 0)) % 7
       // Keep driveways and crossings clear.
-      cars.push(vehicle(x + s * (11 + rand() * 8), z + s * 31.35, -s * Math.PI / 2, t, 1 + Math.floor(rand() * 9)))
-      if ((i + j) % 2 === 0) cars.push(vehicle(x + s * 31.35, z - s * 15, s > 0 ? 0 : Math.PI, (t + 1) % 7, (i + j + t) % 10))
+      cars.push(vehicle(x + s * (11 + rand() * 8), z + s * 31.08, -s * Math.PI / 2, t, 1 + Math.floor(rand() * 9)))
+      if ((i + j) % 2 === 0) cars.push(vehicle(x + s * 31.08, z - s * 15, s > 0 ? 0 : Math.PI, (t + 1) % 7, (i + j + t) % 10))
     }
     for (let k = 0; k < 4; k++) {
       const cross = k === 3 && i < 4
@@ -89,42 +124,73 @@ export function populate(plan) {
       const { x: cx, z: cz, yaw } = path.point(progress)
       if (cars.some(c => distance(c, { x: cx, z: cz }) < (c.path ? 6 : 2))) continue
       cars.push(Object.assign(vehicle(cx, cz, yaw, Math.floor(rand() * 7), 1 + Math.floor(rand() * 9)),
-        { path, progress, driver: 1 + cars.length % 11, cruise: 8 + 5 * rand(), speed: 6, wait: 0 }))
+        { path, progress, driver: 1 + cars.length % 11, cruise: 8 + 5 * rand(), speed: 6 }))
     }
   }
-  return { cars, people, own }
+  // Cruisers are ordinary road users until dispatch calls one off its beat.
+  const patrols = []
+  for (const [i, j, direction] of [[2,3,-1], [0,3,1], [1,1,1], [3,2,1], [4,4,-1],
+    [3,5,1], [1,4,-1], [0,0,1], [2,1,-1], [4,0,1], [0,5,1], [4,3,1]]) {
+    const cw = direction > 0
+    const path = circuit(X[i], Z[j], 72, 72, cw, cw ? 2.32 : -2.32, cw ? 4.3 : 8.9)
+    const progress = cw ? 20 : path.length - 52
+    const { x, z, yaw } = path.point(progress)
+    patrols.push(Object.assign(vehicle(x, z, yaw, 7, 4), {
+      path, progress, cruise: 11, speed: 8, unit: patrols.length + 1, responding: false
+    }))
+  }
+  // Keep junctions clear at startup so drivers can yield before entering.
+  const placed = cars.filter(c => !c.path)
+  for (const c of [...cars, ...patrols]) if (c.path) {
+    for (let scanned = 0; insideJunction(c) || placed.some(v => overlaps(c, v)); scanned += 6) {
+      if (scanned > c.path.length) throw new Error('No free space on traffic route')
+      c.progress = (c.progress + 6) % c.path.length
+      Object.assign(c, c.path.point(c.progress))
+    }
+    placed.push(c)
+  }
+  return { cars, people, own, patrols }
 }
 
-function stopLine(car, time) {
-  const horizontal = Math.abs(Math.sin(car.yaw)) > .99
-  if (!horizontal && Math.abs(Math.cos(car.yaw)) < .99) return false
-  if (green(time, horizontal)) return false
-  const a = horizontal ? car.x : car.z, sign = horizontal ? Math.sign(Math.sin(car.yaw)) : -Math.sign(Math.cos(car.yaw))
-  const d = (nearest(a, horizontal ? X : Z) - a) * sign
-  return d >= 10.6 && d < 14.7
+function insideJunction(p, x = nearest(p.x, X), z = nearest(p.z, Z)) {
+  return Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) < 10
+}
+
+// Admit one vehicle at a time across conflicting paths, including left turns.
+// Once inside, clear the intersection even if the signal changes.
+function stopLine(c, time, cars) {
+  const x = nearest(c.x, X), z = nearest(c.z, Z)
+  const horizontal = Math.abs(Math.sin(c.yaw)) > .99
+  const d = horizontal ? (x - c.x) * Math.sin(c.yaw) : (c.z - z) * Math.cos(c.yaw)
+  if (d < 10 || d > 14.7 || insideJunction(c, x, z)) return false
+  return !green(time, horizontal) || cars.some(v => v !== c && insideJunction(v, x, z))
 }
 
 export function ambient(state, dt) {
-  const { cars, people, player, car, time } = state
+  const { people, player, car, time } = state
+  const cars = [...state.cars, ...state.patrols]
   for (const c of cars) {
     c.impact = Math.max(0, c.impact - dt)
     if (!c.path) continue
-    let stop = stopLine(c, time) || c.impact > 0
-    const front = offset(c, 0, 3.4 + .16 * c.speed)
-    if (!car && distance(player, c) < 8) {
+    const yieldAtLine = stopLine(c, time, cars)
+    let stop = yieldAtLine || c.impact > 0
+    if (!car && distance(player, c) < 10) {
       const { side, ahead } = relative(player, c)
-      if (Math.abs(side) < 2.4 && ahead > -1) stop = true
+      if (Math.abs(side) < 1.45 && ahead > -1) stop = true
     }
-    for (const v of cars) {
-      if (c === v || Math.abs(v.x - c.x) > 10 || Math.abs(v.z - c.z) > 10) continue
-      if (touches(front, v, .76)) { stop = true; break }
-    }
-    if (c.wait > 7 && distance(c, player) > 45) stop = false
-    c.wait = stop ? c.wait + dt : 0
-    c.speed += clamp((stop ? 0 : c.cruise) - c.speed, -22 * dt, 4 * dt)
-    c.progress = (c.progress + c.speed * dt) % c.path.length
+    // Look along the actual bend ahead. Braking and the hard contact check
+    // are separate so even an abrupt stop by the lead car is safe.
+    const look = c.path.point(c.progress + .55 + c.speed * c.speed / 40)
+    look.type = c.type
+    if (!stop) stop = cars.some(v => v !== c && overlaps(look, v))
+    c.speed += clamp((stop ? 0 : c.cruise) - c.speed, -14 * dt, 4 * dt)
+    if (!c.speed) continue
+    const progress = (c.progress + c.speed * dt) % c.path.length
+    const next = c.path.point(progress)
+    if ((yieldAtLine && insideJunction(next)) || vehicleHit(state, c, next)) { c.speed = 0; continue }
+    c.progress = progress
     c.wheel += c.speed * dt
-    Object.assign(c, c.path.point(c.progress))
+    Object.assign(c, next)
   }
   for (const p of people) {
     if (p.fall > 0) {

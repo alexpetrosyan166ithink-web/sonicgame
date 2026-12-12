@@ -20,12 +20,19 @@
     <strong>PALMLINE</strong>
   </div>
   <div id="controls">
+    <button id="camera" title="Change view (V)" aria-label="Change camera view"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
     <button id="sound" title="Sound (F)" aria-label="Toggle sound"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9q3 3 0 6M19 6q6 6 0 12"/></svg></button>
     <button id="light" title="Day or night (T)" aria-label="Switch day or night"><svg viewBox="0 0 24 24"><path d="M20 14.4A8.5 8.5 0 019.6 4 8.6 8.6 0 1020 14.4z"/></svg></button>
     <button id="pause" title="Pause (P)" aria-label="Pause"><svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 6v12M16 6v12"/></svg></button>
   </div>
   <div id="balance"><b id="cash"></b><div id="stars" aria-label="Wanted level"></div></div>
   <div id="pursuit"></div>
+  <div id="reticle" hidden></div>
+  <div id="hitDirection" hidden></div>
+  <div id="onfoot">
+    <button id="mode" title="Switch between blaster and fists (G)"><kbd>G</kbd><span>Blaster</span></button>
+    <button id="strike" title="Use selected action (Space)"><kbd>Space</kbd><span>Punch</span></button>
+  </div>
   <div id="message" role="status"></div>
   <div id="waypoint"><svg viewBox="0 0 32 32"><path d="M3 10l13 9 13-9v6L16 25 3 16z"/></svg><span></span></div>
   <button id="radar" aria-label="Open city map" title="Map (M)"><canvas id="map" width="396" height="396"></canvas>
@@ -48,14 +55,15 @@
   <div id="panel">
     <h1 id="title">Paused</h1>
     <div id="instructions">
-      <p>Step outside, walk up to a car and press <b>E</b>. Taking someone else's car or hitting people brings the police. Get clear of patrols until the stars fade.</p>
+      <p>Walk up to your car and press <b>E</b>. Taking cars, attacking people or firing the blaster brings police. Officers fire if you’re wanted on foot. Stay clear until the stars fade.</p>
       <div class="rows">
         <span>Walk / drive</span><b>W A S D</b><span>Look around</span><b>Drag / ← →</b>
         <span>Run / handbrake</span><b>Shift / Space</b><span>Enter / take / exit</span><b>E</b>
         <span>Camera / horn</span><b>V / H</b><span>Map / courier job</span><b>M / J</b>
+        <span>Blaster / fists</span><b>G</b><span>Fire or punch</span><b>Space</b>
         <span>Night / sound</span><b>T / F</b><span>Pause</span><b>P / Esc</b>
       </div>
-      <p class="mobile">Drag to look around. Walk or steer with the stick. Tap a car action when it appears. Tap the radar for routes.</p>
+      <p class="mobile">Drag to look around. Walk or steer with the stick. Tap the camera icon to change views. Use Blaster or Fists to switch actions. Tap the radar for routes.</p>
     </div>
     <div id="atlas" hidden><canvas width="720" height="820" aria-label="Choose a waypoint"></canvas><p>Tap a street to set a route. Gold marks your car.</p></div>
     <div id="buttons">

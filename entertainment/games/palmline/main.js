@@ -2,6 +2,7 @@ import { newGame, tick, reset, use, startJob } from './game.js'
 import { clamp, roadPoint, distance } from './plan.js'
 import { $, map, hud } from './hud.js'
 import { createView } from './render.js'
+import { switchMode, attack } from './action.js'
 
 const saveKey = 'palmline-v1'
 let progress = {}
@@ -14,7 +15,7 @@ let audio, voices, lastMoney = state.cash
 function audioStart() {
   if (muted || audio || !window.AudioContext) return
   audio = new AudioContext()
-  voices = ['sawtooth', 'sine', 'triangle', 'triangle', 'sine'].map(type => {
+  voices = ['sawtooth', 'sine', 'triangle', 'triangle', 'sine', 'triangle', 'sine'].map(type => {
     const tone = audio.createOscillator(), level = audio.createGain()
     level.gain.value = 0
     tone.type = type
@@ -28,8 +29,11 @@ function sound(s) {
   const v = Math.abs(s.car?.speed || 0)
   const siren = s.police.reduce((a, c) => Math.min(a, distance(c, s.player)), 90)
   const engine = 36 + (v % 13) * 4.5 + v
-  const freq = [engine, 610 + 248 * Math.sin(s.time * 4.3), 351, 438, engine * 2]
-  const volume = [s.car ? .026 : 0, .092 * (1 - siren / 90), s.horn ? .13 : 0, s.horn ? .09 : 0, s.car ? .039 : 0]
+  const pulse = s.bolts.at(-1)
+  const freq = [engine, 610 + 248 * Math.sin(s.time * 4.3), 351, 438, engine * 2,
+    pulse ? (pulse.police ? 640 : 1000) * (1 - pulse.age * 3.8) : 0, 80 + 129 * s.swing]
+  const volume = [s.car ? .026 : 0, .092 * (1 - siren / 90), s.horn ? .13 : 0, s.horn ? .09 : 0,
+    s.car ? .039 : 0, pulse ? .09 * (1 - pulse.age / .22) : 0, !s.blaster && s.swing > .18 ? .14 : 0]
   voices.forEach(({ tone, level }, i) => {
     level.gain.setTargetAtTime(muted || paused || s.ending ? 0 : volume[i], audio.currentTime, .045)
     tone.frequency.setTargetAtTime(freq[i], audio.currentTime, .047)
@@ -59,7 +63,12 @@ function command(key) {
   if (key === 'KeyH') state.horn = .52
   if (key === 'KeyJ') startJob(state)
   if (key === 'KeyT') $('#light').classList.toggle('active', state.night = !state.night)
-  if (key === 'KeyV') state.hood = !!state.car && !state.hood
+  if (key === 'KeyV') {
+    if (state.car) state.hood = !state.hood
+    else state.thirdPerson = !state.thirdPerson
+  }
+  if (key === 'KeyG') switchMode(state)
+  if (key === 'Space') attack(state)
   if (key === 'KeyF') {
     $('#sound').classList.toggle('muted', muted = !muted)
     audioStart()
@@ -78,7 +87,7 @@ addEventListener('keyup', e => keys.delete(e.code))
 addEventListener('blur', clear)
 document.addEventListener('visibilitychange', () => { if (document.hidden && !paused && !state.ending) menu('pause') })
 document.addEventListener('pointerdown', audioStart)
-for (const [id, key] of Object.entries({ radar: 'KeyM', pause: 'KeyP', light: 'KeyT', sound: 'KeyF', interact: 'KeyE' })) {
+for (const [id, key] of Object.entries({ radar: 'KeyM', pause: 'KeyP', light: 'KeyT', sound: 'KeyF', interact: 'KeyE', mode: 'KeyG', strike: 'Space', camera: 'KeyV' })) {
   $('#' + id).onclick = () => command(key)
 }
 $('#resume').onclick = () => menu(null)
@@ -94,17 +103,21 @@ $('#atlas canvas').onclick = e => {
 el.onpointerdown = e => {
   if (paused || pointer) return
   el.setPointerCapture(e.pointerId)
-  pointer = { id: e.pointerId, x: e.clientX, y: e.clientY }
+  pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 }
 }
 el.onpointermove = e => {
   if (e.pointerId !== pointer?.id || paused || state.takeover) return
   const dx = (e.clientX - pointer.x) * .0053
+  pointer.moved += Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y)
   if (state.car) orbit += dx
   else state.player.yaw += dx
   state.pitch = clamp(state.pitch - (e.clientY - pointer.y) * .004, -1.14, 1.15)
   pointer.x = e.clientX; pointer.y = e.clientY
 }
 el.onlostpointercapture = () => { pointer = null }
+el.onpointerup = e => {
+  if (pointer?.id === e.pointerId && pointer.moved < 6 && e.button === 0 && !paused && state.blaster) attack(state)
+}
 for (const b of document.querySelectorAll('[data-key]')) {
   b.onpointerdown = e => {
     b.setPointerCapture(e.pointerId)

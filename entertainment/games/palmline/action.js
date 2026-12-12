@@ -1,0 +1,114 @@
+import { angle, clamp, distance, ground } from './plan.js'
+import { models, offset, relative } from './traffic.js'
+
+// Return the first point at which a segment enters a rectangle, in [0, 1].
+// This also keeps the shoulder camera on the player's side of a wall.
+function entry(x, z, dx, dz, w, d) {
+  let low = 0, high = 1
+  if (Math.abs(dx) < 1e-8) {
+    if (Math.abs(x) > w) return 1
+  } else {
+    const a = (-w - x) / dx, b = (w - x) / dx
+    low = Math.max(low, Math.min(a, b))
+    high = Math.min(high, Math.max(a, b))
+  }
+  if (Math.abs(dz) < 1e-8) {
+    if (Math.abs(z) > d) return 1
+  } else {
+    const a = (-d - z) / dz, b = (d - z) / dz
+    low = Math.max(low, Math.min(a, b))
+    high = Math.min(high, Math.max(a, b))
+  }
+  return low <= high ? low : 1
+}
+export function clearFraction(plan, a, b, padding = 0) {
+  let t = 1
+  for (const wall of plan.walls) {
+    if (wall.type === 'houseCar' || wall.type === 'furniture' || wall.type === 'fence') continue
+    t = Math.min(t, entry(a.x - wall.x, a.z - wall.z, b.x - a.x, b.z - a.z, wall.w + padding, wall.d + padding))
+  }
+  return t
+}
+
+export function footCamera(s) {
+  const p = s.player, eye = ground(p.x, p.z) + 1.61
+  if (!s.thirdPerson || s.takeover) return { ...p, y: eye, third: false }
+  const back = s.blaster ? 2.45 : 3.65
+  const dest = offset(p, .59, -back * Math.cos(s.pitch))
+  let t = clearFraction(s.plan, p, dest, .23)
+  for (const v of [...s.cars, ...s.patrols]) {
+    if (Math.abs(v.x - p.x) > 7 || Math.abs(v.z - p.z) > 7 || models[v.type].height < 1.45) continue
+    const from = relative(p, v), to = relative(dest, v)
+    t = Math.min(t, entry(from.side, from.ahead, to.side - from.side, to.ahead - from.ahead, 1.1, models[v.type].length / 2 + .17))
+  }
+  if (t * back < .87) return { ...p, y: eye, third: false }
+  const y = eye + clamp((.28 - back * Math.sin(s.pitch)) * t, -.93, 2.7)
+  const inside = Math.abs(p.x) < 4.9 && Math.abs(p.z) < 4.4
+  return { x: p.x + (dest.x - p.x) * t, z: p.z + (dest.z - p.z) * t,
+    y: inside ? Math.min(2.81, y) : y, yaw: p.yaw, third: true }
+}
+
+function flash(s, a, b, police) {
+  const start = offset(a, .22, .47)
+  s.bolts.push({ start: { ...start, y: ground(a.x, a.z) + 1.37 },
+    end: { x: b.x, y: b.y ?? ground(b.x, b.z) + 1.2, z: b.z }, police, age: 0 })
+}
+
+export function switchMode(s) {
+  if (s.car || s.takeover || s.ending) return
+  s.blaster = !s.blaster
+  s.draw = .34
+  s.swing = 0
+}
+export function attack(s) {
+  if (s.car || s.takeover || s.ending || s.stumble || s.cooldown > 0) return
+  const p = s.player, cam = footCamera(s)
+  const range = s.blaster ? 32 : 2.05
+  const direction = offset(cam, 0, range + distance(cam, p))
+  const t = clearFraction(s.plan, cam, direction)
+  let end = { x: cam.x + t * (direction.x - cam.x), z: cam.z + t * (direction.z - cam.z),
+    y: Math.max(.1, cam.y + distance(cam, direction) * t * Math.tan(s.pitch)) }
+  let target, closest = Infinity
+  for (const person of [...s.people, ...s.police.map(c => c.officer).filter(Boolean)]) {
+    if (person.fall || person.exit < .5) continue
+    const d = distance(p, person)
+    if (d > range || d >= closest || clearFraction(s.plan, p, person) < 1) continue
+    const { side, ahead } = relative(person, s.blaster ? cam : p)
+    if (ahead < 0 || Math.abs(side) > (s.blaster ? .62 + ahead * .042 : 1.02)) continue
+    const y = cam.y + ahead * Math.tan(s.pitch) - ground(person.x, person.z)
+    if (s.blaster && (y < -.24 || y > 2.1 + ahead * .035)) continue
+    closest = d
+    target = person
+  }
+  s.cooldown = s.blaster ? .34 : .46
+  s.swing = s.cooldown
+  s.side *= -1
+  if (target) {
+    target.fall = 3.4
+    target.alert = 5
+    end = target
+    s.hitMarker = .22
+    s.crime(target.style === 12 ? 'Officer hit' : 'Assault', target.style === 12 ? 2 : 1)
+  } else if (s.blaster) s.crime('Blaster fired')
+  if (s.blaster) flash(s, p, end, false)
+}
+
+// On foot, officers have to arrive, step out and face the player before firing.
+// Buildings between the two block the arcade pulse and its damage.
+export function officerAction(s, officer, dt) {
+  const p = s.player
+  const gap = distance(officer, p)
+  const visible = gap <= 17 && clearFraction(s.plan, officer, p) === 1
+  officer.aim = visible
+  officer.yaw = Math.atan2(p.x - officer.x, officer.z - p.z)
+  if (!visible) return false
+  officer.cooldown -= dt
+  if (officer.cooldown <= 0 && !s.hurt && !s.ending) {
+    officer.cooldown = 1.55
+    officer.swing = .26
+    flash(s, officer, p, true)
+    s.damage(12)
+    s.hitAngle = angle(officer.yaw + Math.PI - p.yaw)
+  }
+  return gap < 8.5
+}

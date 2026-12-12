@@ -9,7 +9,9 @@
 | Sprint | Hold Shift |
 | Enter, take or exit a vehicle | E near a car, or E at low speed when driving |
 | Brake, reverse | Space, S |
-| Switch between driving views | V |
+| Switch first and third person on foot or switch driving views | V |
+| Switch between fists and the fictional arcade blaster | G |
+| Punch or fire an arcade pulse | Space, or click the scene with the blaster selected |
 | Horn | H |
 | Map and route | M, then select a street |
 | Start the next courier delivery | J |
@@ -17,13 +19,15 @@
 | Sound | F |
 | Pause and help | P or Escape |
 
-On a touchscreen use landscape mode. Drag the stick to walk or steer and drag the scene to look. The right-hand buttons handle sprinting, entering cars and driving. Tap the radar for the map. Open the pause menu for a delivery or to return home when clear of police.
+On a touchscreen use landscape mode. Drag the stick to walk or steer and drag the scene to look. Tap the camera to change views. On foot, tap **Blaster** or **Fists** to change modes, then **Fire** or **Punch**. The right-hand buttons also handle sprinting, entering cars and driving. Tap the radar for the map. Open the pause menu for a delivery or to return home when clear of police.
 
 ## Driving and police
 
 Your personal car is free to drive. Seven civilian models have different acceleration and speed limits. Approaching a vehicle in traffic can stop it. Look for **Pull driver out** to take it. The driver tumbles, gets back up and runs away. The city starts with 84 moving vehicles, 91 parked vehicles including your own, and 120 pedestrians.
 
-Taking cars, hitting pedestrians and crashing into traffic raise your wanted level. Additional stars bring more units, up to seven patrols at five stars. Officers get out to make arrests. Get beyond the search radius until the stars clear. If arrested, you see **BUSTED** and pay up to $250. Fatal crashes show **WASTED** and cost up to $150. Both return you to the bungalow. The game uses non-graphic collisions and pedestrians recover.
+Cars stop for blocked lanes and take turns at junctions. Crashing into another vehicle can cost health and does not add stars. Moving traffic can knock you down if you walk into the road. On foot the game starts in third person. In tight spots the camera moves closer to the character.
+
+Taking cars, driving into pedestrians, attacking people and firing the blaster raise your wanted level. Twelve patrol cars start on city streets. Blue dots on the map show their positions. Responding units drive over with lights and sirens. Additional stars bring more units, up to seven at five stars. Stop in a car long enough and officers can arrest you. On foot while wanted, officers fire arcade pulses that reduce health. Get beyond the search radius until the stars clear. If arrested, you see **BUSTED** and pay up to $250. Running out of health shows **WASTED** and costs up to $150. Both return you to the bungalow. The game uses non-graphic collisions and pedestrians recover.
 
 Courier jobs pay $350. Six destinations cycle in order. Cash and delivery count save locally under `palmline-v1`. Reloading starts a fresh city at home. The building interiors outside the bungalow are scenery. Traffic, crowds, collisions and police use simplified game physics. Touch testing uses Chrome emulation.
 

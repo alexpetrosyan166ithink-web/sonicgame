@@ -27,6 +27,14 @@ svg{display:block;width:1.4em;fill:none;stroke:currentColor;stroke-width:1.8;str
 @keyframes flash{to{opacity:.25}}
 #pursuit{right:var(--edge);top:calc(var(--edge) + 125px);background:#a72c27e6;text-transform:uppercase;padding:6px 10px;letter-spacing:1.1px;font-size:.74rem}
 #pursuit:empty,#message:empty,#action:empty,#touch{display:none}
+#onfoot{bottom:calc(var(--edge) + 49px);right:var(--edge);display:flex;gap:9px}
+#onfoot button{display:flex;align-items:center;gap:8px;border:1px solid #ffffff45;background:#12161ed9;border-radius:8px;padding:8px 12px;font-size:14px}
+#onfoot kbd{padding:3px 6px;font-size:11px;color:var(--gold)}
+#onfoot button:hover,#onfoot button:active{background:#263440;color:var(--gold)}
+#reticle,#hitDirection{left:50%;top:50%;width:15px;height:15px;margin:-7.5px;border:2px solid #f8ffff;border-radius:50%;box-shadow:0 0 3px #121622}
+#reticle:before{content:'';position:absolute;inset:4px;border-radius:50%;background:#61fff4}
+#reticle.hit{border-color:var(--gold);transform:scale(1.6)}
+#hitDirection{width:112px;height:112px;margin:-56px;border:5px solid transparent;border-top-color:#ff4d47;box-shadow:none}
 #message,#action{left:50%;transform:translateX(-50%);text-align:center;padding:12px 21px;border-radius:5px;background:#10131dd9;backdrop-filter:blur(9px);white-space:nowrap}
 #message{top:8%;border-left:3px solid var(--gold)}
 #action{bottom:16%;border:1px solid #ffcc6d6b}
@@ -69,6 +77,9 @@ p{font-size:14px;line-height:1.5;color:#cad0d6;font-weight:normal}
 .mobile{display:none}
 @media(pointer:coarse){
  #touch,.mobile{display:block}
+ #onfoot{bottom:23px;right:104px;flex-direction:column-reverse;gap:9px}
+ #onfoot button{border-radius:50%;height:67px;width:67px;justify-content:center;font-size:13px}
+ #onfoot kbd{display:none}
  #touch{inset:0}
  #hints,#place,.rows{display:none}
  #stick,#touch button{position:absolute;bottom:24px}
@@ -97,12 +108,16 @@ p{font-size:14px;line-height:1.5;color:#cad0d6;font-weight:normal}
  #touch button{height:55px;width:55px;bottom:14px;right:19px}
  #touch #reverse,#touch #brake{right:83px}
  #touch #interact,#touch #brake{bottom:78px}
+ #onfoot{right:83px;bottom:14px}
+ #onfoot button{width:55px;height:55px;font-size:12px}
  #speed{right:149px;bottom:10px;transform:scale(.58)}
  #action{bottom:9%;padding:9px}
  #message{top:6%}
 }
 @media(max-width:600px){
- #hints{flex-direction:column;align-items:end}
+ #hints{display:none}
+ #brand{gap:4px}#brand strong{font-size:17px}#brand svg{width:28px}#controls{gap:4px}
+ #controls button{width:31px;height:31px}
  #message{top:22%}#action{bottom:25%}
  #speed{right:17px;bottom:186px}
  #waypoint span{font-size:11px}

@@ -33,7 +33,8 @@ async function smoke() {
       return { x: s.player.x, z: s.player.z, yaw: s.player.yaw, night: s.night, health: s.health,
         car: !!s.car, speed: s.car?.speed, stars: s.stars, police: s.police.length,
         officers: s.police.filter(c => c.officer).length, ending: s.ending, fallen: s.people.some(h => h.fall > 0),
-        paused: test.paused, target: s.target?.name, money: s.cash, hood: s.hood }
+        paused: test.paused, target: s.target?.name, money: s.cash, hood: s.hood,
+        third: s.thirdPerson, blaster: s.blaster, swing: s.swing, pulse: s.bolts.length, stumble: s.stumble }
     }, seconds)
     const press = key => p.keyboard.press(key)
     const fresh = () => p.evaluate(() => test.reset(test.state))
@@ -41,6 +42,21 @@ async function smoke() {
     assert.equal(await p.locator('#stars svg').count(), 5)
     assert.match(await p.locator('#district').textContent(), /Home/)
     await snapshot('home')
+    assert.ok((await step(0)).third)
+    await p.click('#camera')
+    assert.ok(!(await step(0)).third)
+    await press('v')
+    await p.click('#strike')
+    assert.ok((await step(.05)).swing > 0)
+    await step(.45)
+    await p.click('#mode')
+    assert.ok((await step(.4)).blaster)
+    await p.click('#strike')
+    assert.ok((await step(.06)).pulse > 0)
+    await snapshot('blaster')
+    await press('g')
+    assert.ok(!(await step(0)).blaster)
+    console.log('PASS  on-foot camera toggle, punch, blaster and pulse')
     await fresh()
     await p.keyboard.down('w')
     assert.ok((await step(1.9)).z < -5)
@@ -81,6 +97,34 @@ async function smoke() {
     await p.evaluate(() => {
       const s = test.state
       const c = s.cars.find(c => c.driver && Math.hypot(c.x, c.z) < 22)
+      Object.assign(s.player, { x: c.x + 3.55, z: c.z })
+      c.speed = 11
+    })
+    const struck = await step(.16)
+    assert.ok(struck.stumble > 0 && struck.health < 100 && struck.stars === 0)
+    await fresh()
+    await p.evaluate(() => {
+      const s = test.state
+      const c = s.cars.find(c => c.driver && Math.hypot(c.x, c.z) < 22)
+      Object.assign(s.player, { x: c.x, z: c.z - 1.6, yaw: Math.PI })
+      test.beat = new Map(s.patrols.map(v => [v, { x: v.x, z: v.z }]))
+    })
+    await press('e')
+    await step(2.5)
+    assert.ok(await p.evaluate(() => {
+      const v = test.state.police[0], start = test.beat.get(v)
+      return start && Math.hypot(start.x - v.x, start.z - v.z) > 10
+    }))
+    await press('e')
+    const foot = await step(1.02)
+    assert.ok(!foot.car && foot.health < 100 && foot.stars === 2)
+    await snapshot('officer')
+    console.log('PASS  traffic impact, approaching patrol and police fire after exit')
+
+    await fresh()
+    await p.evaluate(() => {
+      const s = test.state
+      const c = s.cars.find(c => c.driver && Math.hypot(c.x, c.z) < 22)
       Object.assign(s.player, { x: c.x, z: c.z - 1.6, yaw: Math.PI })
     })
     await step(0)
@@ -93,7 +137,7 @@ async function smoke() {
     assert.ok(chase.car && chase.police === 2 && chase.officers > 0)
     assert.equal(await p.locator('#stars .on').count(), 2)
     await snapshot('chase')
-    assert.equal((await step(3.3)).ending, 'BUSTED')
+    assert.equal((await step(3.65)).ending, 'BUSTED')
     assert.equal(await p.locator('#ending strong').textContent(), 'BUSTED')
     await snapshot('busted')
     assert.equal((await step(4)).police, 0)
@@ -133,6 +177,15 @@ async function smoke() {
       assert.ok(r, id + ' is visible')
       return [r.x + r.width / 2 + dx, r.y + r.height / 2 + dy]
     }
+    await touch([await center('#mode')])
+    await touch([])
+    await p.waitForFunction(() => test.state.blaster)
+    await step(.4)
+    await touch([await center('#strike')])
+    await touch([])
+    await p.waitForFunction(() => test.state.bolts.length > 0)
+    await fresh()
+    await step(0)
     await touch([await center('#stick', 0, -39)])
     assert.ok((await step(1.9)).z < -5)
     await touch([])

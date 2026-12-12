@@ -2,6 +2,7 @@ import { T, PI, cos, sin, put, textures, canvas } from './mesh.js'
 import { angle, blocked, clamp, ground } from './plan.js'
 import { city } from './city.js'
 import { actors } from './actors.js'
+import { footCamera } from './action.js'
 
 export async function createView(el, state) {
   const renderer = new T.WebGLRenderer({ canvas: el, antialias: true, powerPreference: 'high-performance' })
@@ -36,10 +37,11 @@ export async function createView(el, state) {
   sun.shadow.normalBias = .036
   scene.add(skyLight, sun, sun.target)
   const animateCity = city(scene, m, state.plan)
-  const animateActors = actors(scene)
+  scene.add(camera)
+  const animateActors = actors(scene, camera)
   const marker = put(scene, new T.Mesh(new T.TorusGeometry(3.6, .11, 6, 48), new T.MeshBasicMaterial({ color: 0xffb52b })))
   marker.rotation.x = -PI / 2
-  let yaw = 0, previous = null, night = null, density = 1
+  let yaw = 0, previous = null, night = null, density = 1, lift = 0
   const focus = new T.Vector3()
   function resize() {
     camera.aspect = innerWidth / innerHeight
@@ -62,7 +64,8 @@ export async function createView(el, state) {
       scene.environmentIntensity = night ? .32 : 1.24
     }
     animateCity(s)
-    animateActors(s)
+    const foot = !c && footCamera(s)
+    animateActors(s, !!foot?.third)
     marker.visible = !!s.target
     if (marker.visible) marker.position.set(s.target.x, .31 + .08 * sin(s.time * 4), s.target.z)
     const sx = Math.round(p.x), sz = Math.round(p.z)
@@ -83,13 +86,25 @@ export async function createView(el, state) {
         for (let n = 2.5; n < length; n += .25) {
           if (blocked(s.plan, p.x - sin(a) * n, p.z + cos(a) * n, .15, true)) { length = Math.max(3.84, n - .23); break }
         }
-        camera.position.set(p.x - sin(a) * length, y + 1.47 + length * clamp(.18 - pitch, .04, .8), p.z + cos(a) * length)
-        camera.lookAt(p.x + sin(a) * 2.25, y + (length < 5 ? .52 : 1.04), p.z - cos(a) * 2.25)
+        // Look down over close following cars. Otherwise their roofs hide the
+        // bumper gap and make two separate cars appear to be inside each other.
+        let clearance = 0
+        for (const v of [...s.cars, ...s.patrols]) {
+          if (v === c) continue
+          const dx = v.x - p.x, dz = v.z - p.z
+          const behind = dz * cos(a) - dx * sin(a)
+          if (behind <= 0 || behind > 9) continue
+          const side = Math.abs(dx * cos(a) + dz * sin(a))
+          clearance = Math.max(clearance, clamp((9 - behind) / 3, 0, 1) * clamp(2.25 - side, 0, 1))
+        }
+        lift += (clearance - lift) * (previous === c ? 1 - Math.exp(-6 * dt) : 1)
+        camera.position.set(p.x - sin(a) * length, y + 1.47 + length * clamp(.18 - pitch, .04, .8) + lift * 2.42, p.z + cos(a) * length)
+        camera.lookAt(p.x + sin(a) * (2.25 - lift), y + (length < 5 ? .52 : 1.04) - .52 * lift, p.z - cos(a) * (2.25 - lift))
         camera.rotateZ(c.steer * Math.min(speed * .0016, .034))
       }
     } else {
       const bob = s.takeover ? 0 : sin(s.stride) * .024
-      camera.position.set(p.x, y + 1.61 + bob, p.z)
+      camera.position.set(foot.x, foot.y + bob + (foot.third ? 0 : -.76 * sin(PI * s.stumble / 1.18)), foot.z)
       camera.rotation.set(pitch, -p.yaw, 0, 'YXZ')
     }
     previous = c
