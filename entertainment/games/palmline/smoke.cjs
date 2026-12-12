@@ -1,0 +1,154 @@
+// Browser test hooks are only attached to the intercepted module in this isolated page.
+// Advance the same simulation loop with a controlled clock so key timings do not depend on GPU speed.
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const assert = require('node:assert/strict')
+const base = process.env.PALMLINE_URL || 'http://127.0.0.1:8624/entertainment/games/palmline/'
+const out = process.env.PALMLINE_SHOTS
+
+async function smoke() {
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
+  try {
+    const p = await browser.newPage({ viewport: { width: 1040, height: 608 } })
+    p.setDefaultTimeout(60000)
+    const errors = []
+    p.on('pageerror', e => errors.push(e.message))
+    p.on('console', e => { if (e.type() === 'error') errors.push(e.text()) })
+    p.on('response', r => { if (r.status() >= 400) errors.push(r.url()) })
+    await p.route('**/palmline/main.js', async r => {
+      const res = await r.fetch()
+      await r.fulfill({ response: res, body: (await res.text()).replaceAll('requestAnimationFrame(frame)', 'if (view.renderer.info.render.frame < 3) requestAnimationFrame(frame)') + `
+        window.test = { state, reset, get paused(){return paused}, advance(seconds = 0) {
+          if (!paused) advance(seconds)
+          hud(state, view.draw(state, .16, 0))
+          sound(state)
+        }, get frames(){return view.renderer.info.render.frame} }
+      ` })
+    })
+    await p.goto(base)
+    await p.waitForFunction(() => window.test?.frames >= 3)
+    const snapshot = async name => { if (out) await p.screenshot({ path: out + '/' + name + '.jpg', quality: 94, animations: 'disabled' }) }
+    const step = seconds => p.evaluate(d => {
+      test.advance(d)
+      const s = test.state
+      return { x: s.player.x, z: s.player.z, yaw: s.player.yaw, night: s.night, health: s.health,
+        car: !!s.car, speed: s.car?.speed, stars: s.stars, police: s.police.length,
+        officers: s.police.filter(c => c.officer).length, ending: s.ending, fallen: s.people.some(h => h.fall > 0),
+        paused: test.paused, target: s.target?.name, money: s.cash, hood: s.hood }
+    }, seconds)
+    const press = key => p.keyboard.press(key)
+    const fresh = () => p.evaluate(() => test.reset(test.state))
+    assert.ok(await p.locator('#loading').isHidden())
+    assert.equal(await p.locator('#stars svg').count(), 5)
+    assert.match(await p.locator('#district').textContent(), /Home/)
+    await snapshot('home')
+    await fresh()
+    await p.keyboard.down('w')
+    assert.ok((await step(1.9)).z < -5)
+    await p.keyboard.up('w')
+    assert.match(await p.locator('#action').textContent(), /Drive/)
+    await press('e')
+    assert.ok((await step(.01)).car)
+    await p.keyboard.down('w')
+    await p.keyboard.down('d')
+    const driving = await step(.64)
+    assert.ok(driving.yaw > .85 && driving.speed > 5)
+    await p.keyboard.up('w')
+    await p.keyboard.up('d')
+    await p.keyboard.down('Space')
+    assert.equal((await step(.7)).speed, 0)
+    await p.keyboard.up('Space')
+    await press('v')
+    assert.ok((await step(.1)).hood)
+    await press('v')
+    await p.click('#light')
+    assert.ok((await step(.02)).night)
+    await p.click('#sound')
+    assert.ok(await p.locator('#sound.muted').count())
+    await p.click('#sound')
+    await press('e')
+    assert.equal((await step(0)).car, false)
+    await press('m')
+    assert.ok(await p.locator('#atlas').isVisible())
+    await p.click('#job')
+    assert.equal((await step(.1)).target, 'Palm Court')
+    await press('p')
+    assert.ok((await step(.1)).paused)
+    await p.click('#resume')
+    await press('t')
+    console.log('PASS  home, walking, driving, camera, lights, sound, map, courier job and pause')
+
+    await fresh()
+    await p.evaluate(() => {
+      const s = test.state
+      const c = s.cars.find(c => c.driver && Math.hypot(c.x, c.z) < 22)
+      Object.assign(s.player, { x: c.x, z: c.z - 1.6, yaw: Math.PI })
+    })
+    await step(0)
+    assert.match(await p.locator('#action').textContent(), /Pull driver/)
+    await press('e')
+    const pull = await step(.69)
+    assert.ok(pull.fallen && pull.stars === 2 && pull.police === 1)
+    await snapshot('pull')
+    const chase = await step(2.45)
+    assert.ok(chase.car && chase.police === 2 && chase.officers > 0)
+    assert.equal(await p.locator('#stars .on').count(), 2)
+    await snapshot('chase')
+    assert.equal((await step(3.3)).ending, 'BUSTED')
+    assert.equal(await p.locator('#ending strong').textContent(), 'BUSTED')
+    await snapshot('busted')
+    assert.equal((await step(4)).police, 0)
+    console.log('PASS  driver removal, wanted stars, dispatch, officers, arrest and release')
+
+    await p.evaluate(() => {
+      const s = test.state, p = s.people[0]
+      s.car = s.own
+      Object.assign(s.car, { x: p.x, z: p.z, yaw: p.yaw, speed: 6 })
+    })
+    const collision = await step(.06)
+    assert.ok(collision.fallen && collision.stars === 2)
+    await p.evaluate(() => {
+      const s = test.state
+      s.health = 10
+      Object.assign(s.car, { x: 36, z: -243, speed: 44, yaw: 0 })
+    })
+    const dead = await step(.25)
+    assert.equal(dead.ending, 'WASTED')
+    assert.ok(await p.locator('#ending').isVisible())
+    assert.equal(await p.locator('#ending strong').textContent(), 'WASTED')
+    await snapshot('wasted')
+    const respawn = await step(4)
+    assert.ok(!respawn.car && respawn.stars === 0 && respawn.health === 100 && respawn.money === 850)
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('palmline-v1')).cash), 850)
+    console.log('PASS  pedestrian collision, fatal crash, WASTED, respawn and cash save')
+
+    const session = await p.context().newCDPSession(p)
+    await session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+    await p.setViewportSize({ width: 844, height: 390 })
+    const touch = points => session.send('Input.dispatchTouchEvent', {
+      type: points.length ? 'touchStart' : 'touchEnd',
+      touchPoints: points.map(([x, y], id) => ({ x, y, id }))
+    })
+    const center = async (id, dx = 0, dy = 0) => {
+      const r = await p.locator(id).boundingBox()
+      assert.ok(r, id + ' is visible')
+      return [r.x + r.width / 2 + dx, r.y + r.height / 2 + dy]
+    }
+    await touch([await center('#stick', 0, -39)])
+    assert.ok((await step(1.9)).z < -5)
+    await touch([])
+    await touch([await center('#interact')])
+    await touch([])
+    await p.waitForFunction(() => !!test.state.car)
+    await step(0)
+    await touch([await center('#stick', 40), await center('#throttle')])
+    const mobile = await step(.65)
+    assert.ok(mobile.speed > 5 && mobile.yaw > .85)
+    await touch([])
+    await snapshot('mobile')
+    assert.deepEqual(errors, [])
+    console.log('PASS  landscape touch movement, enter, simultaneous steering and gas, no browser errors')
+  } finally {
+    await browser.close()
+  }
+}
+smoke().catch(error => { console.error(error); process.exitCode = 1 })

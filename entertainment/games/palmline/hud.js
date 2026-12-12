@@ -1,0 +1,134 @@
+import { X, Z, district, street, home, distance, route, sites } from './plan.js'
+import { nearby } from './game.js'
+import { models } from './traffic.js'
+
+export const $ = sel => document.querySelector(sel)
+const stars = $('#stars')
+stars.innerHTML = '<svg viewBox="0 0 24 24"><path d="m12 2 3 6.4 7 1-5 5 .99 7L12 18l-6.1 3.4 1.1-7-5-5 7-1z"/></svg>'.repeat(5)
+export function map(s, large = false) {
+  const el = $(large ? '#atlas canvas' : '#map')
+  const c = el.getContext('2d'), w = el.width, h = el.height
+  const p = s.player, scale = large ? 1.7 : s.car ? 2.16 : 3.42
+  const dx = large ? 0 : p.x, dz = large ? -18 : p.z
+  c.fillStyle = '#182530'; c.fillRect(0, 0, w, h)
+  c.save()
+  c.translate(w / 2, h / 2)
+  c.scale(scale, scale)
+  if (!large) c.rotate(-p.yaw)
+  c.translate(-dx, -dz)
+  c.fillStyle = '#195366'; c.fillRect(-500, -500, 1000, 1000)
+  c.fillStyle = '#252934'; c.fillRect(-193, -246, 401, 456)
+  c.fillStyle = '#73665a'; c.fillRect(191, -241, 16, 447)
+  for (const b of s.plan.blocks) if (b.garden || b.villas) {
+    c.fillStyle = '#2d554d'
+    c.fillRect(b.x - 27, b.z - 27, 54, 54)
+  }
+  c.fillStyle = '#40464d'
+  for (const b of s.plan.buildings) c.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
+  for (const [color, width] of [['#171c25', 12], ['#989d9f', 9.5], ['#707780', 7.6]]) {
+    c.strokeStyle = color; c.lineWidth = width
+    c.beginPath()
+    for (const z of Z) { c.moveTo(-185, z); c.lineTo(185, z) }
+    for (const x of X) { c.moveTo(x, -239); c.lineTo(x, 203) }
+    c.stroke()
+  }
+  if (s.target) {
+    c.strokeStyle = '#ffc054'; c.lineWidth = 3.76
+    c.beginPath(); c.moveTo(p.x, p.z)
+    for (const q of route(p, s.target)) c.lineTo(q.x, q.z)
+    c.stroke()
+  }
+  function icon(q, color, symbol, r) {
+    c.save()
+    c.translate(q.x, q.z)
+    if (!large) c.rotate(p.yaw)
+    c.fillStyle = color; c.strokeStyle = '#0c1724'; c.lineWidth = 3 / scale
+    c.beginPath(); c.arc(0, 0, r / scale, 0, 7); c.fill(); c.stroke()
+    if (symbol) {
+      c.fillStyle = '#122136'; c.textAlign = 'center'; c.textBaseline = 'middle'
+      c.font = '900 ' + Math.round(r * 1.55 / scale) + 'px Arial'
+      c.fillText(symbol, 0, .5)
+    }
+    c.restore()
+  }
+  if (large || distance(home, p) > 8) icon(home, '#71e5bd', 'H', 15)
+  for (const place of sites) {
+    icon(place, '#ffbb49', '$', 13)
+    if (large) {
+      c.font = 'bold 11px Arial'; c.textAlign = place.x > 140 ? 'right' : place.x < -130 ? 'left' : 'center'
+      c.fillStyle = 'white'; c.fillText(place.name, place.x, place.z - 11)
+    }
+  }
+  for (const car of s.cars) if (car !== s.car && !car.driver) {
+    const own = car.owned && (large || distance(p, car) > 6)
+    if (!own && large) continue
+    icon(car, own ? '#ffba35' : '#c9cbd1', '', own ? 10 : 4.6)
+  }
+  for (const cop of s.police) icon(cop, s.time % .4 < .2 ? '#ff4542' : '#509eff', '', 12)
+  if (s.target) icon(s.target, '#ffba35', '•', 16)
+  c.translate(p.x, p.z)
+  if (large) c.rotate(p.yaw)
+  c.scale(1 / scale, 1 / scale)
+  c.lineWidth = 4; c.strokeStyle = '#10131b'; c.fillStyle = 'white'
+  c.beginPath(); c.moveTo(0, -21); c.lineTo(15, 16); c.lineTo(0, 10); c.lineTo(-15, 16); c.closePath(); c.stroke(); c.fill()
+  c.restore()
+  if (!large) {
+    const x = w / 2 - Math.sin(p.yaw) * 167, y = h / 2 - Math.cos(p.yaw) * 167
+    c.fillStyle = '#101721'; c.beginPath(); c.arc(x, y, 21, 0, 7); c.fill()
+    c.font = '900 25px Arial'; c.fillStyle = 'white'; c.textAlign = 'center'; c.fillText('N', x, y + 9)
+  }
+}
+let last = '', mode = null
+const text = (sel, value) => { if ($(sel).textContent !== value) $(sel).textContent = value }
+export function hud(s, point) {
+  const car = s.car, p = s.player, dead = !!s.ending
+  $('#hud').hidden = dead
+  $('#ending').hidden = !dead
+  $('#view').style.filter = dead ? 'grayscale(1) contrast(1.22)' : ''
+  $('#vignette').style.boxShadow = s.hurt && !dead ? 'inset 0 0 90px rgba(250,21,9,' + s.hurt + ')' : ''
+  if (dead) {
+    text('#ending strong', s.ending)
+    text('#ending small', (s.ending === 'WASTED' ? 'Hospital fee  ·  $150' : 'Fine  ·  $250') + '  /  Returning home')
+    return
+  }
+  map(s)
+  $('#health b').style.width = s.health + '%'
+  $('#health b').style.background = s.health > 32 ? '#67dfa6' : '#ff624a'
+  text('#cash', '$' + s.cash.toLocaleString('en-US'))
+  text('#street', street(p))
+  text('#district', district(p) + '  ·  ' + (s.night ? '9:18 PM' : '5:42 PM'))
+  text('#message', s.messageTime > 0 ? s.message : '')
+  stars.classList.toggle('search', s.escape > 0)
+  stars.setAttribute('aria-label', s.stars + ' of 5 wanted stars')
+  for (let i = 0; i < 5; i++) stars.children[i].classList.toggle('on', i < s.stars)
+  text('#pursuit', !s.stars ? '' : s.hold > .1 ? 'Arrest  ' + Math.round(s.hold * 100 / 2.6) + '%' :
+    s.escape > 0 ? 'Searching  ' + Math.ceil(7 + s.stars - s.escape) + 's' : 'In pursuit')
+  $('#waypoint').hidden = !point || !!s.takeover
+  if (point) {
+    $('#waypoint').style.left = point.x + '%'
+    $('#waypoint').style.top = point.y + '%'
+    text('#waypoint span', (s.target ? s.target.name + ' · ' : '') + Math.round(distance(p, s.target || s.own)) + ' m')
+  }
+  if (mode !== !!car) {
+    mode = !!car
+    const list = car ? [['WASD', 'Drive'], ['Space', 'Brake'], ['V', 'View'], ['E', 'Exit'], ['M', 'Map']]
+      : [['WASD', 'Move'], ['Drag', 'Look'], ['Shift', 'Run'], ['M', 'Map']]
+    $('#hints').innerHTML = list.map(([key, action]) => '<span><kbd>' + key + '</kbd>' + action + '</span>').join('')
+    for (const id of ['#reverse', '#brake']) $(id).hidden = !car
+    $('#throttle').dataset.key = car ? 'KeyW' : 'ShiftLeft'
+    text('#throttle', car ? 'Gas' : 'Run')
+    $('#speed').hidden = !car
+  }
+  if (car) {
+    text('#speed b', String(Math.round(Math.abs(car.speed) * 2.237)).padStart(2, '0'))
+    text('#model', (car.speed < -.1 ? 'R  ·  ' : '') + models[car.type].name)
+    $('#speed i').style.setProperty('--speed', Math.abs(car.speed) / models[car.type].top * 100 + '%')
+  }
+  const next = !car && !s.takeover && nearby(s)
+  const action = next ? (next.driver ? 'Pull driver out' : next.owned ? 'Drive' : 'Steal') + '  ·  ' + models[next.type].name : ''
+  if (last !== action) {
+    $('#action').innerHTML = action ? '<kbd>E</kbd>' + action : ''
+    last = action
+  }
+  text('#interact', car ? 'Exit' : next?.driver ? 'Take' : next && !next.owned ? 'Steal' : 'Enter')
+}

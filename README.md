@@ -12,6 +12,7 @@ A pyramid-structured web portal featuring retro arcade games and interactive edu
 ```
 Home (alexgames.am)
 ├── Entertainment (/entertainment/)
+│   ├── Palmline            (/entertainment/games/palmline/)
 │   ├── Reef Rover 3D       (/entertainment/games/reef-rover/)
 │   ├── Sonic Runner 3D    (/entertainment/games/sonic/)
 │   ├── Mario Adventure    (/entertainment/games/mario/)
@@ -45,6 +46,9 @@ Home (alexgames.am)
 ---
 
 ## Entertainment - Retro Arcade Games
+
+### Palmline
+Start at home in Palm Heights. Walk to your coupe, drive through a coastal city, make courier deliveries and watch for police. WASD moves, dragging looks around, E enters or exits vehicles, M opens the city map and J starts a delivery. See the [game notes](entertainment/games/palmline/README.md) for touch controls, tests and credits.
 
 ### Reef Rover 3D
 Explore five dive sites and discover 50 kinds of fish, sharks and corals. Start in the island lounge, choose **Dive in** and tap wildlife to scan it. Use the gear shop, find treasure in caves and wrecks, and bring your catch to the aquarium or kitchen. Progress saves locally in the current browser.

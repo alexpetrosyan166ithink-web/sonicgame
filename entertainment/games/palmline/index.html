@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Palmline • Open-world driving | Alex Games</title>
+<meta name="description" content="Explore Palm Heights on foot or by car. Cruise the coast, make deliveries and escape police in an original 3D city.">
+<link rel="icon" href="../../../assets/images/favicon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Palmline 3D city"></canvas>
+<div id="vignette"></div>
+<div id="hud">
+  <div id="brand">
+    <svg viewBox="0 0 52 45" aria-hidden="true"><defs><linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffe092"/><stop offset=".5" stop-color="#ff9b4c"/><stop offset="1" stop-color="#ff595d"/></linearGradient></defs>
+      <path fill="url(#sun)" d="M5 21a21 21 0 0142 0zM5 23h42l-.6 4H5.6zm2 6h38l-1.6 3.6H8.6zm3.4 6H42l-4 3H14zm6.5 5h18q-9 4-18 0"/>
+      <path fill="#121623" d="M16 39Q15 24 25 13L22 17l-1-2-1 3-4 4q1-9 8-11-7-2-14 3 3-7 14-6-1-4-8-6 8-1 11 6 5-6 14-4-7 1-11 6 9 0 11 9l-6-4-2-3v2l-5-2q6 5 3 12l-3-7-1-4q-8 8-6 27z"/>
+    </svg>
+    <strong>PALMLINE</strong>
+  </div>
+  <div id="controls">
+    <button id="sound" title="Sound (F)" aria-label="Toggle sound"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9q3 3 0 6M19 6q6 6 0 12"/></svg></button>
+    <button id="light" title="Day or night (T)" aria-label="Switch day or night"><svg viewBox="0 0 24 24"><path d="M20 14.4A8.5 8.5 0 019.6 4 8.6 8.6 0 1020 14.4z"/></svg></button>
+    <button id="pause" title="Pause (P)" aria-label="Pause"><svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 6v12M16 6v12"/></svg></button>
+  </div>
+  <div id="balance"><b id="cash"></b><div id="stars" aria-label="Wanted level"></div></div>
+  <div id="pursuit"></div>
+  <div id="message" role="status"></div>
+  <div id="waypoint"><svg viewBox="0 0 32 32"><path d="M3 10l13 9 13-9v6L16 25 3 16z"/></svg><span></span></div>
+  <button id="radar" aria-label="Open city map" title="Map (M)"><canvas id="map" width="396" height="396"></canvas>
+    <span id="health"><svg viewBox="0 0 24 24"><path d="M12 21C10 18 1 13 1 7a5.8 5.8 0 0111-2A5.8 5.8 0 0123 7q0 6-11 14"/></svg><i><b></b></i></span>
+  </button>
+  <div id="place"><b id="street"></b><small id="district"></small></div>
+  <div id="hints"></div>
+  <div id="action"></div>
+  <div id="speed" hidden><span id="model"></span><div><b></b> MPH</div><i></i></div>
+  <div id="touch">
+    <div id="stick"><i></i></div>
+    <button id="interact">E</button>
+    <button data-key="Space" id="brake">Brake</button>
+    <button data-key="KeyW" id="throttle">Gas</button>
+    <button data-key="KeyS" id="reverse">Rev</button>
+  </div>
+</div>
+<div id="ending" hidden><strong></strong><small></small></div>
+<section id="menu" hidden>
+  <div id="panel">
+    <h1 id="title">Paused</h1>
+    <div id="instructions">
+      <p>Step outside, walk up to a car and press <b>E</b>. Taking someone else's car or hitting people brings the police. Get clear of patrols until the stars fade.</p>
+      <div class="rows">
+        <span>Walk / drive</span><b>W A S D</b><span>Look around</span><b>Drag / ← →</b>
+        <span>Run / handbrake</span><b>Shift / Space</b><span>Enter / take / exit</span><b>E</b>
+        <span>Camera / horn</span><b>V / H</b><span>Map / courier job</span><b>M / J</b>
+        <span>Night / sound</span><b>T / F</b><span>Pause</span><b>P / Esc</b>
+      </div>
+      <p class="mobile">Drag to look around. Walk or steer with the stick. Tap a car action when it appears. Tap the radar for routes.</p>
+    </div>
+    <div id="atlas" hidden><canvas width="720" height="820" aria-label="Choose a waypoint"></canvas><p>Tap a street to set a route. Gold marks your car.</p></div>
+    <div id="buttons">
+      <button id="resume">Resume</button>
+      <button id="job">Courier run · $350</button>
+      <button id="return">Return home</button>
+      <a href="../../">Exit game</a>
+    </div>
+  </div>
+</section>
+<div id="loading"><strong>PALMLINE</strong><small>Loading Palm Heights…</small></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

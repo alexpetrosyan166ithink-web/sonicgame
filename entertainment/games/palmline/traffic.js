@@ -1,0 +1,160 @@
+import { X, Z, angle, clamp, distance, nearest, random, blocked } from './plan.js'
+
+export const models = [
+  { name: 'Vela GT', height: 1.29, top: 53, accel: 12, length: 4.6 },
+  { name: 'Canto LX', height: 1.47, top: 39, accel: 8, length: 4.8 },
+  { name: 'Vista SUV', height: 1.83, top: 36, accel: 7, length: 4.95 },
+  { name: 'Metro Cab', height: 1.55, top: 38, accel: 8, length: 4.8 },
+  { name: 'Sierra Van', height: 2.24, top: 32, accel: 6, length: 5.4 },
+  { name: 'Juno Sport', height: 1.42, top: 48, accel: 11, length: 4.3 },
+  { name: 'Ridge Pickup', height: 1.85, top: 39, accel: 8, length: 5.35 },
+  { name: 'Patrol', height: 1.5, top: 51, accel: 12, length: 4.9 }
+]
+export const colors = [0xf54c0a, 0xefe9d9, 0xb41218, 0x1753aa, 0x282a31, 0x146b69, 0x708497, 0xeaa30b, 0x472a52, 0x353f4b]
+export function vehicle(x, z, yaw, type, paint) {
+  return { x, z, yaw, type, paint: type === 3 ? 7 : paint, speed: 0, wheel: 0, steer: 0, impact: 0 }
+}
+export function relative(p, v) {
+  const x = p.x - v.x, z = p.z - v.z, c = Math.cos(v.yaw), s = Math.sin(v.yaw)
+  return { side: x * c + z * s, ahead: x * s - z * c }
+}
+export function touches(p, car, r) {
+  const { side, ahead } = relative(p, car)
+  return Math.abs(side) < .94 + r && Math.abs(ahead) < models[car.type].length / 2 + r
+}
+export function offset(v, side, ahead) {
+  const c = Math.cos(v.yaw), s = Math.sin(v.yaw)
+  return { x: v.x + c * side + s * ahead, z: v.z + s * side - c * ahead }
+}
+export function occupied(plan, p) {
+  const length = models[p.type].length * .5 - .89
+  for (const d of [-length, 0, length]) {
+    const q = offset(p, 0, d)
+    if (blocked(plan, q.x, q.z, .93, true)) return true
+  }
+  return false
+}
+export function green(time, horizontal) {
+  const t = time % 18
+  return horizontal ? t < 8 : t > 9 && t < 17
+}
+
+// Rounded rectangular routes go around one or more blocks in either direction.
+function circuit(x, z, width, depth, clockwise, inset, r) {
+  const left = x + inset, right = x + width - inset, top = z + inset, bottom = z + depth - inset
+  const w = right - left - 2 * r, d = bottom - top - 2 * r, arc = r * Math.PI * .5
+  const sides = [[left + r, top, w], [right, top + r, d], [right - r, bottom, w], [left, bottom - r, d]]
+  const length = 2 * (w + d) + 4 * arc
+  function point(s) {
+    s = (clockwise ? s : length - s) % length
+    if (s < 0) s += length
+    for (let i = 0; i < 4; i++) {
+      const [sx, sz, len] = sides[i]
+      if (s > len + arc) { s -= len + arc; continue }
+      const a = i * Math.PI / 2
+      const turn = Math.max(0, s - len) / r
+      const u = Math.min(len, s) + r * Math.sin(turn), v = r * (1 - Math.cos(turn))
+      return { x: sx + u * Math.cos(a) - v * Math.sin(a), z: sz + u * Math.sin(a) + v * Math.cos(a),
+        yaw: a + Math.PI / 2 + turn + (clockwise ? 0 : Math.PI) }
+    }
+    return point(0)
+  }
+  return { length, point }
+}
+export function populate(plan) {
+  const rand = random(391), cars = [], people = []
+  const own = vehicle(-.55, -8.35, .58, 0, 0)
+  own.owned = true
+  cars.push(own)
+  for (const { x, z, i, j } of plan.blocks) {
+    for (const s of [-1, 1]) {
+      const t = (i + 3 * j + (s === 1 ? 3 : 0)) % 7
+      // Keep driveways and crossings clear.
+      cars.push(vehicle(x + s * (11 + rand() * 8), z + s * 31.35, -s * Math.PI / 2, t, 1 + Math.floor(rand() * 9)))
+      if ((i + j) % 2 === 0) cars.push(vehicle(x + s * 31.35, z - s * 15, s > 0 ? 0 : Math.PI, (t + 1) % 7, (i + j + t) % 10))
+    }
+    for (let k = 0; k < 4; k++) {
+      const cross = k === 3 && i < 4
+      const path = circuit(x - 36, z - 36, cross ? 144 : 72, 72, k % 2 === 0, 8.65 + rand() * 1.05, 1.4)
+      const progress = x === 0 && z === 18 && k === 0 ? 41 : rand() * path.length
+      people.push({ ...path.point(progress), path, progress, style: people.length % 12, speed: 1.1 + rand() * .65,
+        phase: rand() * 6, fall: 0, alert: 0 })
+    }
+    for (let k = 0; k < 3; k++) {
+      const cw = k === 0 || (k === 2 && i % 2 === 0)
+      const w = k === 0 ? 72 : 72 * Math.min(5 - i, 2 + Math.floor(rand() * 3))
+      const depth = k === 1 ? 72 : 72 * Math.min(6 - j, 2)
+      const path = circuit(x - 36, z - 36, w, depth, cw, cw ? 2.32 : -2.32, cw ? 4.3 : 8.9)
+      const progress = x === 0 && z === 18 && k === 0 ? 17 : path.length * rand()
+      const { x: cx, z: cz, yaw } = path.point(progress)
+      if (cars.some(c => distance(c, { x: cx, z: cz }) < (c.path ? 6 : 2))) continue
+      cars.push(Object.assign(vehicle(cx, cz, yaw, Math.floor(rand() * 7), 1 + Math.floor(rand() * 9)),
+        { path, progress, driver: 1 + cars.length % 11, cruise: 8 + 5 * rand(), speed: 6, wait: 0 }))
+    }
+  }
+  return { cars, people, own }
+}
+
+function stopLine(car, time) {
+  const horizontal = Math.abs(Math.sin(car.yaw)) > .99
+  if (!horizontal && Math.abs(Math.cos(car.yaw)) < .99) return false
+  if (green(time, horizontal)) return false
+  const a = horizontal ? car.x : car.z, sign = horizontal ? Math.sign(Math.sin(car.yaw)) : -Math.sign(Math.cos(car.yaw))
+  const d = (nearest(a, horizontal ? X : Z) - a) * sign
+  return d >= 10.6 && d < 14.7
+}
+
+export function ambient(state, dt) {
+  const { cars, people, player, car, time } = state
+  for (const c of cars) {
+    c.impact = Math.max(0, c.impact - dt)
+    if (!c.path) continue
+    let stop = stopLine(c, time) || c.impact > 0
+    const front = offset(c, 0, 3.4 + .16 * c.speed)
+    if (!car && distance(player, c) < 8) {
+      const { side, ahead } = relative(player, c)
+      if (Math.abs(side) < 2.4 && ahead > -1) stop = true
+    }
+    for (const v of cars) {
+      if (c === v || Math.abs(v.x - c.x) > 10 || Math.abs(v.z - c.z) > 10) continue
+      if (touches(front, v, .76)) { stop = true; break }
+    }
+    if (c.wait > 7 && distance(c, player) > 45) stop = false
+    c.wait = stop ? c.wait + dt : 0
+    c.speed += clamp((stop ? 0 : c.cruise) - c.speed, -22 * dt, 4 * dt)
+    c.progress = (c.progress + c.speed * dt) % c.path.length
+    c.wheel += c.speed * dt
+    Object.assign(c, c.path.point(c.progress))
+  }
+  for (const p of people) {
+    if (p.fall > 0) {
+      p.fall = Math.max(0, p.fall - dt)
+      continue
+    }
+    const close = car && distance(p, car) < 9
+    if (close && (state.horn > 0 || Math.abs(car.speed) > 6)) p.alert = 2.5
+    p.alert = Math.max(0, p.alert - dt)
+    const speed = p.alert > 0 ? 3.8 : p.speed
+    if (p.path) {
+      const projected = p.path.point(p.progress + dt * speed)
+      const dx = Math.abs(nearest(p.x, X) - p.x)
+      const crossing = Math.abs(Math.sin(p.yaw)) > .99 && dx > 5.95 && dx < 6.6
+      if (crossing && !green(time, true) && !p.alert) continue
+      p.progress = (p.progress + dt * speed) % p.path.length
+      Object.assign(p, projected)
+    } else {
+      const q = offset(p, 0, dt * speed)
+      if (blocked(state.plan, q.x, q.z, .29, false)) p.yaw += 1.8
+      else Object.assign(p, q)
+      p.life -= dt
+    }
+    p.phase += speed * dt * 4.3
+    if (close && touches(p, car, .23) && Math.abs(car.speed) > 2.5) {
+      p.fall = 3.4
+      p.alert = 4
+      car.speed *= .82
+      state.crime('Pedestrian hit', 2)
+    }
+  }
+  state.people = people.filter(p => p.life === undefined || p.life > 0 || distance(p, player) < 50)
+}
