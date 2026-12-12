@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {movePilot,turnTo,distance3,nearbySections,reefSection} from './ocean.js';
+import {movePilot,turnTo,distance3,nearbySections,reefSection,sonarTarget,sectionAt,sectionDepth} from './ocean.js';
 import {newGame} from './progress.js';
 import {seas} from './catalog.js';
 
@@ -39,7 +39,7 @@ test('Ocean and cave tiles regenerate at long distances with stable, distinct lo
      assert.ok(Number.isFinite(distance3(s.pos,f)));
     }
     const loot=data.places.filter(l=>l.type==='chest');
-    assert.ok(loot.length);
+    assert.ok(loot.length<=1);
     for(const l of loot){
      assert.ok(!chests.has(l.id),l.id);chests.add(l.id);
      assert.ok(Number.isFinite(distance3(s.pos,l)));
@@ -50,8 +50,24 @@ test('Ocean and cave tiles regenerate at long distances with stable, distinct lo
 });
 test('Each cave entrance has a separate treasure inventory',()=>{
  const s=newGame();s.pos.cave=true;
- const chest=()=>reefSection(s,0,0).places[0].id;
+ const chest=()=>sonarTarget(s).id;
  const start=chest();
  s.pos.entrance='arch/4:3';assert.notEqual(chest(),start);
  s.pos.entrance='c0';assert.equal(chest(),start);
+});
+
+test('Treasure is sparse, sonar reaches unloaded areas and looted chests are skipped',()=>{
+ for(const world of [1,2])for(const cave of [false,true]){
+  const s=newGame(world);s.reefSeed=7829;s.pos.cave=cave;
+  let total=0;
+  for(let x=-12;x<12;x++)for(let z=-6;z<6;z++)
+   total+=reefSection(s,x,z).places.filter(p=>p.type==='chest').length;
+  assert.equal(total,24*12/((world===1?4:3)*(cave?2:3)));
+  for(let i=0;i<12;i++){
+   const target=sonarTarget(s);
+   assert.ok(!s.chests[target.id]);s.chests[target.id]=true;
+   const section=reefSection(s,sectionAt(target.x),sectionAt(target.z,sectionDepth));
+   assert.deepEqual(section.places.find(l=>l.id===target.id),target);
+  }
+ }
 });

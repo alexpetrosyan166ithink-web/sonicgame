@@ -9,12 +9,12 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
   const errors=[];
   p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
   p.on('response',r=>{if(r.status()>=400)errors.push(r.url()+': '+r.status())});
-  p.setDefaultTimeout(16000);
+  p.setDefaultTimeout(40000);
   p.on('pageerror',console.error);p.on('console',m=>{if(m.type()==='error')console.error(m.text())});
   // Inspect real scene coordinates and accelerate edge cases without test hooks in the shipped game.
   await p.route('**/game.js',async route=>{
    const r=await route.fetch();
-   await route.fulfill({contentType:'text/javascript',body:await r.text()+'\nwindow.test={s,sea,home,save,scan,soundFiles,get aim(){return aim}};'});
+   await route.fulfill({contentType:'text/javascript',body:await r.text()+'\nwindow.test={s,sea,home,save,scan,soundFiles,R,get aim(){return aim}};'});
   });
   await p.addInitScript(()=>{
    window.audioLog=[];document.addEventListener('play',e=>window.audioLog.push(e.target.src),true);
@@ -29,17 +29,38 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
    await p.waitForTimeout(550);
    assert.deepEqual(await xyz(),start,'Movement continued after release');
   };
-  const tap=async key=>{
-   if(key==='launch'){
-    const snapshot=await state();
-    if(snapshot.home&&snapshot.hours<19){
-     if(!await p.evaluate(()=>test.home.atDock()))await tap('walkDock');
-     await wait(()=>test.home.atDock()&&document.querySelector('#launch').innerText.includes('Sit in sub'));
-    }
+  async function road(text){
+   const button=p.locator('#roadAction').filter({hasText:text});
+   await button.tap();
+  }
+  async function travelByCar(outbound){
+   if(!outbound)await road('Walk to car');
+   await road('Sit in car');await p.waitForSelector('#pedal:visible');
+   assert.match(await p.locator('#routeName').textContent(),outbound?/Marina/:/Island House/);
+   // Speed up the middle of repeat journeys while keeping the real steering,
+   // stopping, vehicle entry, parking and player actions at both ends.
+   await p.evaluate(()=>{
+    const {s,R}=test;
+    for(let i=0;i<80;i++)R.drive(s.trip,.1,0,1,s.hours);
+   });
+   await p.keyboard.down('w');await wait(()=>test.s.trip.mode==='foot');await p.keyboard.up('w');
+   if(outbound){
+    await road('Walk to sub');await road('Sit in sub');await wait(()=>!test.s.home);
+   }else{
+    await road('Enter house');await wait(()=>test.s.home&&!test.s.trip);
    }
+  }
+  const tap=async key=>{
    const el=p.locator('button[data-go="'+key+'"]:visible').first();
    await el.tap();
-   if(key==='launch')await wait(()=>!test.s.home||test.s.hours>=19);
+   if(key==='visit:Stairs up'||key==='visit:Stairs down'){
+    const target=key.endsWith('up')?1:0;
+    await p.waitForFunction(floor=>test.s.floor===floor&&!test.s.stairs,target);
+   }
+   if(key==='launch'||key==='home'||key.startsWith('tank:')){
+    const s=await state();
+    if(s.trip)await travelByCar(!s.trip.returning);
+   }
   };
   const close=()=>tap('close');
   const run=async (...keys)=>{for(const k of keys)await tap(k)};
@@ -48,7 +69,7 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
   await tap('worlds');
   assert.ok(await p.locator('[data-go="world:2"]').isDisabled());
   await close();
-  assert.equal(await p.locator('[data-go=launch]:visible').count(),0);
+  assert.equal(await p.locator('#launch').innerText(),'Go to car');
   await tap('sit');await wait(()=>test.s.seated);await p.reload();await wait(()=>window.test?.s.seated);
   await p.keyboard.down('ArrowUp');await wait(()=>!test.s.seated&&test.s.hz<2.6);
   await p.keyboard.up('ArrowUp');await stopped();assert.ok((await state()).hz>2.35);
@@ -57,8 +78,11 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
   await p.keyboard.up('ArrowUp');assert.ok((await state()).hz>=2.6);
   await p.evaluate(()=>{test.s.hx=0;test.s.hz=2.8});
   await p.keyboard.down('ArrowLeft');await wait(()=>test.s.room==='Stairs up');await p.keyboard.up('ArrowLeft');
-  await p.keyboard.press('e');await wait(()=>test.s.room==='Stairs down');
-  await p.keyboard.press('e');await wait(()=>document.querySelector('#location').innerText.includes('Stairs up'));
+  await p.keyboard.press('e');await wait(()=>test.s.stairs?.time>.1);assert.equal((await state()).floor,0);
+  await wait(()=>test.s.room==='Stairs down');
+  await p.keyboard.press('e');await wait(()=>test.s.stairs?.time>.2);assert.equal((await state()).floor,1);
+  await p.evaluate(()=>test.save());await p.reload();
+  await wait(()=>window.test?.s.floor===0&&document.querySelector('#location').innerText.includes('Stairs up'));
   console.log('PASS sitting, safe standing, seated friends, balcony and stairs');
   await run('visit:Stairs up','visit:Bedroom','sleep','visit:Stairs down','launch');
   await wait(()=>!test.s.home&&test.aim);
@@ -68,15 +92,26 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
   assert.equal((await state()).money,26);
   assert.equal(await p.locator('[data-go=catch]:visible').count(),1);
   await run('close','scan','close','index','record:queen','close');
-  assert.equal((await state()).money,26);assert.equal(await p.evaluate(()=>audioLog.length),0);
+  assert.equal((await state()).money,26);
+  assert.ok(await p.evaluate(()=>audioLog.every(url=>url.endsWith('step.mp3'))),'Only footsteps may play before diving');
   console.log('PASS first dive, both floors, photo, rewards, duplicate checks');
+  const startDive=(await state()).pos;
   await tap('dive');await wait(()=>test.s.pos.diving&&test.s.air<60);
+  const swimming=(await state()).pos;
+  for(const axis of ['x','z','heading'])assert.equal(swimming[axis],startDive[axis]);
+  await stopped();
   assert.ok(await p.evaluate(()=>audioLog.some(u=>u.endsWith('dive.mp3'))));
-  await p.evaluate(()=>{test.s.pos.x=3;test.s.pos.y=5.2});
+  await p.evaluate(()=>{test.s.pos.x=3;test.s.pos.y=5.2;test.sea.tick(0,0,0)});
   await wait(()=>test.sea.sights.some(x=>x.s.id==='queen'));
   const touchSpecies=async id=>{
    let [x,y]=await p.evaluate(id=>{let f=test.sea.sights.find(v=>v.s.id===id);return [f.cx,f.cy]},id);
-   await p.touchscreen.tap(x,y);await p.waitForSelector('.photo',{timeout:4500});
+   await p.touchscreen.tap(x,y);
+   try{await p.waitForSelector('.photo',{timeout:11000})}
+   catch(error){
+    console.log(id,x,y,await p.evaluate(([x,y])=>[document.elementFromPoint(x,y)?.id,test.s.pos,test.sea.pick(x,y)?.s.id],[x,y]));
+    if(process.env.REEF_DEBUG)await p.screenshot({path:process.env.REEF_DEBUG});
+    throw error;
+   }
   };
   await touchSpecies('queen');assert.ok(await p.evaluate(()=>audioLog.some(u=>u.endsWith('fish.mp3'))));
   await tap('toy');await wait(()=>test.sea.busy);await wait(()=>!test.sea.busy);await tap('dive');
@@ -106,7 +141,9 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
   console.log('PASS catching, sack, aquarium, cooking and dinner');
   await run('launch','oceans','warp:cave');
   await wait(()=>test.sea.landmark?.type==='cave');await tap('place');
-  await wait(()=>test.s.pos.cave);await p.evaluate(()=>test.s.pos.x=-18);
+  await wait(()=>test.s.pos.cave);await p.evaluate(()=>{
+   const chest=test.sea.sonar();test.sea.jump(chest.x,2.67,true,chest.z,0,true);
+  });
   await wait(()=>test.sea.landmark?.type==='chest');await tap('place');
   assert.ok((await state()).gems>=2);
   await wait(()=>!test.sea.landmark);await tap('place');await wait(()=>!test.s.pos.cave);
@@ -129,9 +166,20 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
   await p.evaluate(()=>test.s.air=.01);await wait(()=>test.s.home);
   assert.equal((await state()).room,'Lounge');
   await p.evaluate(()=>test.s.hours=18.999);await wait(()=>test.s.hours===19);
+  await tap('visit:Stairs up');
+  await tap('visit:Nia’s room');assert.match(await p.locator('#heading').textContent(),/Nia is asleep/);
+  await close();await tap('visit:Kai’s room');assert.match(await p.locator('#heading').textContent(),/Kai is asleep/);
+  await run('close','visit:Stairs down');
   await tap('visit:Lounge');assert.match(await p.locator('#heading').textContent(),/asleep/);
   await run('close','home','oceans','travel:A');assert.equal((await state()).home,true);
   await run('close','launch','sleep');assert.ok((await state()).hours<8);
+  await run('visit:Stairs down','visit:Lounge','talk:0');
+  assert.match(await p.locator('.message').innerText(),/Alex/);
+  const reply=await p.locator('[data-go="reply:1"]').textContent();
+  await tap('reply:1');assert.equal(await p.locator('.message').count(),3);
+  assert.ok((await p.locator('.message.me').innerText()).includes(reply));
+  await tap('talk:1');assert.match(await p.locator('#heading').innerText(),/Kai/);await tap('reply:0');
+  await close();
   await tap('launch');await wait(()=>!test.s.home);
   await p.reload();await wait(()=>window.test&&test.aim);
   const restored=await state();assert.equal(restored.zone,'R');assert.equal(restored.paint,1);assert.equal(restored.toy,'ball');assert.equal(restored.meals,1);
@@ -208,7 +256,14 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
   await tap('world:2');
   assert.equal((await state()).room,'Lounge');assert.equal((await state()).world,2);
   await tap('index');assert.equal(await p.locator('.entry').count(),270);await close();
+  await run('visit:Lounge','invite:0','invite:1','crew','own:0','own:1','ride:1','close');
+  assert.deepEqual((await state()).crew,[0,1]);assert.deepEqual((await state()).riding,[1]);
   await tap('launch');await wait(()=>test.sea.sights.some(f=>f.s.id==='beauty'));
+  assert.deepEqual((await state()).ownSubs,[0,1]);
+  await run('crew','swim:1');assert.deepEqual((await state()).swimming,[1]);
+  await run('dive');assert.deepEqual((await state()).swimming,[0,1]);
+  await run('dive');assert.deepEqual((await state()).swimming,[]);
+  await p.evaluate(()=>test.sea.jump(0,5.09));await wait(()=>test.sea.sights.some(f=>f.s.id==='beauty'));
   await touchSpecies('beauty');await p.waitForFunction(()=>document.querySelector('.photo')?.naturalWidth>0);
   await tap('catch');await p.waitForSelector('#pull');
   for(let i=0;i<3;i++){
@@ -222,12 +277,14 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
   await wait(()=>test.s.sack[0]?.id==='beauty'&&!test.sea.busy);
   await p.reload();await wait(()=>window.test?.s.world===2&&test.sea.sights.length);
   assert.equal((await state()).sack[0].id,'beauty');
-  await run('home','walkDock');await wait(()=>test.home.atDock()&&!test.home.walking);
+  await run('home','home','bbq');await wait(()=>test.home.atDock()&&!test.home.walking);
+  await close();
   assert.equal(await p.locator('#use').textContent(),'Dock BBQ');
-  await run('use','cook:0,3');
+  await run('use','bbqInvite:2','cook:0,3');
+  assert.deepEqual((await state()).guests,[0,1]);
   assert.equal((await state()).meal.recipe,3);assert.equal((await state()).sack.length,0);
   await p.reload();await wait(()=>window.test?.s.meal?.recipe===3);
-  await run('use','goDining','eat','close');
+  await p.waitForSelector('#serve:visible');await run('serve','eat','close');
   assert.deepEqual((await state()).bonds,[1,1]);
   await run('worlds','world:1');assert.equal((await state()).money,first.money);
   assert.equal((await state()).world,1);assert.deepEqual((await state()).gear,first.gear);

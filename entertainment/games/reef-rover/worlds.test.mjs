@@ -88,7 +88,7 @@ test('Every index species appears in real tiles of its world, in the right water
      found.add(f.s.id);
     }
     const loot=data.places.filter(l=>l.type==='chest');
-    assert.ok(loot.length>=(world===2?3:1));
+    assert.ok(loot.length<=1);
     for(const {id} of loot){assert.ok(!chests.has(id));chests.add(id)}
    }
   }

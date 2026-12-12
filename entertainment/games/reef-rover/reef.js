@@ -38,6 +38,25 @@ export function clearReef(p,solids,offset=0){
  p.y=Math.max(p.y,reefLevel(solids,p.diving,p.x,p.z,p.heading+offset));
 }
 
+// Clip a sight line against the local axes of a solid shelf. Used for
+// the chase camera as well as preventing scans through a mountainside.
+export function shelfHit(a,b,r){
+ if(Math.min(a.y,b.y)>r.top||Math.min(a.x,b.x)>r.x+r.reach||Math.max(a.x,b.x)<r.x-r.reach||
+    Math.min(a.z,b.z)>r.z+r.reach||Math.max(a.z,b.z)<r.z-r.reach)return;
+ const dx=a.x-r.x,dz=a.z-r.z,vx=b.x-a.x,vz=b.z-a.z;
+ let lo=0,hi=1;
+ for(const [origin,speed,width] of [[dx*r.c+dz*r.s,vx*r.c+vz*r.s,r.halfX],[dz*r.c-dx*r.s,vz*r.c-vx*r.s,r.halfZ]]){
+  if(Math.abs(speed)<1e-8){
+   if(Math.abs(origin)>width)return;
+  }else{
+   const near=(-width-origin)/speed,far=(width-origin)/speed;
+   lo=Math.max(lo,Math.min(near,far));hi=Math.min(hi,Math.max(near,far));
+   if(lo>hi)return;
+  }
+ }
+ if(a.y+(b.y-a.y)*(b.y>a.y?lo:hi)<=r.top)return lo;
+}
+
 // Split long frames into short sweeps. A blocked component stops at the edge
 // while the other can slide along it. Guided trips can swim over the reef.
 export function movePilot(p,dt,turn,forward,rise,speed,solids=[],guided=false,offset=0){

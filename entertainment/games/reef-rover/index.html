@@ -28,7 +28,28 @@
     </div>
     <button id="worlds" data-go="worlds" class="glass"><i data-icon="world"></i><span>World 1</span><i data-icon="down"></i></button>
     <button id="store" class="glass" data-go="shop" aria-label="Shop"><i data-icon="shop"></i>Shop</button>
-    <div id="air" class="glass" hidden></div><div id="roomLabels"></div>
+    <div id="air" class="glass" hidden></div><div id="roomLabels"></div><div id="speech" role="status" hidden></div>
+    <button id="crew" class="glass" data-go="crew" hidden>Crew</button>
+    <div id="coastHUD" hidden>
+      <span class="berth" id="berth0" hidden>Nia’s sub</span><span class="berth" id="berth1" hidden>Kai’s sub</span>
+      <div class="glass" id="gps">
+        <div id="gpsTitle"><i data-icon="sub"></i><span id="routeName"></span></div>
+        <div id="directions"><b id="bearing"></b><span id="remaining"></span></div>
+        <canvas id="map" width="440" height="84" aria-label="GPS route between the house and marina"></canvas>
+      </div>
+      <button class="label" id="waypoint"></button>
+      <button id="marketGPS" class="glass" data-go="marketGPS">Groceries</button>
+      <div id="driveTools">
+        <button class="glass" id="otherAction"></button>
+        <button class="primary" id="roadAction"></button>
+        <button class="primary" id="pedal" aria-label="Hold to drive">↑<small>Drive</small></button>
+      </div>
+      <div class="glass" id="speed"></div>
+    </div>
+    <div id="cookHUD" hidden>
+      <div id="cookProgress" class="glass"><strong id="fillet"></strong><small id="cookStage"></small><div class="track"><i></i></div></div>
+      <div id="serve" class="actions" hidden><button data-go="pack" class="glass btn">Pack meal</button><button class="primary" data-go="serve">Serve to Nia &amp; Kai</button></div>
+    </div>
     <div id="focus" hidden><span id="name"></span><div></div><div></div><div></div><div></div></div>
     <button id="tip" class="glass" data-go="track" hidden></button>
     <div id="vertical" aria-label="Depth controls">
@@ -37,11 +58,12 @@
     </div>
     <button id="place" class="glass" hidden></button>
     <div id="pad" aria-label="Steer" title="Move up or down to go forward or reverse. Move sideways to turn."><span></span><span></span><span></span><span></span><div></div></div>
+    <div id="days" class="glass" title="Days lived in this world"><i data-icon="sun"></i><b id="dayCount">Day 1</b></div>
     <nav>
       <button data-go="index" class="glass"><i data-icon="book"></i>Index</button>
       <button data-go="quests" class="glass"><i data-icon="scroll"></i>Quests<span id="dot" hidden>!</span></button>
       <button data-go="bag" class="glass"><i data-icon="bag"></i>Bag</button>
-      <button data-go="home" class="glass"><i data-icon="house"></i>Home</button>
+      <button data-go="home" class="glass"><i data-icon="house"></i><span id="returnLabel">Home</span></button>
     </nav>
     <div id="indoors"><button id="sit" class="glass" data-go="sit" hidden>Sit</button><button id="use" class="glass" data-go="use"></button><button id="launch" data-go="launch"></button></div>
     <div id="tools">

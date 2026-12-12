@@ -1,13 +1,16 @@
 import {paints,region,species} from './catalog.js';
 export const saveKey='reef-rover-v1';
+export const rods=[
+ ['rod','Wooden',5,0],['metal','Metal',9,85],['pro','Carbon',16,165],
+ ['titanium','Titanium',18,275],['pearl','Pearl',20,425],['crystal','Crystal',22,650],
+ ['sapphireRod','Sapphire',25,950],['masterRod','Ocean Master',29,1450]
+];
 export const gear={
  bottle:['Spare refill','Automatically refills your bottle. Carry up to 5.',25,'air'],
  air:['Standard air bottle','60 seconds of air • 30 seconds per refill.',0,'air'],
  steel:['Steel air bottle','75 seconds of air • 38 seconds per refill.',75,'air'],
  tank:['Carbon air bottle','90 seconds of air • 45 seconds per refill.',160,'air'],
- rod:['Wooden rod','Cast from your sub up to 5 m away.',0,'rod'],
- metal:['Metal rod','Upgrade the wooden rod to reach 9 m.',85,'rod'],
- pro:['Carbon rod','Upgrade the metal rod to reach 16 m.',165,'rod'],
+ ...Object.fromEntries(rods.map(([id,name,distance,price])=>[id,[name+' rod','Cast from your sub up to '+distance+' m away.',price,'rod']])),
  fins:['Swift fins','Swim 50% faster outside the sub.',95,'mask'],
  sack:['Big sack','Carry up to 24 fish instead of 8.',110,'sack'],
  sonar:['Treasure sonar','Shows the direction to the closest unopened chest.',155,'gem']
@@ -45,6 +48,7 @@ export function claim(s,key){
 }
 export function newGame(world=1){
  return {world,zone:'A',zones:['A'],hours:8,home:true,floor:0,room:'Lounge',days:1,muted:false,money:0,gems:0,seen:{},sack:[],tankFish:{},meal:null,meals:0,bonds:[0,0],
+  playerName:'Alex',crew:[],ownSubs:[],riding:[],swimming:[],guests:[],food:{},snacks:0,conversations:0,trip:null,grilling:null,
   gear:{bottle:0,rod:1,air:1},air:60,paint:0,paints:[0],toy:'ring',chests:{},wrecks:{},pos:{x:0,y:5.09,z:.75,heading:0,piloting:false,diving:false,cave:false}};
 }
 export function load(storage){
@@ -59,8 +63,9 @@ export function load(storage){
 }
 export const capacity=s=>s.gear.sack?24:8;
 export const maxAir=s=>s.gear.tank?90:s.gear.steel?75:60;
-export const reach=s=>s.gear.pro?16:s.gear.metal?9:s.gear.rod?5:0;
-export const paths=[['rod','metal','pro'],['air','steel','tank']];
+export const rodLevel=s=>rods.findLastIndex(([id])=>s.gear[id]);
+export const reach=s=>rods[rodLevel(s)]?.[2]??0;
+export const paths=[rods.map(([id])=>id),['air','steel','tank']];
 export function purchase(s,id){
  if(id==='bottle'&&s.gear.bottle>=5)return false;
  let product=gear[id];
@@ -134,16 +139,25 @@ export function keep(s,i){
  if(!s.home||!item||s.tankFish[item.id])return false;
  s.tankFish[item.id]=item.weight;s.sack.splice(i,1);return true;
 }
+export function takeFromTank(s,id){
+ if(!s.home||s.trip||s.room!=='Aquarium'||!Object.hasOwn(s.tankFish,id)||s.sack.length>=capacity(s))return false;
+ s.sack.push({id,weight:s.tankFish[id]});
+ delete s.tankFish[id];return true;
+}
 export function cook(s,i,recipe){
  if(!Number.isInteger(recipe)||recipe<0||recipe>3||recipe===3&&s.room!=='Dock')return false;
  if(!s.home||s.meal||species[s.sack[i]?.id]?.kind!=='Fish')return false;
  s.meal={fish:s.sack.splice(i,1)[0].id,recipe};return true;
 }
 export function eat(s){
- if(!s.home||!s.meal)return false;
- s.meal=null;s.meals++;s.bonds=s.bonds.map(v=>v+1);count(s,'meal');return true;
+ if(!s.home||s.grilling||s.trip||!s.meal)return false;
+ const bbq=s.meal.recipe===3;
+ const group=bbq&&s.guests.length?s.guests:[0,1];
+ s.meals++;s.bonds=s.bonds.map((v,i)=>v+Number(group.includes(i)));
+ if(bbq)s.guests=[];
+ s.meal=null;count(s,'meal');return true;
 }
 export function sleep(s){
  if(!s.home)return;
- s.hours=7;s.days++;s.air=maxAir(s);s.chests={};s.wrecks={};s.pos.diving=false;
+ s.hours=7;s.days++;s.air=maxAir(s);s.chests={};s.wrecks={};s.pos.diving=false;s.crew=[];s.swimming=[];s.guests=[];
 }

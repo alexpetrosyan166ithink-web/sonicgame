@@ -112,8 +112,19 @@ export function particles(g){
   g.add(o);o.frustumCulled=false;return o;
  }
  let bubbles=points(31,.179,puff,.92),foam=points(22,.064,puff,1),dust=points(680,.057,motes,.65);
+ const vents=points(512,.14,puff,.93);
  let seeds=Array.from({length:680},()=>[rand()*40,rand()*19,rand()*40]);
- return (t,cam,p,forward,rise)=>{
+ return (t,cam,p,forward,rise,gardens)=>{
+  const spray=vents.geometry.attributes.position;
+  let count=0;
+  for(const g of gardens){
+   if(g.variant!==3||!g.obj.visible||count+16>spray.count)continue;
+   for(let i=0;i<16;i++){
+    const f=(t*.28+i*.061+Math.abs(g.x*.12))%1,a=g.z+t*2+i*2.4;
+    spray.setXYZ(count++,g.x+sin(a)*(.066+f*.3)+f*.44,(.96+f*4.13)*g.size,g.z+cos(a)*(.07+f*.23));
+   }
+  }
+  vents.visible=count>0;vents.geometry.setDrawRange(0,count);spray.needsUpdate=true;
   bubbles.visible=foam.visible=!!(forward||rise);
   for(let o of [dust,bubbles,foam]){
    if(!o.visible)continue;

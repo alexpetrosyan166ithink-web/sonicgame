@@ -1,8 +1,10 @@
+import {rodLevel} from './progress.js';
+
 // Count the position painted on the last frame, so a slow render never
 // advances the indicator between a tap and the timing check.
 export function challenge(s,fish){
- const gear=s.pos.diving?0:s.gear.pro?2:s.gear.metal?1:0;
- const width=(fish.rare?.24:.34)+gear*.05;
+ const level=s.pos.diving?0:Math.max(0,rodLevel(s));
+ const width=(fish.rare?.24:.34)+Math.min(level,2)*.05+Math.max(0,level-2)*.018;
  const period=fish.rare?1950:2500;
  let hits=0,misses=0;
  return {

@@ -3,6 +3,15 @@ import {localSpecies,region,species} from './catalog.js';
 // Keep a moving window of connected reef tiles in both horizontal axes. Absolute coordinates keep
 // navigation, cave exits and chest IDs stable when a section is built again.
 export const sectionWidth=50,sectionDepth=24;
+export const peakNames={A:'Coral Peak',C:'Twin Crowns',P:'Jade Steps',I:'Pearl Spire',R:'Sunset Ridge'};
+export function peakAt(state,index=0,row=0){
+ const rand=randomFor([state.reefSeed,state.zone,state.world,index,row,'mountain'].join('/'));
+ const first=!index&&!row;
+ // Leave a passage on either side of every ridge. Chest sites are at
+ // least 7 m from the spine, including in the neighbouring tile.
+ return {x:index*sectionWidth+24.5,z:row*sectionDepth+(first?.75:rand()*5-2.5),
+  scale:first?1:.53+rand()*.47,angle:rand()*Math.PI*2};
+}
 export const sectionAt=(v,size=sectionWidth)=>Math.floor(v/size+.5);
 export function nearbySections(x,z){
  const center=sectionAt(x),row=sectionAt(z,sectionDepth);
@@ -26,6 +35,36 @@ function randomFor(key){
  };
 }
 
+// One hidden chest in each large search area. The same calculation lets a
+// sonar find it beyond the loaded scenery without building distant reefs.
+function treasureArea(state){
+ return {cols:state.world===2?3:4,rows:state.pos.cave?2:3};
+}
+function spot(state,i,j){
+ const {cols,rows}=treasureArea(state);
+ const site=state.pos.cave?'cave/'+(state.pos.entrance||'c0'):'open';
+ const id=[state.zone,site,'cache',i,j].join('/');
+ const pick=randomFor([state.reefSeed,state.world,state.days,id].join('/'));
+ const x=i*cols+Math.floor(pick()*cols),z=j*rows+Math.floor(pick()*rows);
+ return {type:'chest',id,x:x*sectionWidth+pick()*34-17,y:1.19,z:z*sectionDepth+(pick()>.5?1:-1)*(5+pick()*4)};
+}
+export function sonarTarget(state){
+ const {cols,rows}=treasureArea(state);
+ const p=state.pos,cx=Math.floor(sectionAt(p.x)/cols),cz=Math.floor(sectionAt(p.z,sectionDepth)/rows);
+ let best,dist=Infinity;
+ for(let r=0;r<=Object.keys(state.chests).length+1;r++){
+  for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){
+   if(Math.max(Math.abs(i),Math.abs(j))!==r)continue;
+   const item=spot(state,cx+i,cz+j);
+   if(state.chests[item.id])continue;
+   const d=distance3(p,item);
+   if(d<dist){best=item;dist=d}
+  }
+  if(dist<=r*Math.min(cols*sectionWidth,rows*sectionDepth))break;
+ }
+ return best;
+}
+
 export function reefSection(state,index,row=0){
  const world2=state.world===2;
  const zone=region(state.zone),pool=localSpecies(zone.id,state.world);
@@ -42,16 +81,14 @@ export function reefSection(state,index,row=0){
   swimmers.push({s,x,y,z:midZ+z,size,dir,homeX:x,homeY:y,homeZ:midZ+z,phase:rand()*6,range,plant:s.kind==='Coral',anchor,scanned:false,
    pace:(rand()*.42+.36)*(world2?1.55:1),turn:dir>0?0:Math.PI,weight:Math.round(s.grams*(.78+rand()*.38))});
  }
- function wreck(x,id,treasure,loot,scale=1,flip=false){
+ function wreck(x,id,scale=1,flip=false){
   places.push({type:'wreck',x,y:-1.17,z:midZ-5,id,scale,flip});
-  places.push({type:'chest',x:treasure,y:1.19,z:midZ+.65,id:zone.id+loot});
  }
  function gate(x,id){places.push({type:'cave',x,y:-.2,z:midZ-2,id})}
- if(cave){
-  const prefix=zone.id+(entrance==='c0'?'':entrance+'/');
-  if(first)places.push({type:'chest',x:-18,y:1.19,z:midZ+.65,id:prefix+'ca'},{type:'chest',x:21,y:1.19,z:midZ+.65,id:prefix+'cb'});
-  else places.push({type:'chest',x:center+landscape()*26-13,y:1.19,z:midZ+.65,id:prefix+'cave/'+tile});
- }else if(first){
+ const {cols,rows}=treasureArea(state);
+ const chest=spot(state,Math.floor(index/cols),Math.floor(row/rows));
+ if(sectionAt(chest.x)===index&&sectionAt(chest.z,sectionDepth)===row)places.push(chest);
+ if(!cave&&first){
   const featured={A:['beauty','grunt','trunk'],C:['trunk','beauty','grunt'],P:['boxfish','sunset','cleaner'],I:['sweet','raccoon','anthias'],R:['anthias','cleaner','sunset']};
   const [lead,sh,tree,meal,second]=zone.first.map(k=>species[k]);
   const [hero,dinner,side]=world2?featured[zone.id].map(k=>species[k]):[lead,meal,second];
@@ -66,22 +103,16 @@ export function reefSection(state,index,row=0){
   for(let i=0;i<4;i++)add(zone.id==='A'?species.chromis:choose(common),2.52+i*.81,8.06+Math.sin(i*5)*.44,-3.1,.77,1,1,true);
   add(tree,-.83,.73,.53,1.56,1);
   add(garden.find(q=>q!==tree),8.86,.69,.76,1.33,1);
-  wreck(11.68,'w0',15,'a',.88);gate(-17,'c0');
- }else if(tile==='-1'){
-  wreck(-48,'w1',-51,'b',1.05,true);
- }else if(tile==='1'){
-  wreck(61,'w2',59,'d',1.05);gate(39,'c1');
- }else{
+  wreck(11.68,'w0',.88);gate(-17,'c0');
+ }else if(!cave&&tile==='-1'){
+  wreck(-48,'w1',1.05,true);
+ }else if(!cave&&tile==='1'){
+  wreck(61,'w2',1.05);gate(39,'c1');
+ }else if(!cave){
   const side=landscape()<.5?-1:1;
   const x=center+side*(6+landscape()*11);
-  wreck(x,'wreck/'+tile,x+side*(2+landscape()*3),'reef/'+tile,.75+landscape()*.45,landscape()<.5);
+  wreck(x,'wreck/'+tile,.75+landscape()*.45,landscape()<.5);
   if(landscape()<.77)gate(center-side*(6+landscape()*11),'arch/'+tile);
- }
- if(world2){
-  const id=zone.id+'/sapphire/'+(cave?entrance:'sea')+'/'+tile;
-  for(let sign of [-1,1]){
-   places.push({type:'chest',x:center+sign*(6+landscape()*11),y:1.19,z:midZ+sign*8,id:id+'/'+sign});
-  }
  }
  for(let x=start;x<start+sectionWidth;x+=5){
   const z=!cave&&first?-.14:Math.sin(x*.29+row*2)*3+landscape()*4-1;
@@ -122,5 +153,24 @@ export function reefSection(state,index,row=0){
   }
  }
  for(let x=start;x<start+sectionWidth;x+=17)schools.push({x,y:3+rand()*5,z:midZ-8-rand()*6});
- return {swimmers,places,rocks,schools};
+ const peak=cave?null:peakAt(state,index,row);
+ // Keep swimming paths, including rare visitors, clear of both tile edges.
+ if(peak){
+  const west=peakAt(state,index-1,row);
+  for(const f of swimmers){
+   const ridge=f.x<center?west:peak;
+   if(Math.abs(f.x-ridge.x)>5.3*ridge.scale+f.range+f.size*.55||Math.abs(f.z-ridge.z)>6.7*ridge.scale+1.5)continue;
+   f.z=f.homeZ=midZ+(f.z<ridge.z?-1:1)*9.8;
+  }
+ }
+ // Use an independent stream so adding scenery never changes discoveries.
+ const scatter=randomFor(key+'/gardens'),gardens=[];
+ for(let i=0;i<8;i++)for(let j=0;j<4;j++){
+  const x=start+(i+.12+scatter()*.76)*sectionWidth/8,z=midZ+(j-1.85+scatter()*.7)*6;
+  const variant=Math.floor(scatter()*4),angle=scatter()*Math.PI*2,size=.65+scatter()*.64;
+  if(places.some(l=>Math.hypot(x-l.x,z-l.z)<(l.type==='chest'?2.55:3.8))||
+   first&&Math.abs(z)<3.4&&x>-5&&x<12)continue;
+  gardens.push({x,z,variant,angle,size});
+ }
+ return {swimmers,places,rocks,schools,peak,gardens};
 }

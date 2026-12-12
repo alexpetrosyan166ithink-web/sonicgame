@@ -24,6 +24,7 @@ const paths={
  shop:'<path d="M8 17h32v26H8z" fill="url(#paper)"/><path d="M3 21 9 7h30l6 14z" fill="#ff6345"/><path d="m19 7-3 14m13-14 3 14" stroke="#fffceb" stroke-width="6"/><path d="M15 43V29h10v14" fill="#b45825"/>',
  rotate:'<g fill="none" stroke="white" stroke-width="3"><rect width="38" height="22" x="5" y="15" rx="4"/><path d="M6 11Q10 4 20 4l-3-3m3 3-3 4"/></g>',
  sun:'<circle cx="24" cy="24" r="12" fill="url(#gold)"/><path d="M24 3v4m0 34v4M3 24h4m34 0h4M9 9l3 3m24 24 3 3M9 39l3-3m24-24 3-3" stroke="#ffe370" stroke-width="4"/>',
+ car:'<path fill="#fc403c" stroke="#822032" d="M4 22l4-2 5-10q11-4 22 0l5 10 4 2 1 13H3z"/><path d="M12 20l4-8h16l4 8z" fill="#96e6ff" stroke="#173958"/><path stroke="#1b2842" stroke-width="6" d="M9 35v4m30-4v4"/><path stroke="#fff8bc" stroke-width="4" d="M8 26l6 1m20 0 6-1"/><path d="M17 30h14" stroke="#5c1627" stroke-width="4"/>',
  close:'<path d="M13 13l22 22m0-22L13 35" stroke="white" stroke-width="5"/>'
 };
 const colors={ocean:['#4ceaff','#0856cf'],paper:['#fff9cf','#ffb653'],gold:['#fffc85','#ffa000'],orange:['#ffb52a','#ef4114']};

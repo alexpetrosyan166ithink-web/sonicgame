@@ -1,8 +1,10 @@
 import {icon} from './icons.js';
 import {seas,region,worldSpecies,species,paints,toys,localSpecies} from './catalog.js';
-import {distance3} from './ocean.js';
+import {distance3,peakNames} from './ocean.js';
 import {credits} from './credits.js';
 import {worlds} from './worlds.js';
+import {companions} from './friends.js';
+import {produce} from './groceries.js';
 import {siteCost,gear,capacity,tasks,paths,reach,maxAir} from './progress.js';
 import {rooms,activity} from './house.js';
 
@@ -76,9 +78,9 @@ export function panels(state,show){
  function oceans(){
   show('Oceans & seas',`<div class="grid">${seas.map(z=>{
    const open=s.zones.includes(z.id),pool=localSpecies(z.id,s.world),n=pool.filter(q=>s.seen[q.id]).length;
-   return btn('travel:'+z.id,`<img src="art/${z.art}.webp" alt=""><b>${z.name}</b><small>${z.reef} · ${n}/${pool.length}</small>${amount(n,pool.length)}<span>${open?(s.home?'Walk to dock':z.id===s.zone?'Restart here':'Dive here'):'Unlock '+money(siteCost(s,z))}</span>`,'destination'+(s.zone===z.id?' active':''))
+   return btn('travel:'+z.id,`<img src="art/${z.art}.webp" alt=""><b>${z.name}</b><small>${z.reef} · ${n}/${pool.length}</small>${amount(n,pool.length)}<span>${open?(s.home?'Go to car':z.id===s.zone?'Restart here':'Dive here'):'Unlock '+money(siteCost(s,z))}</span>`,'destination'+(s.zone===z.id?' active':''))
   }).join('')}</div><p class="muted">A dive starts at the reef. Each site has caves, wrecks and treasure. The sun sets at 7 PM.</p>
-  ${s.home?'':'<h3>'+region(s.zone).name+'</h3><div class="actions">'+(p.cave?btn('exit','Leave cave'):btn('warp:cave','Go to cave')+btn('warp:wreck','Go to wreck'))+'</div>'}`,'wide',true);
+  ${s.home?'':'<h3>'+region(s.zone).name+'</h3><div class="actions">'+(p.cave?btn('exit','Leave cave'):btn('warp:peak','Go to '+peakNames[s.zone],'primary')+btn('warp:cave','Go to cave')+btn('warp:wreck','Go to wreck'))+'</div>'}`,'wide',true);
  }
  function quests(){
   const remaining=new Date();remaining.setHours(24,0,0,0);let min=Math.ceil((remaining-Date.now())/60000);
@@ -93,7 +95,9 @@ export function panels(state,show){
    content+='<p class="muted">Upgrades recycle your current rod or bottle. Spare refills stay in your bag.</p>';
    for(let path of paths){
     const i=path.findIndex(key=>s.gear[key]),next=path[i+1],id=path[i],item=gear[id];
-    content+=row(icon(item[3]),item[0]+' · Lv '+(i+1),item[1]+(next?'<br>Next · '+gear[next][0]+' · '+gear[next][1]:''),next?btn('buy:'+next,money(gear[next][2]),'primary'):'<b class="accent">MAX</b>');
+    content+=row(icon(item[3]),item[0]+' · Lv '+(i+1)+' / '+path.length,item[1]+
+     (next?'<br>Next · '+gear[next][0]+' · '+gear[next][1]:'')+amount(i+1,path.length),
+     next?btn('buy:'+next,money(gear[next][2]),'primary'):'<b class="accent">MAX</b>');
    }
    for(let id of ['bottle','fins','sack','sonar']){
     let [name,desc,cost,ic]=gear[id],refill=id==='bottle',max=refill?s.gear.bottle>=5:s.gear[id];
@@ -101,10 +105,24 @@ export function panels(state,show){
    }
   }else content+=paints.map(([name,color,cost],i)=>row('<span class="swatch" style="background:'+color+'"></span>',name,'Submarine paint',
     btn('color:'+i,s.paint===i?'In use':s.paints.includes(i)?'Equip':gems(cost),'primary',s.paint===i))).join('');
+  if(s.hours<19)content+='<div class="actions">'+btn('goMarket','Drive to Coral Market')+'</div>';
   show('Dive shop',content,'normal',true);
  }
+ function market(){
+  const goods=Object.entries(produce).map(([id,[art,name,price]])=>
+   '<article class="tile"><span class="foodArt">'+art+'</span><b>'+name+'</b><small>In bag · '+(s.food[id]||0)+'</small>'+
+    btn('grocery:'+id,'Buy '+money(price),'primary',s.money<price)+'</article>').join('');
+  show('Coral Market','<p>Find your groceries in Bag → Food. Share a snack with friends at home.</p>'+
+   (s.money<2?'<p class="accent">Scan wildlife to earn your first dollars.</p>':'')+
+   '<div class="grid produce">'+goods+'</div><div class="actions">'+btn('close','Back to the car')+'</div>','wide',true);
+ }
+ function snack(id){
+  const [art,name]=produce[id];
+  show(name,'<p>'+art+' · '+s.food[id]+' in your bag</p><div class="actions">'+btn('eatFood:'+id,'Eat one','primary')+
+   (s.home&&s.hours<19?btn('shareFood:'+id,'Share with Nia & Kai'):'')+btn('bag:Food','Back to bag')+'</div>','narrow');
+ }
  function bag(tab='Gear'){
-  let content='<div class="tabs">'+['Gear','Toys','Sack'].map(k=>btn('bag:'+k,k+(k==='Sack'?' · '+s.sack.length:''),'mini'+(tab===k?' active':''))).join('')+btn('shop','Shop','mini')+'</div>';
+  let content='<div class="tabs">'+['Gear','Toys','Sack','Food'].map(k=>btn('bag:'+k,k+(k==='Sack'?' · '+s.sack.length:''),'mini'+(tab===k?' active':''))).join('')+btn('shop','Shop','mini')+'</div>';
   const take=id=>btn('take:'+id,'Take','mini');
   if(tab==='Gear'){
    content+='<p class="muted">Take gear to use it. Your tank and fins also work automatically.</p>'+
@@ -118,7 +136,10 @@ export function panels(state,show){
    for(const i of s.paints)content+=row('<span class="swatch" style="background:'+paints[i][1]+'"></span>',paints[i][0],s.paint===i?'On your submarine':'Submarine paint',btn('takePaint:'+i,'Take','mini'),s.paint===i);
    if(s.meal)content+=row(photo(s.meal.fish),recipes[s.meal.recipe],'Ready to share',btn('goDining','Take','mini'));
   }else if(tab==='Toys')content+='<p>Take a toy, then tap a fish or shark and choose Play.</p>'+toys.map(([id,name,desc])=>row(icon(id),name+(s.toy===id?' · In use':''),desc,btn('equip:'+id,'Take','mini'),s.toy===id)).join('');
-  else content+='<div class="line"><p>'+s.sack.length+' / '+capacity(s)+' fish</p>'+btn('hunt','Find fish','primary')+'</div>'+sackList('bag');
+  else if(tab==='Food'){
+   content+=Object.entries(s.food).map(([id,n])=>row('<span class="foodArt">'+produce[id][0]+'</span>',produce[id][1]+' × '+n,'Snack',btn('snack:'+id,'Take','mini'))).join('')||'<p>No groceries yet. Visit Coral Market on Coast Road.</p>';
+   if(s.hours<19)content+='<div class="actions">'+btn('goMarket','Drive to Coral Market','primary')+'</div>';
+  }else content+='<div class="line"><p>'+s.sack.length+' / '+capacity(s)+' fish</p>'+btn('hunt','Find fish','primary')+'</div>'+sackList('bag');
   show('My bag',content,'normal',true);
  }
  function sackList(mode){
@@ -132,18 +153,28 @@ export function panels(state,show){
  }
  function takeFish(i){
   const item=s.sack[i],fish=species[item.id];
-  const cook=fish.kind==='Shark'?'':btn('prep:'+i,s.meal?'Serve dinner first':'Cook');
-  const keep=btn('tank:'+i,s.tankFish[item.id]?'Already kept':'Keep in aquarium','primary',!!s.tankFish[item.id]);
+  const cook=fish.kind==='Shark'?'':btn('prep:'+i,s.meal?'Serve dinner first':s.home?'Cook':'Drive home to cook');
+  const keep=btn('tank:'+i,s.tankFish[item.id]?'Already kept':s.home?'Keep in aquarium':'Drive home to keep','primary',!!s.tankFish[item.id]);
   show(fish.name,'<img class="feature" src="photos/'+item.id+'.jpg" alt="'+fish.name+'"><p>'+weight(item.weight)+' · In your sack</p><div class="actions">'+keep+cook+btn('release:'+i,'Release')+btn('bag:Sack','Back to sack')+'</div>','narrow');
  }
  function aquarium(){
-  show('Aquarium index','<p>Keep one of each species. The six newest arrivals swim in the tank downstairs.</p>'+
-   '<div class="grid entries">'+Object.keys(s.tankFish).map(id=>btn('record:'+id,photo(id)+species[id].name+' · '+weight(s.tankFish[id]),'entry')).join('')+
+  const full=s.sack.length>=capacity(s);
+  const kept=Object.keys(s.tankFish);
+  show('Aquarium index','<div class="line"><b>In the tank · '+kept.length+'</b>'+btn('bag:Sack','Sack · '+s.sack.length+' / '+capacity(s),'mini')+'</div>'+
+   (kept.length?'<p>'+(full?'Your sack is full. Make room before taking a fish.':'Take a fish back into your sack. Your scan stays in the ocean index.')+'</p>':'<p>Add a fish or shark from your sack. The six newest arrivals swim in the tank.</p>')+
+   '<div class="grid entries">'+kept.map(id=>'<div class="tankSlot">'+btn('record:'+id,photo(id)+species[id].name+' · '+weight(s.tankFish[id]),'entry')+
+     btn('fromTank:'+id,full?'Sack full':'Take','primary',full)+'</div>').join('')+
    '</div><h3>From your sack</h3>'+sackList('aquarium'));
  }
- function bbq(){
-  show('Dock BBQ',s.meal?'<p>'+recipes[s.meal.recipe]+' is ready!</p>'+btn('goDining','Serve dinner','primary'):
-   '<p>Grill a fish from your sack for Nia and Kai.</p>'+sackList('bbq'));
+ function guestButtons(){
+  if(s.hours>=19)return '<small>Nia and Kai are asleep.</small>';
+  return '<div class="line"><h3>Invite to BBQ</h3>'+
+   (s.guests.length<2?btn('bbqInvite:2','Invite both','mini'):'<small>Both invited</small>')+'</div><div class="actions">'+
+   companions.map(({name},i)=>btn('bbqInvite:'+i,s.guests.includes(i)?name+' ✓':'Ask '+name+' to BBQ','btn',s.guests.includes(i))).join('')+'</div>';
+ }
+ function bbq(reply=''){
+  show('Dock BBQ',(reply?'<p>'+reply+'</p>':'')+guestButtons()+(s.meal?'<p>'+recipes[s.meal.recipe]+' is ready!</p>'+btn('goDining','Serve dinner','primary'):
+   '<p>Choose a fish from your sack to grill.</p>'+sackList('bbq')));
  }
  function kitchen(){
   show('Kitchen',s.meal?'<p>'+recipes[s.meal.recipe]+' is ready!</p>'+btn('goDining','Serve dinner','primary'):'<p>Choose a fish for dinner with Nia and Kai.</p>'+sackList('kitchen'));
@@ -151,20 +182,48 @@ export function panels(state,show){
  function recipe(i){
   show('Cook '+species[s.sack[i].id].name,'<p>Choose a recipe to cook together.</p><div class="actions">'+recipes.slice(0,3).map((v,k)=>btn('cook:'+i+','+k,v,'primary')).join('')+'</div>');
  }
+ function crew(){
+  const list=s.crew.map(i=>{
+   const f=companions[i],swim=s.swimming.includes(i),own=s.ownSubs.includes(i);
+   return '<div class="tile"><div class="line"><h3>'+f.name+'</h3><small>'+f.paint+' sub · '+(swim?'Swimming':own?'Piloting':'Riding with you')+'</small></div>'+
+    '<div class="actions">'+btn('own:'+i,own?'Ride with me':'Pilot own sub')+
+    (s.home?btn('ride:'+i,s.riding.includes(i)?'Take own car':'Ride in my car')+btn('invite:'+i,'Stay home'):btn('swim:'+i,swim?'Get back aboard':'Go swimming','primary'))+'</div></div>';
+  }).join('');
+  show('Dive crew',list+'<p class="muted">Friends follow you when you dive or board. Use these controls to let each friend swim separately.</p>'+btn('close',s.home?'All set':'Back to the reef','primary'),'narrow');
+ }
+ function dialogue(chat,answer){
+  const {who,opening,choices}=chat,npc=companions[who],selected=choices[answer];
+  const bubble=(person,text,me=false)=>{
+   const hair=me?'#643427':who?'#311a2c':'#542525',skin=me?'#efaf78':who?'#d3915e':'#a65d38';
+   const face='<svg aria-hidden="true" viewBox="0 0 56 56"><circle cx="28" cy="28" r="27" fill="'+(me?'#ffe597':who?'#ff967b':'#67efe3')+'"/>'+
+    (!who&&!me?'<circle cx="38" cy="10" r="10" fill="'+hair+'"/>':'')+
+    '<path d="M10 49 Q28 32 46 49 Q28 62 10 49" fill="'+(me?'#ff9f12':who?'#dc442d':'#0a9197')+'"/>'+
+    '<circle cx="28" cy="27" r="17" fill="'+skin+'"/><path fill="'+hair+'" d="M10 30 Q5 6 27 6 Q48 4 46 29 L40 19 Q23 24 20 16 Z"/>'+
+    (me?'<path fill="#fb493b" d="M8 20 Q12 -2 36 6 Q45 8 47 20 H50 Q55 22 48 23 H7Z"/>':'')+
+    '<g fill="#341725"><circle cx="21" cy="28" r="2"/><circle cx="35" cy="28" r="2"/></g><path d="M23 34 Q28 39 33 34" fill="none" stroke="#693027" stroke-width="2" stroke-linecap="round"/></svg>';
+   return '<div class="message'+(me?' me':'')+'">'+face+'<p><b>'+person+'</b>'+text+'</p></div>';
+  };
+  show('Talking to '+npc.name,'<div class="line"><strong>'+s.playerName+' &amp; '+npc.name+'</strong><small>Friendship ♥ '+s.bonds[who]+'</small></div>'+
+   bubble(npc.name,opening)+(selected?bubble(s.playerName,selected[0],true)+bubble(npc.name,selected[1]):
+   '<h3>'+s.playerName+' · Your reply</h3><div class="replies">'+choices.map(([line],i)=>btn('reply:'+i,line)).join('')+'</div>')+
+   '<div class="actions">'+(selected?btn('talk:'+who,'Keep talking','primary'):'')+btn('talk:'+(1-who),'Talk to '+companions[1-who].name)+btn('friends','Invitations')+'</div>','narrow');
+ }
  function friends(mode='chat',line=''){
   if(s.hours>=19)return show('Nia & Kai are asleep','<p>They’re upstairs in their beds. In the morning, look for them on the lounge couch.</p>'+btn('visit:Bedroom','Go to bed','primary'),'narrow');
   let meal=s.meal;
   show(mode==='chat'?'Nia & Kai':'Dinner with friends','<img class="feature" src="art/home.webp" alt="Nia and Kai at the dinner table">'+
     '<div class="line"><b>Nia ♥ '+s.bonds[0]+'</b><b>Kai ♥ '+s.bonds[1]+'</b><small>Shared meals · '+s.meals+'</small></div>'+
     (line?'<p>'+line+'</p>':'')+
-    (mode==='chat'?'<div class="actions">'+btn('talk:0','Talk to Nia')+btn('talk:1','Talk to Kai')+btn('goDining','Dinner','primary')+'</div>':
+    (mode==='chat'?'<div class="actions">'+btn('talk:0','Talk to Nia','primary')+btn('talk:1','Talk to Kai','primary')+btn('goDining','Dinner')+'</div>'+
+      '<h3>Invite on a dive</h3><div class="actions">'+companions.map(({name},i)=>btn('invite:'+i,s.crew.includes(i)?name+' · Cancel':'Invite '+name,s.crew.includes(i)?'btn':'primary')).join('')+
+      (s.crew.length?btn('crew','Crew · '+s.crew.length,'primary'):'')+'</div>'+guestButtons()+'<div class="line"><b>Playing as '+s.playerName+'</b>'+btn('rename','Change name','mini')+'</div>':
     meal?row(photo(meal.fish),recipes[meal.recipe],species[meal.fish].name,btn('eat','Eat together','primary')):
     '<div class="actions">'+btn('goKitchen','Visit kitchen','primary')+btn('friends','Chat')+'</div>'));
  }
  function roomGuide(){
-  show('Island house','<p>Walk through the aquarium to reach the stairs on the left balcony. Sleep upstairs to start a new day.</p>'+
-   rooms.map((floor,i)=>'<h3>Floor '+(i+1)+'</h3><div class="grid">'+floor.slice(0,6).filter(n=>!['Hall','Upper hall','Landing'].includes(n)).map(n=>btn('visit:'+n,'<strong>'+n+'</strong><small>'+activity[n]+'</small>','info'+(s.room===n?' accent':''))).join('')+'</div>').join('')+
-   '<div class="actions">'+btn('walkDock',s.hours>=19?'Sleep until morning':'Walk to dock','primary')+btn('bbq','Dock BBQ')+btn('oceans','Oceans & seas')+'</div>');
+  show('Island house','<p>Take the red car to the marina. The BBQ is on your house dock. Reach the stairs through the aquarium and sleep upstairs.</p>'+
+   rooms.map((floor,i)=>'<h3>Floor '+(i+1)+'</h3><div class="grid">'+floor.filter(n=>!['Hall','Upper hall','Landing','Stairs up','Stairs down','Dock'].includes(n)).map(n=>btn('visit:'+n,'<strong>'+n+'</strong><small>'+activity[n]+'</small>','info'+(s.room===n?' accent':''))).join('')+'</div>').join('')+
+   '<div class="actions">'+btn('launch',s.hours>=19?'Sleep until morning':'Go to car','primary')+btn('bbq','Dock BBQ')+btn('oceans','Oceans & seas')+'</div>');
  }
- return {worldMap,bbq,index,hint,record,oceans,quests,shop,bag,takeFish,aquarium,kitchen,recipe,friends,roomGuide};
+ return {market,snack,crew,worldMap,bbq,index,hint,record,oceans,quests,shop,bag,takeFish,aquarium,kitchen,recipe,dialogue,friends,roomGuide};
 }

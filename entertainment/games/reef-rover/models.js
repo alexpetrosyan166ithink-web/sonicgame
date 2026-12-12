@@ -150,8 +150,8 @@ export function submarine(){
  mesh(g,new T.PlaneGeometry(4,2),new T.MeshBasicMaterial({map:light,transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}),3.14,-.32,.39);
  g.userData={prop,yellow,hull};return g;
 }
-export function diver(){
- let g=new T.Group(),skin=0xc87b51,suit=0x113052,aqua=0x00cdde,lemon=0xffb610;
+export function diver(skin=0xc87b51,lemon=0xffb610,aqua=0x00cdde){
+ let g=new T.Group(),suit=0x113052;
  orb(g,suit,.06,0,0,.51,.23,.21);orb(g,aqua,.32,0,0,.25,.25,.23);
  rod(g,lemon,[-.4,.25,0],[.27,.25,0],.16);
  for(let x of [-.23,.118])rod(g,steel,[x,.25,0],[x+.055,.25,0],.168);
