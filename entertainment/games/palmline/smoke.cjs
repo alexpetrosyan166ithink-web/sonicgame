@@ -33,6 +33,7 @@ async function smoke() {
       return { x: s.player.x, z: s.player.z, yaw: s.player.yaw, night: s.night, health: s.health,
         car: !!s.car, speed: s.car?.speed, stars: s.stars, police: s.police.length, cause: s.cause,
         air: s.air, swimming: s.swimming, diving: s.diving, pace: s.pace, model: s.car?.type,
+        running: s.sprinting, dents:s.car?.dents, fuel:s.car?.fuel, slide:s.car?.slip, tracks:s.skids.length,
         bruised: s.people.some(h => h.bruise > 0), bleeding: s.people.some(h => h.bleed > 0),
         officers: s.police.filter(c => c.officer).length, ending: s.ending, fallen: s.people.some(h => h.fall > 0),
         paused: test.paused, target: s.target?.name, money: s.cash, hood: s.hood,
@@ -45,6 +46,18 @@ async function smoke() {
     assert.match(await p.locator('#district').textContent(), /Home/)
     await snapshot('home')
     assert.ok((await step(0)).third)
+    await p.keyboard.down('w')
+    await step(.65)
+    for (const dt of [.05,.1,.0333,.05,.1]) assert.ok((await step(dt)).pace > 1.82)
+    await p.click('#run')
+    assert.ok((await step(.48)).running)
+    assert.equal(await p.locator('#run span').textContent(), 'Walk')
+    await press('r')
+    assert.ok(!(await step(.41)).running)
+    await p.keyboard.up('w')
+    await fresh()
+    await step(0)
+    console.log('PASS  continuous walking across uneven frames and run toggle')
     await p.click('#camera')
     assert.ok(!(await step(0)).third)
     await press('v')
@@ -127,6 +140,7 @@ async function smoke() {
     assert.equal((await step(0)).car, false)
     await press('m')
     assert.ok(await p.locator('#atlas').isVisible())
+    await snapshot('atlas')
     await p.click('#job')
     assert.equal((await step(.1)).target, 'Palm Court')
     await press('p')
@@ -245,6 +259,72 @@ async function smoke() {
     await step(0)
     console.log('PASS  beach fires, swimming, air supply, surfacing and drowning')
 
+    await p.evaluate(() => {
+      const s = test.state
+      s.night = false
+      Object.assign(s.player, {x:16, z:-6.65, yaw:Math.PI})
+    })
+    const start = await step(0)
+    assert.match(await p.locator('#action').textContent(), /Break into/)
+    await press('e')
+    await p.keyboard.down('w')
+    await step(3.96)
+    await p.keyboard.up('w')
+    assert.match(await p.locator('#action').textContent(), /Take \$/)
+    await snapshot('inside')
+    await press('e')
+    const paid = await step(.01)
+    assert.ok(paid.money > start.money && paid.stars)
+    await press('e')
+    assert.equal((await step(.01)).money,paid.money)
+    await fresh()
+    await p.evaluate(() => {
+      const s = test.state
+      Object.assign(s.people[0], {x:0,z:.15,fall:2})
+    })
+    await step(0)
+    await press('e')
+    const wallet = await step(.05)
+    assert.ok(wallet.money > paid.money && wallet.stars)
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('palmline-v1')).cash),wallet.money)
+    await fresh()
+    await p.evaluate(() => {
+      const s = test.state
+      s.car=s.own
+      s.started = true
+      Object.assign(s.car,{x:-211,z:126,yaw:-Math.PI/2,speed:21})
+    })
+    await step(.1)
+    assert.match(await p.locator('#district').textContent(),/Luna Key/)
+    await snapshot('causeway')
+    await p.keyboard.down('d')
+    await p.keyboard.down('Space')
+    const slide = await step(.44)
+    assert.ok(slide.tracks && slide.slide>.25 && slide.speed>14)
+    await snapshot('drift')
+    await p.keyboard.up('d')
+    await p.keyboard.up('Space')
+    await p.evaluate(() => {
+      const s=test.state
+      Object.assign(s.car,{x:36,z:-243,speed:42,yaw:0,slip:0,steer:0})
+    })
+    const damaged = await step(.22)
+    assert.ok(damaged.dents.front && damaged.health===100 && !damaged.stars)
+    assert.match(await p.locator('#condition').textContent(),/front damage/)
+    await p.evaluate(() => {
+      const s=test.state
+      Object.assign(s.car,{x:0,z:-43,speed:0,yaw:0,fuel:40})
+    })
+    await step(.05)
+    assert.match(await p.locator('#action').textContent(),/Repair/)
+    await snapshot('station')
+    await press('e')
+    const serviced=await step(.05)
+    assert.ok(serviced.fuel===100 && !serviced.dents && serviced.money<wallet.money)
+    console.log('PASS  house entry, cash, wallet, island road, handbrake drift, dents and gas station service')
+    await fresh()
+    await step(0)
+
     const session = await p.context().newCDPSession(p)
     await session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
     await p.setViewportSize({ width: 844, height: 390 })
@@ -257,6 +337,16 @@ async function smoke() {
       assert.ok(r, id + ' is visible')
       return [r.x + r.width / 2 + dx, r.y + r.height / 2 + dy]
     }
+    await touch([await center('#run')])
+    await touch([])
+    await p.waitForFunction(() => test.state.runMode)
+    await step(0)
+    await snapshot('touch-run')
+    await touch([await center('#stick', 0, -39)])
+    assert.ok((await step(.52)).running)
+    await touch([])
+    await fresh()
+    await step(0)
     await touch([await center('#mode')])
     await touch([])
     await p.waitForFunction(() => test.state.blaster)

@@ -1,5 +1,5 @@
-import { X, Z, district, street, home, distance, route, sites, fires, diveLine } from './plan.js'
-import { nearby } from './game.js'
+import { X, Z, district, street, home, distance, route, sites, fires, diveLine, atlas, islands, stations, bayRoad } from './plan.js'
+import { nearby, interaction } from './game.js'
 import { models } from './traffic.js'
 
 export const $ = sel => document.querySelector(sel)
@@ -8,8 +8,8 @@ stars.innerHTML = '<svg viewBox="0 0 24 24"><path d="m12 2 3 6.4 7 1-5 5 .99 7L1
 export function map(s, large = false) {
   const el = $(large ? '#atlas canvas' : '#map')
   const c = el.getContext('2d'), w = el.width, h = el.height
-  const p = s.player, scale = large ? 1.7 : s.car ? 2.16 : 3.42
-  const dx = large ? 0 : p.x, dz = large ? -18 : p.z
+  const p = s.player, scale = large ? atlas.scale : s.car ? 2.16 : 3.42
+  const dx = large ? atlas.x : p.x, dz = large ? atlas.z : p.z
   c.fillStyle = '#182530'; c.fillRect(0, 0, w, h)
   c.save()
   c.translate(w / 2, h / 2)
@@ -19,6 +19,10 @@ export function map(s, large = false) {
   c.fillStyle = '#195366'; c.fillRect(-500, -500, 1000, 1000)
   c.fillStyle = '#252934'; c.fillRect(-193, -246, 401, 456)
   c.fillStyle = '#73665a'; c.fillRect(191, -241, 16, 447)
+  for (const island of islands) {
+    c.fillStyle = '#2d554d'
+    c.beginPath(); c.roundRect(island.x-47,island.z-85,94,170,12); c.fill()
+  }
   for (const b of s.plan.blocks) if (b.garden || b.villas) {
     c.fillStyle = '#2d554d'
     c.fillRect(b.x - 27, b.z - 27, 54, 54)
@@ -30,6 +34,8 @@ export function map(s, large = false) {
     c.beginPath()
     for (const z of Z) { c.moveTo(-185, z); c.lineTo(185, z) }
     for (const x of X) { c.moveTo(x, -239); c.lineTo(x, 203) }
+    for (const i of islands) { c.moveTo(-180,i.bridge); c.lineTo(bayRoad,i.bridge) }
+    c.moveTo(bayRoad,-206); c.lineTo(bayRoad,170)
     c.stroke()
   }
   if (s.target) {
@@ -51,13 +57,23 @@ export function map(s, large = false) {
     }
     c.restore()
   }
+  if (large) for (const i of islands) {
+    c.font = 'bold 16px Arial'; c.textAlign = 'center'
+    c.lineWidth = 5; c.strokeStyle = '#173543'
+    c.strokeText(i.name, i.x, i.z-92)
+    c.fillStyle = '#b0eddf'; c.fillText(i.name, i.x, i.z-92)
+  }
   if (large || distance(home, p) > 8) icon(home, '#71e5bd', 'H', 15)
+  for (const f of stations) icon(f,'#55e1f0','G',16)
+  for (const h of s.plan.houses) if (!s.collected.has(h.id)) icon(h.door, '#f4c694','',large ? 4 : 7)
   for (const f of fires) icon(f, '#ff7546', '', 7)
   for (const place of sites) {
     icon(place, '#ffbb49', '$', 13)
     if (large) {
-      c.font = 'bold 11px Arial'; c.textAlign = place.x > 140 ? 'right' : place.x < -130 ? 'left' : 'center'
-      c.fillStyle = 'white'; c.fillText(place.name, place.x, place.z - 11)
+      c.font = 'bold 15px Arial'; c.textAlign = place.x > 140 ? 'right' : place.x < -130 ? 'left' : 'center'
+      c.lineWidth = 4; c.strokeStyle = '#161c27'
+      c.strokeText(place.name, place.x, place.z - 14)
+      c.fillStyle = 'white'; c.fillText(place.name, place.x, place.z - 14)
     }
   }
   for (const car of s.cars) if (car !== s.car && !car.driver) {
@@ -112,6 +128,8 @@ export function hud(s, point) {
   $('#hitDirection').hidden = !s.hurt || s.hitAngle === null
   $('#hitDirection').style.transform = 'rotate(' + (s.hitAngle || 0) + 'rad)'
   text('#mode span', s.blaster ? 'Fists' : 'Blaster')
+  text('#run span', s.runMode ? 'Walk' : 'Run')
+  $('#run').setAttribute('aria-pressed', String(s.runMode))
   text('#strike span', s.blaster ? 'Fire' : 'Punch')
   stars.classList.toggle('search', s.escape > 0)
   stars.setAttribute('aria-label', s.stars + ' of 5 wanted stars')
@@ -128,25 +146,30 @@ export function hud(s, point) {
   const current = car ? 'car' : s.swimming ? 'swim' : 'foot'
   if (mode !== current) {
     mode = current
-    const list = car ? [['WASD', 'Drive'], ['Space', 'Brake'], ['V', 'View'], ['E', 'Exit'], ['M', 'Map']]
+    const list = car ? [['WASD', 'Drive'], ['Space', 'Brake / drift'], ['V', 'View'], ['E', 'Exit'], ['M', 'Map']]
       : [['WASD', s.swimming ? 'Swim' : 'Walk'], ['Drag', 'Look'], ['Shift', s.swimming ? 'Fast' : 'Run'], ['M', 'Map']]
     $('#hints').innerHTML = list.map(([key, action]) => '<span><kbd>' + key + '</kbd>' + action + '</span>').join('')
     for (const id of ['#reverse', '#brake']) $(id).hidden = !car
+    $('#throttle').hidden = !car && !s.swimming
     $('#throttle').dataset.key = car ? 'KeyW' : 'ShiftLeft'
-    text('#throttle', car ? 'Gas' : s.swimming ? 'Fast' : 'Run')
+    text('#throttle', car ? 'Gas' : 'Fast')
     $('#speed').hidden = !car
   }
   if (car) {
+    const damaged = car.dents ? Object.keys(car.dents).join(' + ') + ' damage' : ''
+    text('#condition', Math.abs(car.slip) > .14 ? 'Drift' : damaged)
+    text('#fuel', 'Fuel  ' + Math.ceil(car.fuel) + '%')
     text('#speed b', String(Math.round(Math.abs(car.speed) * 2.237)).padStart(2, '0'))
     text('#model', (car.speed < -.1 ? 'R  ·  ' : '') + models[car.type].name)
     $('#speed i').style.setProperty('--speed', Math.abs(car.speed) / models[car.type].top * 100 + '%')
   }
-  const next = !car && !s.takeover && !s.swimming && nearby(s)
+  const option = interaction(s)
+  const next = !option && !car && !s.takeover && !s.swimming && nearby(s)
   const swim = s.diving ? 'Surface' : 'Dive'
-  const action = s.swimming && p.x >= diveLine ? swim : next ? (next.driver ? 'Pull driver out' : next.owned ? 'Drive' : 'Steal') + '  ·  ' + models[next.type].name : ''
+  const action = option ? option.label : s.swimming && p.x >= diveLine ? swim : next ? (next.driver ? 'Pull driver out' : next.owned ? 'Drive' : 'Steal') + '  ·  ' + models[next.type].name : ''
   if (last !== action) {
     $('#action').innerHTML = action ? '<kbd>E</kbd>' + action : ''
     last = action
   }
-  text('#interact', s.swimming ? swim : car ? 'Exit' : next?.driver ? 'Take' : next && !next.owned ? 'Steal' : 'Enter')
+  text('#interact', option ? option.button : s.swimming ? swim : car ? 'Exit' : next?.driver ? 'Take' : next && !next.owned ? 'Steal' : 'Enter')
 }

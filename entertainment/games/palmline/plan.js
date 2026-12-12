@@ -8,12 +8,20 @@ export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 export const angle = v => Math.atan2(Math.sin(v), Math.cos(v))
 export const nearest = (v, list) => list.reduce((a, b) => Math.abs(a - v) < Math.abs(b - v) ? a : b)
 export const home = { x: 0, z: 0, name: 'Your bungalow' }
+export const bayRoad = -274
+export const islands = [
+  { x: bayRoad, z: -126, bridge: -162, name: 'Coral Key' },
+  { x: bayRoad, z: 90, bridge: 126, name: 'Luna Key' }
+]
+export const stations = [{ x: 0, z: -43 }, { x: -297, z: 70 }]
+export const atlas = { x: -55, z: -18, scale: 1.285 }
 export const sites = [
   { x: 80, z: -18, name: 'Palm Court' }, { x: 180, z: -135, name: 'Ocean Pier' },
   { x: -59, z: -162, name: 'The Meridian' }, { x: -180, z: 16, name: 'West Gardens' },
   { x: -108, z: 126, name: 'Market Square' }, { x: 108, z: 164, name: 'South Marina' },
 ]
 export function district(p) {
+  if (p.x < -192) return p.z < -18 ? islands[0].name : islands[1].name
   if (Math.abs(p.x) < 5 && Math.abs(p.z) < 4.5) return 'Home'
   if (p.x > 156) return 'Ocean Beach'
   if (p.z < -85) return 'Downtown'
@@ -21,6 +29,7 @@ export function district(p) {
   return p.x < -95 ? 'West Gardens' : 'Palm Heights'
 }
 export function street(p) {
+  if (p.x < -192) return p.x > -227 ? 'Sunset Causeway' : 'Lagoon Drive'
   const x = nearest(p.x, X), z = nearest(p.z, Z)
   return Math.abs(x - p.x) < Math.abs(z - p.z) ? streets[X.indexOf(x)] : avenues[Z.indexOf(z)]
 }
@@ -32,6 +41,7 @@ export const fires = [{ x: 202, z: -27 }, { x: 202, z: 48 }, { x: 202, z: -104 }
 export const shore = 206, seaLevel = -.43, swimLine = 210, diveLine = 213, buoys = 221
 export const beachHeight = x => .136 - clamp(x - shore, 0, 10) * .47
 export function ground(x, z) {
+  if (x < -192) return .145 * clamp((Math.min(Math.abs(x-bayRoad), Math.abs(z+162), Math.abs(z-126)) - 5.8)/.8, 0, 1)
   if (x >= 196) return Math.max(seaLevel - 1.31, beachHeight(x))
   const d = Math.min(Math.abs(nearest(x, X) - x), Math.abs(nearest(z, Z) - z))
   // Dropped kerb at the driveway, gentle ramp at pedestrian crossings.
@@ -41,14 +51,27 @@ export function ground(x, z) {
 }
 
 export function makePlan() {
-  const blocks = [], buildings = [], walls = [], trees = []
+  const blocks = [], buildings = [], walls = [], trees = [], houses = []
   const rand = random(1671)
   function solid(x, z, w, d, type = 'wall') {
-    walls.push({ x, z, w: w / 2, d: d / 2, type })
+    const wall = { x, z, w: w / 2, d: d / 2, type }
+    walls.push(wall)
+    return wall
   }
   function building(x, z, w, d, h, style, shop, tint) {
     buildings.push({ x, z, w, d, h, style, shop, tint })
-    solid(x, z, w, d, 'building')
+    if (style !== 'villa') return solid(x, z, w, d, 'building')
+    solid(x, z, w, d, 'houseCar')
+    for (const k of [-1, 1]) {
+      solid(x + k*5.9, z, .2, 10)
+      solid(x + k*3.55, z-4.9, 4.9, .2)
+    }
+    solid(x, z+4.9, 12, .2)
+    const door = solid(x,z-4.9,2.2,.22,'door')
+    const desk = {x:x+1.75,z:z+1.4}
+    solid(desk.x,desk.z,1.5,.8,'furniture')
+    solid(x-4.8,z+.2,1.4,3.8,'furniture')
+    houses.push({ x, z, door, desk, id:houses.length, cash: 90+Math.round(tint*145) })
   }
   function palm(x, z, height) {
     trees.push({ x, z, height })
@@ -109,22 +132,52 @@ export function makePlan() {
   palm(6.8, -6.5, 10)
   for (let z = -227; z < 195; z += 18) palm(188, z, 7 + rand() * 5)
   solid(200, -135, 7, 14, 'pier')
-  return { blocks, buildings, walls, trees }
+  for (const island of islands) {
+    for (const side of [-1, 1]) {
+      for (let dz=-72; dz<=72; dz+=12) {
+        if (Math.abs(island.z+dz-island.bridge)>8) palm(bayRoad+side*8.9,island.z+dz,8+rand()*4)
+      }
+      for (const dz of [-63,-18,21,63]) {
+        const x = bayRoad + side*26, z = island.z + dz
+        if (Math.abs(z-island.bridge)<17 || stations.some(f=>distance(f,{x,z})<24)) continue
+        const villa = dz === 21 || dz === -18
+        building(x,z,villa ? 12 : 21,villa ? 10 : 22,villa ? 3.8 : 13+rand()*24,villa ? 'villa' : 1,1,rand())
+      }
+    }
+  }
+  for (const station of stations) for (const side of [-1,1]) {
+    solid(station.x+side*3.75, station.z, 1.32, 3.8, 'pump')
+  }
+  return { blocks, buildings, walls, trees, houses }
+}
+
+// Two islands with rounded seawalls and three elevated road connections.
+function bayLand(x,z,r) {
+  if (Math.abs(x-bayRoad) <= 8-r && z >= -126 && z <= 90) return true
+  return islands.some(i => (x>=i.x && Math.abs(z-i.bridge)<=8-r) ||
+    Math.hypot(Math.max(0,Math.abs(x-i.x)-35), Math.max(0,Math.abs(z-i.z)-73)) <= 12-r)
 }
 
 // Sliding disc against axis-aligned city geometry. Cars use a chain of discs.
 export function blocked(plan, x, z, r, driving, swimmer = false) {
   const east = swimmer && !driving ? buoys : bounds.right
-  if (x < bounds.left + r || x > east - r || z < bounds.top + r || z > bounds.bottom - r) return true
+  if (x < bounds.left + r && !bayLand(x,z,r)) return true
+  if (x > east - r || z < bounds.top + r || z > bounds.bottom - r) return true
   for (const o of plan.walls) {
     if (Math.abs(o.x - x) >= o.w + r || Math.abs(o.z - z) >= o.d + r) continue
     if (o.type === 'houseCar' && !driving) continue
+    if (o.open) continue
     if (Math.hypot(Math.max(0, Math.abs(o.x - x) - o.w), Math.max(0, Math.abs(o.z - z) - o.d)) < r) return true
   }
   return false
 }
 
 export function roadPoint(p) {
+  if (p.x < -192) {
+    const bridge = p.z < -18 ? -162 : 126
+    return p.x > -227 || Math.abs(p.z-bridge) < Math.abs(p.x-bayRoad) && p.x >= bayRoad ?
+      {x: p.x,z:bridge} : {x:bayRoad,z:clamp(p.z,-196,160)}
+  }
   const x = nearest(p.x, X), z = nearest(p.z, Z)
   return Math.abs(x - p.x) < Math.abs(z - p.z)
     ? { x, z: clamp(p.z, Z[0], Z.at(-1)) } : { x: clamp(p.x, X[0], X.at(-1)), z }
@@ -133,6 +186,16 @@ export function roadPoint(p) {
 // Evaluate both Manhattan routes between road edges, including the shared-street shortcut.
 export function route(from, to) {
   const a = roadPoint(from), b = roadPoint(to)
+  if (a.x < -192 && b.x < -192) {
+    return a.z === b.z ? [a,b,to] : [a,{x:bayRoad,z:a.z},{x:bayRoad,z:b.z},b,to]
+  }
+  if (a.x < -192 || b.x < -192) {
+    const west = a.x < -192 ? a : b
+    const z = west.z < -18 ? -162 : 126
+    const gate = {x:-180,z}
+    const path = [west,{x:west.x,z},gate]
+    return a.x < -192 ? [...path, ...route(gate,to)] : [...route(from,gate), ...path.reverse(),to]
+  }
   const corners = p => {
     const points = []
     for (const x of X) for (const z of Z)

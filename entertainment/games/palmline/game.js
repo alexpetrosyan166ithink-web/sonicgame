@@ -1,6 +1,6 @@
-import { angle, clamp, distance, home, makePlan, route, sites, blocked, fires, swimLine, diveLine } from './plan.js'
-import { ambient, models, occupied, offset, populate, relative, touches, vehicleHit, updateInjuries, strideLength } from './traffic.js'
-import { officerAction, updatePunch } from './action.js'
+import { angle, clamp, distance, home, makePlan, route, sites, blocked, fires, swimLine, diveLine, stations } from './plan.js'
+import { ambient, models, occupied, offset, populate, relative, touches, vehicleHit, updateInjuries, strideLength, crash } from './traffic.js'
+import { officerAction, updatePunch, clearFraction } from './action.js'
 
 const approach = (a, b, k) => a + clamp(b - a, -k, k)
 export function newGame(save = {}) {
@@ -9,11 +9,12 @@ export function newGame(save = {}) {
     plan, ...populate(plan), player: { ...home, z: 1.25, yaw: 0 }, pitch: -.095,
     time: 0, health: 100, cash: save.cash ?? 1250, jobs: save.jobs || 0, target: null,
     car: null, police: [], nextUnit: 0, stars: 0, escape: 0, hold: 0, horn: 0, crimeDelay: 0,
+    collected: new Set(),
     shake: 0, hurt: 0, stride: 0, ending: '', cause: '', fee: 0, countdown: 0, takeover: null,
-    forwardSpeed: 0, sideSpeed: 0, pace: 0, guard: 0,
+    forwardSpeed: 0, sideSpeed: 0, pace: 0, gaitForward: 0, gaitSide: 0, guard: 0, runMode: false,
     swimming: false, diving: false, depth: 0, air: 100, hazardDelay: 0,
     thirdPerson: true, blaster: false, cooldown: 0, swing: 0, side: 1, draw: 0, hitMarker: 0,
-    bolts: [], walking: false, sprinting: false, stumble: 0, hitAngle: null,
+    bolts: [], skids: [], walking: false, sprinting: false, stumble: 0, hitAngle: null,
     message: '', messageTime: 0, night: false, hood: false, started: false,
     notice(message, duration = 2.8) { this.message = message; this.messageTime = duration },
     crime(name, level = 1) {
@@ -49,8 +50,9 @@ function end(s, title) {
   s.cash -= s.fee
 }
 export function reset(s) {
-  const { night, cash, jobs, plan, time, thirdPerson } = s
-  Object.assign(s, newGame({ cash, jobs }), { night, plan, time, thirdPerson })
+  const { night, cash, jobs, plan, time, thirdPerson, collected } = s
+  for (const h of plan.houses) h.door.open = false
+  Object.assign(s, newGame({ cash, jobs }), { night, plan, time, thirdPerson, collected })
 }
 export function nearby(s) {
   let choice = null, best = Infinity
@@ -74,6 +76,8 @@ function doorPoint(s, v) {
 function enter(s, c) {
   s.car = c
   s.forwardSpeed = s.sideSpeed = s.pace = s.guard = 0
+  s.gaitForward = s.gaitSide = 0
+  s.runMode = s.walking = s.sprinting = false
   s.blaster = false
   s.swing = 0
   s.started = true
@@ -84,8 +88,56 @@ function enter(s, c) {
   Object.assign(s.player, { x: c.x, z: c.z, yaw: c.yaw })
   if (!s.stars) s.notice(models[c.type].name + '  /  M opens the city map')
 }
+export function interaction(s) {
+  if (s.ending || s.takeover || s.swimming || s.stumble) return null
+  const p = s.player
+  if (s.car) {
+    if (Math.abs(s.car.speed) < 1 && stations.some(f => distance(p, f)<5.7) && (s.car.dents || s.car.fuel < 99.95)) {
+      const fee = Math.min(s.cash, (s.car.dents ? 35 : 0) + Math.ceil((100-s.car.fuel)*.4))
+      return {kind:'service', label:(s.car.dents ? 'Repair + fuel' : 'Refuel') + '  ·  $' + fee, button:'Service', fee}
+    }
+    return null
+  }
+  for (const person of s.people) {
+    if (!person.looted && person.fall > .25 && distance(p,person)<2.15 && clearFraction(s.plan,p,person)===1) {
+      return {kind:'wallet', label:'Loot wallet', button:'Loot', person, cash:15+person.style*4}
+    }
+  }
+  for (const house of s.plan.houses) {
+    if (!house.door.open && distance(p,house.door)<2.15) {
+      return {kind:'door', label:'Break into house', button:'Enter', house}
+    }
+    if (house.door.open && !s.collected.has(house.id) && distance(p,house.desk)<2.25) {
+      return {kind:'cash', label:'Take $'+house.cash, button:'Loot', house, cash:house.cash}
+    }
+  }
+  return null
+}
+
+function interact(s, action) {
+  if (action.kind === 'service') {
+    s.cash -= action.fee
+    s.car.dents = null
+    s.car.fuel = 100
+    s.car.speed = 0
+    s.notice('Service complete  ·  −$' + action.fee)
+  } else if (action.kind === 'door') {
+    action.house.door.open = true
+    s.crime('Break-in')
+    if (!s.collected.has(action.house.id)) s.notice('Police dispatched  ·  Check the desk')
+  } else {
+    if (action.person) action.person.looted = true
+    else s.collected.add(action.house.id)
+    s.cash += action.cash
+    s.crime('Theft')
+    s.notice('Cash  +$' + action.cash + '  ·  Police alerted')
+  }
+}
+
 export function use(s) {
   if (s.ending || s.takeover || s.stumble) return
+  const action = interaction(s)
+  if (action) return interact(s, action)
   if (s.swimming) {
     if (s.player.x < diveLine) return s.notice('Swim toward the buoys to dive')
     s.diving = !s.diving
@@ -103,7 +155,7 @@ export function use(s) {
     return
   }
   const c = nearby(s)
-  if (!c) return s.notice('Move closer to a car')
+  if (!c) return s.notice('Move closer to a car or a house door')
   c.speed = 0
   if (c.driver) {
     const door = doorPoint(s, c)
@@ -152,10 +204,12 @@ function walk(s, keys, dt) {
   s.walking = false
   if (s.stumble) {
     s.forwardSpeed = s.sideSpeed = s.pace = 0
+    s.gaitForward = s.gaitSide = 0
+    s.sprinting = false
     return
   }
   p.yaw += (keys.turn || 0) * dt * 2.2
-  const speed = s.swimming ? (keys.sprint ? 3 : 1.85) : s.swing && !s.blaster ? 1.15 : keys.sprint ? 5.8 : 1.86
+  const speed = s.swimming ? (keys.sprint ? 3 : 1.85) : s.swing && !s.blaster ? 1.15 : keys.sprint || s.runMode ? 5.8 : 1.86
   const scale = speed / Math.max(1, Math.hypot(keys.side, keys.forward))
   const blend = 1 - Math.exp(-dt * (keys.forward || keys.side ? 10 : 16))
   s.forwardSpeed += (keys.forward * scale - s.forwardSpeed) * blend
@@ -170,6 +224,12 @@ function walk(s, keys, dt) {
     p[axis] = q[axis]
   }
   const travel = distance(start, p)
+  // Animate the part of the move that cleared obstacles. Blend the last few
+  // centimetres so stopping at a wall doesn't cut straight to a standing pose.
+  const { ahead, side } = relative(p, start)
+  const response = 1 - Math.exp(-dt * 24)
+  s.gaitForward += (ahead / dt - s.gaitForward) * response
+  s.gaitSide += (side / dt - s.gaitSide) * response
   s.pace = travel / dt
   s.walking = s.pace > .12
   s.sprinting = s.pace > 2.6 && !s.swimming
@@ -181,6 +241,7 @@ function beachHazards(s, dt) {
   s.swimming = !s.car && !s.takeover && p.x >= swimLine
   if (s.swimming) {
     s.blaster = false
+    s.runMode = false
     s.swing = s.guard = 0
   }
   if (!s.swimming || p.x < diveLine) s.diving = false
@@ -218,22 +279,35 @@ function roadImpact(s) {
 function drive(s, keys, dt) {
   const c = s.car, spec = models[c.type], v = Math.abs(c.speed)
   c.steer = approach(c.steer, keys.side, dt * (keys.side ? 4 : 6))
-  c.speed = approach(c.speed, keys.brake ? 0 : keys.forward * (keys.forward < 0 ? 13 : spec.top),
-    dt * (keys.brake ? 28 : !keys.forward ? 3.5 + v * .085 : c.speed * keys.forward < 0 ? 21 : spec.accel * (1 - .47 * v / spec.top)))
-  const yaw = c.yaw + c.steer * Math.sign(c.speed) * Math.min(v * .32, 2.12) * dt * (spec.grip || 1) * (keys.brake ? 1.35 : 1) / (1 + v * .023)
+  const slide = keys.brake && Math.abs(keys.side) > .15 && c.speed > 6
+  const top = c.fuel ? keys.forward < 0 ? 13 : spec.top : 5
+  c.speed = approach(c.speed, keys.brake ? 0 : keys.forward * top,
+    dt * (slide ? 5.2 : keys.brake ? 28 : !keys.forward ? 3.5 + v * .085 : c.speed * keys.forward < 0 ? 21 : spec.accel * (1 - .47 * v / spec.top)))
+  const turn = c.steer * Math.sign(c.speed) * Math.min(v * .32, 2.12) * dt * (spec.grip || 1) * (slide ? 1.5 : 1) / (1 + v * .023)
+  const yaw = c.yaw + turn
+  // Handbrake lets the body turn ahead of the direction of travel. Releasing
+  // it gradually restores rear grip without snapping the car to its heading.
+  c.slip = clamp((c.slip + (slide ? turn : 0)) * Math.exp(-dt * (slide ? 1.23 : 6)), -.96, .96)
   const q = { ...c, yaw }
-  Object.assign(q, offset(q, 0, c.speed * dt))
+  Object.assign(q, offset({ ...c, yaw: yaw - c.slip }, 0, c.speed * dt))
   const hit = vehicleHit(s, c, q)
   const side = occupied(s.plan, q)
   if (side || hit) {
     if (v > 5 && !c.impact) {
       s.shake = .24
+      crash(c, hit)
       if (hit) { hit.impact = 1.45; hit.speed = 0 }
-      c.impact = .55
     }
+    c.slip = 0
     c.speed *= -.19
   } else {
+    if (Math.abs(c.slip) > .14 && v > 4) {
+      const rear = spec.length / 2 - .9
+      for (const side of [-.86, .86]) s.skids.push({a: offset(c, side, -rear), b: offset(q, side, -rear), time: s.time})
+      if (s.skids.length > 440) s.skids.splice(0, s.skids.length - 440)
+    }
     c.x = q.x; c.z = q.z; c.yaw = yaw
+    c.fuel = Math.max(0, c.fuel - v * dt * (slide ? .08 : .025))
     c.wheel += c.speed * dt
   }
   Object.assign(s.player, { x: c.x, z: c.z, yaw: c.yaw })
@@ -319,6 +393,7 @@ function pursue(s, dt) {
     Object.assign(next, offset({ ...c, yaw: next.yaw }, 0, dt * c.speed))
     const hit = vehicleHit(s, c, next)
     if (hit || occupied(s.plan, next)) {
+      if (hit === s.car && s.car) crash(c, hit)
       c.speed = 0
       c.repath = 0
       if (hit === s.car && s.car) {
@@ -349,13 +424,22 @@ function pursue(s, dt) {
   }
 }
 
+// Equal substeps avoid a rounding remainder that is too small to move the
+// player, which used to reset walking speed on 50 and 100 ms frames.
+export function advanceFrame(s, keys, elapsed) {
+  const steps = Math.ceil(elapsed * 60)
+  for (let i = 0; i < steps; i++) tick(s, keys, elapsed / steps)
+}
+
 export function tick(s, keys, dt) {
+  if (dt <= 0) return
   if (s.ending) {
     s.countdown -= dt
     if (s.countdown <= 0) reset(s)
     return
   }
   s.time += dt
+  while (s.skids.length && s.time - s.skids[0].time > 8) s.skids.shift()
   for (const k of ['horn', 'messageTime', 'crimeDelay', 'shake', 'hurt', 'cooldown', 'draw', 'hitMarker', 'stumble', 'guard', 'hazardDelay']) s[k] = Math.max(0, s[k] - dt)
   for (const fx of s.bolts) fx.age += dt
   s.bolts = s.bolts.filter(fx => fx.age < .22)

@@ -2,16 +2,17 @@ import { T, PI, cos, sin, lamp, group, box, mesh, orb, plane, floor, rod, shade,
 import { X, Z, random, fires, shore, buoys, seaLevel, beachHeight } from './plan.js'
 import { green } from './traffic.js'
 import { bungalow, palm } from './home.js'
+import { waterfront } from './waterfront.js'
 
 function highrise(g, m, b, signs) {
+  if (b.style === 'villa') return
   const { x, z, w, d, h, style, shop, tint } = b
   const base = group(g, x, .15, z)
-  const villa = style === 'villa'
   const color = [0xe4d2b3, 0xf5ddc6, 0xc4e3d6, 0xec9d81, 0xf6f0d6][Math.floor(tint * 5)]
   const dark = 0x373539
   box(base, dark, 0, h * .5, 0, w - .04, h, d - .04)
-  box(base, villa ? 0xbb5735 : 0xf0e1c7, 0, h, 0, w + .75, .39, d + .75)
-  box(base, villa ? 0x853321 : 0x807e7c, 0, h + .35, 0, w * .72, .5, d * .74)
+  box(base, 0xf0e1c7, 0, h, 0, w + .75, .39, d + .75)
+  box(base, 0x807e7c, 0, h + .35, 0, w * .72, .5, d * .74)
   if (h > 23) {
     box(base, 0x778184, .8, h + 1.7, 0, 7, 3, 8)
     rod(base, 0x465362, [2, h, 1], [2, h + 7, 1], .12)
@@ -20,19 +21,6 @@ function highrise(g, m, b, signs) {
     const side = group(base)
     side.rotation.y = i * PI / 2
     const width = i % 2 ? d : w, edge = (i % 2 ? w : d) / 2
-    if (villa) {
-      tile(plane(side, m.stucco, 0, h / 2, edge, width, h), 4, 2, color)
-      box(side, dark, 0, 1.24, edge + .04, 1.35, 2.5, .12)
-      box(side, 0xd2b185, 0, 1.16, edge + .12, 1.13, 2.3, .12)
-      for (const s of [-1, 1]) {
-        box(side, 0xfef2d9, s * 3.2, 1.64, edge + .08, 2.58, 1.87, .17)
-        plane(side, m.shop3, s * 3.2, 1.64, edge + .18, 2.32, 1.61)
-        box(side, 0xeee1d4, s * 3.2, 1.64, edge + .2, .07, 1.67, .07)
-      }
-      if (h > 5) tile(plane(side, m.tower3, 0, 4.95, edge + .03, width, 3.2), 1, .25)
-      box(side, 0xdca988, 0, 3.05, edge + .21, width + .6, .25, 1.2)
-      continue
-    }
     tile(plane(side, m['shop' + shop], 0, 1.77, edge, width, 3.48), Math.round(width / 12), 1)
     if (h > 4) {
       tile(plane(side, m['tower' + style], 0, (h + 4) / 2, edge, width, h - 4), Math.round(width / 14), (h - 4) / 12.8, color)
@@ -250,8 +238,9 @@ export function city(scene, m, plan) {
   // Low concrete sea walls mark the ends of the drivable streets.
   for (const k of [-1, 1]) {
     box(roads, 0xadaca1, 0, .38, -18 + k * 228.6, 408, .94, .61)
-    if (k < 0) box(roads, 0xadaca1, -192.5, .34, -18, .64, .79, 457)
   }
+  for (const [a,b] of [[-246,-170],[-154,118],[134,210]]) box(roads,0xadaca1,-192.5,.34,(a+b)/2,.64,.79,b-a)
+  for (const b of plan.buildings) if (b.x < -192) highrise(roads,m,b,signs)
   scene.add(bake(roads))
   const neighborhoods = []
   for (const block of plan.blocks) {
@@ -267,10 +256,12 @@ export function city(scene, m, plan) {
   for (const t of plan.trees) palm(trees, m, t.x, t.z, t.height, 12 + Math.floor(rand() * 4))
   scene.add(bake(trees))
   bungalow(scene, m)
+  const animateBay = waterfront(scene,m,plan)
   const animateBeach = beach(scene, m)
   const animateFires = bonfires(scene)
   return s => {
     animateFires(s)
+    animateBay(s)
     for (const c of neighborhoods) c.chunk.visible = Math.hypot(c.x - s.player.x, c.z - s.player.z) < 244
     animateBeach(s.time)
     for (let i = 0; i < 2; i++) {

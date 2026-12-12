@@ -1,4 +1,4 @@
-import { X, Z, angle, clamp, distance, nearest, random, blocked } from './plan.js'
+import { X, Z, angle, clamp, distance, nearest, random, blocked, bayRoad, islands } from './plan.js'
 
 export const strideLength = speed => clamp(1.1 + .33 * speed, 1.32, 3.02)
 export function updateInjuries(person, dt) {
@@ -19,7 +19,38 @@ export const models = [
 ]
 export const colors = [0xf54c0a, 0xefe9d9, 0xb41218, 0x1753aa, 0x282a31, 0x146b69, 0x708497, 0xeaa30b, 0x472a52, 0x353f4b]
 export function vehicle(x, z, yaw, type, paint) {
-  return { x, z, yaw, type, paint: type === 3 ? 7 : paint, speed: 0, wheel: 0, steer: 0, impact: 0 }
+  return { x, z, yaw, type, paint: type === 3 ? 7 : paint, speed: 0, wheel: 0, steer: 0, impact: 0,
+    dents: null, fuel: 100, slip: 0 }
+}
+
+function dent(car, other, strength) {
+  let panel = car.speed >= 0 ? 'front' : 'rear', center = 0
+  if (other) {
+    // Project the closest point on the other vehicle into this car's frame.
+    const q = relative(car, other), half = models[other.type].length / 2
+    const point = offset(other, clamp(q.side,-1,1), clamp(q.ahead,-half,half))
+    const {side, ahead} = relative(point, car)
+    if (Math.abs(ahead) > Math.abs(side) * models[car.type].length / 2) {
+      panel = ahead > 0 ? 'front' : 'rear'
+      center = clamp(side, -.84, .84)
+    } else {
+      panel = side > 0 ? 'right' : 'left'
+      center = clamp(-ahead, -1.6, 1.6)
+    }
+  }
+  const old = car.dents?.[panel]
+  const total = (old?.amount || 0) + strength
+  if (old) center = (center * strength + old.center * old.amount) / total
+  car.dents = { ...car.dents, [panel]: { amount: Math.min(1, total), center } }
+}
+
+export function crash(car, other) {
+  if (car.impact || Math.abs(car.speed) <= 5) return
+  const closing = car.speed - (other ? other.speed * Math.cos(other.yaw - car.yaw) : 0)
+  const amount = clamp((Math.abs(closing) - 2) / 32, .16, 1)
+  dent(car, other, amount)
+  if (other) dent(other, car, amount)
+  car.impact = .55
 }
 export function relative(p, v) {
   const x = p.x - v.x, z = p.z - v.z, c = Math.cos(v.yaw), s = Math.sin(v.yaw)
@@ -154,6 +185,24 @@ export function populate(plan) {
     patrols.push(Object.assign(vehicle(x, z, yaw, 7, 4), {
       path, progress, cruise: 11, speed: 8, unit: patrols.length + 1, responding: false
     }))
+  }
+  // Use the two causeways as a loop, with walkers inside the bridge rails.
+  for (const cw of [true,false]) {
+    const circuitAroundBay = (inset,r) => circuit(bayRoad,islands[0].bridge,X[0]-bayRoad,
+      islands[1].bridge-islands[0].bridge,cw,inset,r)
+    const path = circuitAroundBay(cw ? 2.32 : -2.32,cw ? 4.3 : 8.9)
+    for (let k=0;k<5;k++) {
+      const progress = path.length*(k+.45)/5
+      const { x,z,yaw } = path.point(progress)
+      cars.push(Object.assign(vehicle(x,z,yaw,[1,8,3,5,2][k],cw ? 2 : 5),
+        {path,progress,driver:1+k,cruise:10+k*.45,speed:6}))
+    }
+    const sidewalk = circuitAroundBay(cw ? 6.6 : 7.33,1.4)
+    for (let k=0;k<10;k++) {
+      const progress = sidewalk.length*(k+rand())/10
+      people.push({...sidewalk.point(progress),path:sidewalk,progress,style:people.length%12,
+        speed:1.22+rand()*.49,phase:rand()*6,fall:0,alert:0})
+    }
   }
   // Keep junctions clear at startup so drivers can yield before entering.
   const placed = cars.filter(c => !c.path)

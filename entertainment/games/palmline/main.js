@@ -1,5 +1,5 @@
-import { newGame, tick, reset, use, startJob } from './game.js'
-import { clamp, roadPoint, distance } from './plan.js'
+import { newGame, advanceFrame, reset, use, startJob } from './game.js'
+import { clamp, roadPoint, distance, atlas, stations } from './plan.js'
 import { $, map, hud } from './hud.js'
 import { createView } from './render.js'
 import { switchMode, attack } from './action.js'
@@ -82,7 +82,7 @@ function menu(which) {
   $('#menu').hidden = !paused
   $('#atlas').hidden = which !== 'map'
   $('#instructions').hidden = which === 'map'
-  $('#title').textContent = which === 'map' ? 'Palm Heights' : 'Paused'
+  $('#title').textContent = which === 'map' ? 'Palmline Bay' : 'Paused'
   $('#return').hidden = !!state.stars
   if (which === 'map') map(state, true)
 }
@@ -92,6 +92,7 @@ function command(key) {
   if (key === 'KeyM') return menu(paused ? null : 'map')
   if (paused) return
   if (key === 'KeyE') use(state)
+  if (key === 'KeyR' && !state.car && !state.takeover && !state.swimming) state.runMode = !state.runMode
   if (key === 'KeyH') state.horn = .52
   if (key === 'KeyJ') startJob(state)
   if (key === 'KeyT') $('#light').classList.toggle('active', state.night = !state.night)
@@ -119,7 +120,7 @@ addEventListener('keyup', e => keys.delete(e.code))
 addEventListener('blur', clear)
 document.addEventListener('visibilitychange', () => { if (document.hidden && !paused && !state.ending) menu('pause') })
 document.addEventListener('pointerdown', audioStart)
-for (const [id, key] of Object.entries({ radar: 'KeyM', pause: 'KeyP', light: 'KeyT', sound: 'KeyF', interact: 'KeyE', mode: 'KeyG', strike: 'Space', camera: 'KeyV' })) {
+for (const [id, key] of Object.entries({ radar: 'KeyM', pause: 'KeyP', light: 'KeyT', sound: 'KeyF', interact: 'KeyE', run: 'KeyR', mode: 'KeyG', strike: 'Space', camera: 'KeyV' })) {
   $('#' + id).onclick = () => command(key)
 }
 $('#resume').onclick = () => menu(null)
@@ -127,9 +128,10 @@ $('#return').onclick = () => { if (!state.stars) reset(state); menu(null) }
 $('#job').onclick = () => { startJob(state); menu(null) }
 $('#atlas canvas').onclick = e => {
   const r = e.target.getBoundingClientRect()
-  const x = ((e.clientX - r.left) / r.width - .5) * 720 / 1.7
-  const z = ((e.clientY - r.top) / r.height - .5) * 820 / 1.7 - 18
-  state.target = { ...roadPoint({ x, z }), name: 'Waypoint' }
+  const x = ((e.clientX - r.left) / r.width - .5) * e.currentTarget.width / atlas.scale + atlas.x
+  const z = ((e.clientY - r.top) / r.height - .5) * e.currentTarget.height / atlas.scale + atlas.z
+  const gas = stations.find(f => distance({x,z},f)<12)
+  state.target = gas ? { ...gas, name: 'Tide Gas' } : { ...roadPoint({ x, z }), name: 'Waypoint' }
   menu(null)
 }
 el.onpointerdown = e => {
@@ -177,11 +179,7 @@ function advance(dt) {
     side: clamp(down('KeyD') - down('KeyA') + stickX + (state.car ? turn : 0), -1, 1),
     brake: down('Space'), sprint: down('ShiftLeft', 'ShiftRight'), turn
   }
-  while (dt > 0) {
-    const step = Math.min(dt, 1 / 60)
-    tick(state, input, step)
-    dt -= step
-  }
+  advanceFrame(state, input, dt)
   if (state.cash !== lastMoney) {
     lastMoney = state.cash
     try { localStorage.setItem(saveKey, JSON.stringify({ cash: state.cash, jobs: state.jobs })) } catch {}

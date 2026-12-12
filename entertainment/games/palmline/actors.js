@@ -5,6 +5,7 @@ import { coupe } from '../reef-rover/coupe.js'
 import { buildCar, wheel, red, blue, plate } from './bodywork.js'
 import { walker, peopleModels, passenger } from './people.js'
 import { punchPose } from './action.js'
+import { crumple, tireTracks } from './damage.js'
 
 function pulseGlove() {
   const g = new T.Group(), light = lamp(0x25ffed)
@@ -39,6 +40,8 @@ export function actors(scene, camera, m) {
   const up = new T.Vector3(0, 1, 0)
   // The personal coupe uses the detailed curved body and running gear shared with Reef Rover.
   const personal = coupe()
+  const tracks = tireTracks(scene)
+  personal.deform = crumple(personal.getObjectByName('bodywork'), models[0].length)
   const tag = plate.clone()
   tag.vertexColors = false
   personal.getObjectByName('plate').material = tag
@@ -69,6 +72,7 @@ export function actors(scene, camera, m) {
       paints.set(key, mat)
     }
     shell.children[paintIndex].material = paints.get(key)
+    node.deform = crumple(shell, models[c.type].length)
     const driver = put(node, passenger(walkers[c.unit ? 12 : c.driver || 13]), -.39, models[c.type].height - .867, 0)
     const beacons = group(node)
     const covers = group(node)
@@ -114,15 +118,16 @@ export function actors(scene, camera, m) {
     return node
   }
   return (s, third) => {
+    tracks(s)
     const p = s.player
     avatar.visible = third
     if (third) {
       avatar.position.set(p.x, ground(p.x, p.z) + .018 - 2.18*s.depth, p.z)
       avatar.rotation.y = -p.yaw
-      const moving = Math.hypot(s.forwardSpeed, s.sideSpeed) || 1
+      const moving = Math.hypot(s.gaitForward, s.gaitSide)
       const fall = s.ending === 'WASTED' ? Math.max(s.stumble * 2.87, 1.7 * clamp((3.8 - s.countdown) * 1.7, 0, 1)) : s.stumble * 2.87
-      avatar.animate({ idle: !s.walking, phase: s.stride, pace: s.pace, swimming: s.swimming,
-        forward: s.forwardSpeed / moving, sideways: s.sideSpeed / moving,
+      avatar.animate({ idle: moving < .01, phase: s.stride, pace: moving, swimming: s.swimming,
+        forward: s.gaitForward / (moving || 1), sideways: s.gaitSide / (moving || 1),
         fall, aim: s.blaster, pitch: s.pitch, draw: s.draw, swing: s.swing, side: s.side, guard: s.guard }, s.time)
       glove.visible = s.blaster
     }
@@ -171,7 +176,10 @@ export function actors(scene, camera, m) {
       model.position.set(c.x, ground(c.x, c.z) + .013, c.z)
       model.rotation.y = -c.yaw
       if (human) model.animate(c, s.time)
-      else model.animate(s, d)
+      else {
+        model.deform(c.dents)
+        model.animate(s, d)
+      }
       if (c.responding && d < closest) {
         closest = d
         siren.position.set(c.x, 2.16, c.z)
@@ -187,6 +195,7 @@ export function actors(scene, camera, m) {
       headlamp.target.position.set(c.x + sin(c.yaw) * 13, .1, c.z - cos(c.yaw) * 13)
     }
     for (const [item, model] of items) if (!visible.has(item)) {
+      model.deform?.(null)
       scene.remove(model)
       items.delete(item)
     }

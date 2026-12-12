@@ -103,7 +103,7 @@ export async function createView(el, state) {
         camera.rotateZ(c.steer * Math.min(speed * .0016, .034))
       }
     } else {
-      const bob = s.walking && !s.takeover && !s.swimming ? -cos(s.stride*2) * (foot.third ? .009 : .021) : 0
+      const bob = foot.third || s.takeover || s.swimming ? 0 : -cos(s.stride*2) * .016 * clamp(s.pace / 1.86, 0, 1)
       camera.position.set(foot.x, foot.y + bob + (foot.third ? 0 : -.76 * sin(PI * s.stumble / 1.18)), foot.z)
       if (foot.third && !s.blaster) pitch -= s.swimming ? .19 : .058
       if (s.ending === 'WASTED') pitch -= .211 * clamp(3.8 - s.countdown, 0, 1)

@@ -212,18 +212,23 @@ function stepPose(limb, cycle, pace, height, forward, sideways, guard, fall) {
   const phase = (cycle + (sign === 1 ? 0 : .5)) % 1
   const u = unit((phase - contact) / (1 - contact))
   const length = strideLength(pace) * contact
-  const sweep = u ? u * u * (3 - 2 * u) - .5 : .5 - phase / contact
+  // Match foot speed at toe-off and heel strike across the phase boundary.
+  const sweep = u ? u*u*(3 - 2*u) - .5 - u*(1-u)*(1-2*u)*(1-contact)/contact : .5 - phase/contact
   const reach = sweep * length * move
-  const lift = sin(u*PI) * (.129 + .275*run) * (1 + .42*cos(u*PI)) * move
+  const lift = sin(u*PI)**2 * (.129 + .275*run) * (1 + .42*cos(u*PI)) * move
   const forwardOffset = forward * reach + sign * (.057 + .121*guard) * (1 - move)
-  const sideOffset = sideways * reach + sign * (.036 + .041*guard)
+  // Use a wider stance and a shorter sideways step so neither foot crosses
+  // through the other one, even when reversing the stick diagonally.
+  const width = .036 + .041*guard + .102*Math.abs(sideways)*move
+  const sideOffset = sign * width + (.036 + .1*Math.abs(sideways)) * clamp(2*sweep, -1, 1) * sideways * move
   const y = height - .084 - lift
   const distance = clamp(Math.hypot(forwardOffset, sideOffset, y), .15, .866)
   const flex = Math.acos(distance / .866)
-  const pitch = Math.atan2(forwardOffset, y) + flex
+  const pitch = Math.atan2(forwardOffset, Math.hypot(y, sideOffset)) + flex
   leg.rotation.set(mix(pitch, .19 * sign, fall), 0, mix(Math.atan2(sideOffset, y), sign * .17, fall), 'ZXY')
   shin.rotation.x = mix(-2 * flex, -.16, fall)
-  foot.rotation.x = mix(2 * flex - pitch - sin(u * PI * 1.27) * (.32 + .55*run) * move, -.31, fall)
+  const roll = sin(u*PI) * cos(u*PI*.68) * (.43 + .61*run) * move
+  foot.rotation.x = mix(2 * flex - pitch - roll, -.31, fall)
   foot.rotation.z = -leg.rotation.z * (1 - fall)
   foot.rotation.y = -.094 * sign
 }
@@ -257,7 +262,7 @@ export function walker(parts) {
     const { extend, load } = punchPose(p.aim ? 0 : p.swing || 0)
     const drive = extend - .47 * load
     const twist = (p.side || 1) * drive
-    const height = .93 - move * (.042 + .043*cos(phase*2 - run*1.42)) - guard * .037
+    const height = .93 - move * (.055 + .034*cos(phase*2 - run*1.42)) - guard * .037
     shadow.visible = !p.swimming
     body.position.set(.035*sway, mix(height, .183, fall), -.118*drive + .09*recoil)
     if (p.exit < .5) body.position.y -= .35*(1 - p.exit*2)

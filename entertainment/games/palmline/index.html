@@ -30,6 +30,7 @@
   <div id="reticle" hidden></div>
   <div id="hitDirection" hidden></div>
   <div id="onfoot">
+    <button id="run" title="Toggle running (R) or hold Shift" aria-pressed="false"><kbd>R</kbd><span>Run</span></button>
     <button id="mode" title="Switch between blaster and fists (G)"><kbd>G</kbd><span>Blaster</span></button>
     <button id="strike" title="Use selected action (Space)"><kbd>Space</kbd><span>Punch</span></button>
   </div>
@@ -41,7 +42,7 @@
   <div id="place"><b id="street"></b><small id="district"></small></div>
   <div id="hints"></div>
   <div id="action"></div>
-  <div id="speed" hidden><span id="model"></span><div><b></b> MPH</div><i></i></div>
+  <div id="speed" hidden><div id="condition"></div><span id="model"></span><div><b></b> MPH</div><i></i><small id="fuel"></small></div>
   <div id="touch">
     <div id="stick"><i></i></div>
     <button id="interact">E</button>
@@ -55,18 +56,20 @@
   <div id="panel">
     <h1 id="title">Paused</h1>
     <div id="instructions">
-      <p>Press <b>E</b> near your car. Gold <b>S</b> markers show your two supercars on Sunset Row. Crashes are safe for drivers. Theft, attacks and hitting pedestrians bring police.</p>
+      <p>Gold <b>S</b> marks your supercars. Hold the brake while steering at speed to drift. Crashes dent cars. Stop between the pumps at a blue <b>G</b> and press <b>E</b> to refuel and repair.</p>
+      <p>Press <b>E</b> at a villa door, beside cash on a desk or near a fallen pedestrian. Break-ins, theft and attacks alert police.</p>
       <p>On foot, watch for traffic, police fire and beach fires. Swim toward the buoys on Ocean Beach and use <b>E</b> to dive or surface. Come up before your air runs out.</p>
       <div class="rows">
         <span>Walk / drive</span><b>W A S D</b><span>Look around</span><b>Drag / ← →</b>
         <span>Run / handbrake</span><b>Shift / Space</b><span>Enter / take / exit</span><b>E</b>
+        <span>Toggle running</span><b>R</b>
         <span>Camera / horn</span><b>V / H</b><span>Map / courier job</span><b>M / J</b>
         <span>Blaster / fists</span><b>G</b><span>Fire or punch</span><b>Space</b>
         <span>Night / sound</span><b>T / F</b><span>Pause</span><b>P / Esc</b>
       </div>
-      <p class="mobile">Drag to look around. Walk or steer with the stick. Tap the camera icon to change views. Use Blaster or Fists to switch actions. Tap the radar for routes.</p>
+      <p class="mobile">Drag to look around. Move or steer with the stick. Tap Run to sprint and Walk to slow down. Tap the camera icon to change views. Use Blaster or Fists to switch actions. Tap the radar for routes.</p>
     </div>
-    <div id="atlas" hidden><canvas width="720" height="820" aria-label="Choose a waypoint"></canvas><p>Tap a street for directions. Gold S marks your supercars. Orange dots mark beach fires.</p></div>
+    <div id="atlas" hidden><canvas width="720" height="650" aria-label="Choose a waypoint"></canvas><p>Tap a street or a gas station for directions. Blue G marks fuel and repairs, gold S marks supercars and small gold dots mark villa doors.</p></div>
     <div id="buttons">
       <button id="resume">Resume</button>
       <button id="job">Courier run · $350</button>

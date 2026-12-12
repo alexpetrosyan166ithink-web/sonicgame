@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { X, Z, distance, blocked, home, sites, route, fires, shore, buoys } from './plan.js'
-import { tick, use, nearby, newGame, startJob } from './game.js'
+import { X, Z, distance, blocked, home, sites, route, fires, shore, buoys, islands, stations, bayRoad } from './plan.js'
+import { advanceFrame, tick, use, nearby, newGame, startJob, interaction, reset } from './game.js'
 import { green, offset, occupied, overlaps, vehicle, vehicleHit, models } from './traffic.js'
 import { attack, footCamera, switchMode } from './action.js'
 
@@ -30,9 +30,10 @@ test('front door is walkable and driveway clears the walls', () => {
 })
 test('ambient traffic, junctions, walkers and buildings', () => {
   const s = newGame()
-  assert.equal(s.people.length, 120)
-  assert.equal(s.cars.length, 175)
-  assert.equal(s.cars.filter(c => c.driver).length, 84)
+  assert.equal(s.people.length, 140)
+  assert.equal(s.cars.length, 185)
+  assert.equal(s.cars.filter(c => c.driver).length, 94)
+  assert.ok(s.people.some(p => p.x < -192) && s.cars.some(c => c.driver && c.x < -192))
   assert.equal(new Set(s.cars.map(c => c.type)).size, 9)
   assert.ok(s.plan.buildings.length > 80 && s.plan.trees.length > 300)
   assert.equal(green(1, true), true)
@@ -350,4 +351,99 @@ test('a displaced driver retreats after flinching and cannot walk through the pl
   const before = distance(s.player,person)
   run(s, .92)
   assert.ok(distance(s.player,person) > before + 1 && person.x > s.player.x)
+})
+
+test('walking never drops to idle on uneven, 50 ms and 100 ms frames', () => {
+  const s = newGame()
+  s.cars = []; s.people = []; s.patrols = []
+  const input = {forward:1, side:0}
+  advanceFrame(s,input,.6)
+  for (let i=0;i<22;i++) {
+    const before = s.stride
+    advanceFrame(s,input,[.05,.1,.0167,.0333,.0667,.050001][i%6])
+    assert.ok(s.walking && s.pace > 1.84 && s.pace < 1.87 && s.stride > before)
+    assert.ok(s.gaitForward > 1.82)
+  }
+  s.runMode = true
+  advanceFrame(s,input,.5)
+  assert.ok(s.sprinting && s.pace > 5.6)
+  s.runMode = false
+  advanceFrame(s,input,.55)
+  assert.ok(s.walking && !s.sprinting && s.pace < 2)
+})
+
+test('drifting carries momentum sideways, leaves tracks and regains grip', () => {
+  const s = newGame()
+  s.car = s.own
+  s.cars = [s.car]; s.people = []; s.patrols = []
+  Object.assign(s.car,{x:36,z:0,yaw:0,speed:22})
+  run(s,.43,{side:1,brake:true})
+  assert.ok(s.car.yaw > .55 && s.car.slip > .3 && s.skids.length>2)
+  assert.ok(s.car.speed>18 && s.car.x<38 && s.car.fuel < 100)
+  run(s,.55)
+  assert.ok(Math.abs(s.car.slip)<.045)
+})
+
+test('front, rear and side dents persist, stations repair and refuel', () => {
+  const s = newGame(), v = s.own
+  const obstacle = vehicle(36,-5,Math.PI/2,1,2)
+  s.car = v
+  s.people = []; s.patrols = []; s.cars = [v,obstacle]
+  Object.assign(v,{x:36,z:0,yaw:0,speed:28})
+  run(s,.14)
+  assert.ok(v.dents.front.amount>.5 && obstacle.dents.right)
+  assert.equal(s.stars,0)
+  assert.equal(s.health,100)
+  run(s,.7,{brake:true})
+  Object.assign(v,{x:36,z:-243,yaw:Math.PI,speed:-12})
+  run(s,.2)
+  assert.ok(v.dents.rear && v.dents.front)
+  Object.assign(v,stations[0],{speed:0,fuel:49})
+  run(s,.03)
+  assert.equal(interaction(s).kind,'service')
+  use(s)
+  assert.ok(!v.dents && v.fuel===100 && s.cash<1250 && s.car===v)
+  assert.ok(obstacle.dents)
+  use(s)
+  assert.equal(s.car,null)
+})
+
+test('houses have working doors and cash that pays once, even after returning home', () => {
+  const s = newGame(), h = s.plan.houses.find(v=>v.x===16 && v.z===0)
+  s.patrols = []; s.people = []
+  Object.assign(s.player,{x:h.x,z:h.z-6.6,yaw:Math.PI})
+  assert.ok(blocked(s.plan,h.door.x,h.door.z,.3,false))
+  assert.equal(interaction(s).kind,'door')
+  use(s)
+  assert.ok(s.stars && !blocked(s.plan,h.door.x,h.door.z,.3,false))
+  assert.ok(blocked(s.plan,h.door.x,h.door.z,.3,true))
+  run(s,4,{forward:1})
+  assert.equal(interaction(s).kind,'cash')
+  use(s)
+  assert.equal(s.cash,1250+h.cash)
+  assert.equal(interaction(s),null)
+  reset(s)
+  assert.ok(!h.door.open && s.collected.has(h.id))
+})
+
+test('a downed civilian has one wallet and picking it up raises stars', () => {
+  const s = newGame(), p = s.people[0]
+  Object.assign(p,offset(s.player,0,1),{fall:2})
+  assert.equal(interaction(s).kind,'wallet')
+  use(s)
+  const cash = s.cash
+  assert.ok(cash>1250 && s.stars===1 && p.looted)
+  use(s)
+  assert.equal(s.cash,cash)
+})
+
+test('both causeways and the road between islands are drivable and routed', () => {
+  const s = newGame()
+  for (const island of islands) {
+    for (let x=-180;x>=bayRoad;x--) assert.equal(occupied(s.plan,{x,z:island.bridge,yaw:-Math.PI/2,type:4}),false)
+    assert.ok(route(home,island).some(p=>p.x===-180 && p.z===island.bridge))
+    assert.ok(route(island,home).some(p=>p.x===-180 && p.z===island.bridge))
+  }
+  for (let z=-162;z<126;z++) assert.equal(occupied(s.plan,{x:bayRoad,z,yaw:0,type:1}),false)
+  assert.ok(blocked(s.plan,-210,0,.3,false))
 })

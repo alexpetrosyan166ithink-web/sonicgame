@@ -24,7 +24,7 @@ function entry(x, z, dx, dz, w, d) {
 export function clearFraction(plan, a, b, padding = 0) {
   let t = 1
   for (const wall of plan.walls) {
-    if (wall.type === 'houseCar' || wall.type === 'furniture' || wall.type === 'fence') continue
+    if (wall.open || wall.type === 'houseCar' || wall.type === 'furniture' || wall.type === 'fence') continue
     t = Math.min(t, entry(a.x - wall.x, a.z - wall.z, b.x - a.x, b.z - a.z, wall.w + padding, wall.d + padding))
   }
   return t
@@ -44,7 +44,8 @@ export function footCamera(s) {
   if (t * back < .87) return { ...p, y: eye, third: false }
   let y = eye + clamp((.28 - back * Math.sin(s.pitch)) * t, -.93, 2.7)
   if (s.swimming) y = Math.max(ground(dest.x, dest.z) + .25 - 2.18 * s.depth, seaLevel + 1.25 - 2.45 * s.depth)
-  const inside = Math.abs(p.x) < 4.9 && Math.abs(p.z) < 4.4
+  const inside = Math.abs(p.x) < 4.9 && Math.abs(p.z) < 4.4 ||
+    s.plan.houses.some(h => Math.abs(h.x-p.x)<6.1 && Math.abs(h.z-p.z)<5.15)
   return { x: p.x + (dest.x - p.x) * t, z: p.z + (dest.z - p.z) * t,
     y: inside ? Math.min(2.81, y) : y, yaw: p.yaw, third: true }
 }

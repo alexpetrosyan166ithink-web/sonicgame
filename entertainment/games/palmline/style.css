@@ -31,6 +31,7 @@ svg{display:block;width:1.4em;fill:none;stroke:currentColor;stroke-width:1.8;str
 #onfoot button{display:flex;align-items:center;gap:8px;border:1px solid #ffffff45;background:#12161ed9;border-radius:8px;padding:8px 12px;font-size:14px}
 #onfoot kbd{padding:3px 6px;font-size:11px;color:var(--gold)}
 #onfoot button:hover,#onfoot button:active{background:#263440;color:var(--gold)}
+#onfoot #run[aria-pressed=true]{background:var(--gold);color:#171a20;text-shadow:none}
 #reticle,#hitDirection{left:50%;top:50%;width:15px;height:15px;margin:-7.5px;border:2px solid #f8ffff;border-radius:50%;box-shadow:0 0 3px #121622}
 #reticle:before{content:'';position:absolute;inset:4px;border-radius:50%;background:#61fff4}
 #reticle.hit{border-color:var(--gold);transform:scale(1.6)}
@@ -55,6 +56,9 @@ kbd{padding:5px 8px;border-radius:5px;background:#11131dcc;border:1px solid #fff
 #action kbd{margin-right:9px;color:#1c1813;background:var(--gold);border:0;text-shadow:none}
 #speed{right:var(--edge);bottom:calc(var(--edge) + 55px);text-align:right;min-width:146px;letter-spacing:2px}
 #speed b{font:italic 1000 54px/1.03 Arial;letter-spacing:-3px}
+#speed small,#condition{font-size:12px;letter-spacing:1px;color:#abffed;text-transform:uppercase}
+#condition{color:#ffd382;max-width:230px;margin-left:auto}
+#condition:not(:empty){background:#401d1cc9;border-radius:5px;padding:5px 8px;margin-bottom:6px}
 #speed i{display:block;height:4px;margin-top:6px;background:linear-gradient(to right,var(--gold) var(--speed),#fff4 var(--speed))}
 #menu,#loading,#ending{display:flex;flex-flow:column;align-items:center;justify-content:center;background:#0b0f18b3;backdrop-filter:blur(9px)}
 #loading{gap:20px;background:#101a24}
@@ -68,7 +72,7 @@ p{font-size:14px;line-height:1.5;color:#cad0d6;font-weight:normal}
 #buttons{margin-top:16px}
 #buttons>*{text-align:center;background:#ffffff14;padding:12px 6px;border-radius:6px;font-size:14px}
 #buttons #resume,#buttons>*:hover{color:#111821;background:var(--gold)}
-#atlas canvas{display:block;margin:9px auto 0;width:min(100%,49dvh);cursor:crosshair}
+#atlas canvas{display:block;margin:9px auto 0;width:min(100%,61dvh);cursor:crosshair}
 #atlas p{text-align:center;margin:6px 0}
 #ending{backdrop-filter:none;gap:15px;background:linear-gradient(transparent 28%,#141216b5 49%,transparent 72%)}
 #ending strong{font:italic 1000 12vw/.93 'Arial Black',Arial;letter-spacing:-.05em;color:#fc4739;text-shadow:0 .05em .12em #0006;animation:impact .36s ease-out}
@@ -81,6 +85,7 @@ p{font-size:14px;line-height:1.5;color:#cad0d6;font-weight:normal}
  #onfoot{bottom:23px;right:104px;flex-direction:column-reverse;gap:9px}
  #onfoot button{border-radius:50%;height:67px;width:67px;justify-content:center;font-size:13px}
  #onfoot kbd{display:none}
+ #onfoot #run{position:absolute;right:-76px;bottom:1px}
  #touch{inset:0}
  #hints,#place,.rows{display:none}
  #stick,#touch button{position:absolute;bottom:24px}
@@ -110,6 +115,7 @@ p{font-size:14px;line-height:1.5;color:#cad0d6;font-weight:normal}
  #touch #reverse,#touch #brake{right:83px}
  #touch #interact,#touch #brake{bottom:78px}
  #onfoot{right:83px;bottom:14px}
+ #onfoot #run{right:-64px;bottom:0}
  #onfoot button{width:55px;height:55px;font-size:12px}
  #speed{right:149px;bottom:10px;transform:scale(.58)}
  #action{bottom:9%;padding:9px}
