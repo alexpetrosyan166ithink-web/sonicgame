@@ -1,0 +1,129 @@
+import {paints,region,species} from './catalog.js';
+export const saveKey='reef-rover-v1';
+export const gear={
+ bottle:['Spare refill','Automatically refills your bottle. Carry up to 5.',25,'air'],
+ air:['Standard air bottle','60 seconds of air • 30 seconds per refill.',0,'air'],
+ steel:['Steel air bottle','75 seconds of air • 38 seconds per refill.',75,'air'],
+ tank:['Carbon air bottle','90 seconds of air • 45 seconds per refill.',160,'air'],
+ rod:['Wooden rod','Cast from your sub up to 5 m away.',0,'rod'],
+ metal:['Metal rod','Upgrade the wooden rod to reach 9 m.',85,'rod'],
+ pro:['Carbon rod','Upgrade the metal rod to reach 16 m.',165,'rod'],
+ fins:['Swift fins','Swim 50% faster outside the sub.',95,'mask'],
+ sack:['Big sack','Carry up to 24 fish instead of 8.',110,'sack'],
+ sonar:['Treasure sonar','Shows the direction to the closest unopened chest.',155,'gem']
+};
+export function day(date=new Date()){
+ return Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000;
+}
+const pools=[
+ [['fish',20,'Scan 20 fish'],['coral',4,'Scan 4 corals'],['shark',3,'Meet 3 sharks'],['species',7,'Scan 7 different species']],
+ [['cave',1,'Enter a sea cave'],['distance',80,'Travel 80 m underwater'],['wreck',1,'Search a shipwreck'],['swim',30,'Swim 30 m as a diver'],['depth',1,'Reach a depth of 18 m']],
+ [['play',3,'Play with fish 3 times'],['meal',1,'Share a dinner with friends'],['catch',2,'Catch 2 fish'],['sharkPlay',1,'Play with a shark']]
+];
+export function tasks(s,d=day()){
+ if(s.daily?.date!==d)s.daily={date:d,counts:{},claimed:[],kinds:[]};
+ return pools.map((pool,i)=>{
+  const [key,total,title]=pool[(d+i)%pool.length];
+  const done=Math.min(s.daily.counts[key]||0,total);
+  return {key,total,title,done,claimed:s.daily.claimed.includes(key),cash:[70,50,65][i],gems:[3,2,3][i]};
+ });
+}
+export function count(s,key,n=1){
+ tasks(s);
+ s.daily.counts[key]=(s.daily.counts[key]||0)+n;
+}
+export function claim(s,key){
+ let q=tasks(s).find(t=>t.key===key);
+ if(!q||q.done<q.total||q.claimed)return;
+ s.daily.claimed.push(key);s.money+=q.cash;s.gems+=q.gems;
+ return q;
+}
+export function newGame(){
+ return {zone:'A',zones:['A'],hours:8,home:true,floor:0,room:'Lounge',days:1,muted:false,money:0,gems:0,seen:{},sack:[],tankFish:{},meal:null,meals:0,bonds:[0,0],
+  gear:{bottle:0,rod:1,air:1},air:60,paint:0,paints:[0],toy:'ring',chests:{},wrecks:{},pos:{x:0,y:5.09,dir:1,diving:false,cave:false}};
+}
+export function load(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(saveKey));
+  if(saved&&region(saved.zone)&&saved.pos&&saved.gear){
+   if(saved.hours>=19)saved.home=true;
+   return {...newGame(),...saved,gear:{...saved.gear}};
+  }
+ }catch{}
+ return newGame();
+}
+export const capacity=s=>s.gear.sack?24:8;
+export const maxAir=s=>s.gear.tank?90:s.gear.steel?75:60;
+export const reach=s=>s.gear.pro?16:s.gear.metal?9:s.gear.rod?5:0;
+export const paths=[['rod','metal','pro'],['air','steel','tank']];
+export function purchase(s,id){
+ if(id==='bottle'&&s.gear.bottle>=5)return false;
+ let product=gear[id];
+ if(!product||s.gear[id]&&id!=='bottle'||s.money<product[2])return false;
+ const path=paths.find(path=>path.includes(id));
+ if(path){
+  const old=path[path.indexOf(id)-1];
+  if(!s.gear[old])return false;
+  delete s.gear[old];
+ }
+ s.money-=product[2];s.gear[id]=(s.gear[id]||0)+1;
+ if(id==='tank'||id==='steel')s.air+=15;
+ return true;
+}
+export function paint(s,i){
+ if(!paints[i])return false;
+ if(!s.paints.includes(i)){
+  if(s.gems<paints[i][2])return false;
+  s.gems-=paints[i][2];s.paints.push(i);
+ }
+ s.paint=i;return true;
+}
+export function unlock(s,id){
+ const site=region(id);
+ if(s.hours>=19||!site)return false;
+ if(!s.zones.includes(id)){
+  if(s.money<site.cost)return false;
+  s.money-=site.cost;s.zones.push(id);
+ }
+ return true;
+}
+export function breathe(s,dt){
+ s.air-=dt;
+ if(s.air>0)return;
+ if(s.gear.bottle>0){s.gear.bottle--;s.air+=Math.round(maxAir(s)/2);return 'bottle'}
+ s.air=maxAir(s);s.pos.diving=false;s.home=true;s.room='Lounge';s.floor=0;return 'home';
+}
+export function discover(s,f){
+ if(f.scanned)return 0;
+ f.scanned=true;
+ const k=f.s.id;
+ const cash=s.seen[k]?Math.ceil(f.s.value*.48):f.s.value;
+ s.money+=cash;
+ s.seen[k]={weight:f.weight,site:s.zone,visits:(s.seen[k]?.visits||0)+1};
+ count(s,f.s.kind.toLowerCase());
+ if(!s.daily.kinds.includes(k)){
+  s.daily.kinds.push(k);count(s,'species');
+ }
+ return cash;
+}
+export function catchFish(s,f){
+ if(f.s.shape!=='catch'||s.sack.length>=capacity(s))return false;
+ s.sack.push({id:f.s.id,weight:f.weight});count(s,'catch');return true;
+}
+export function keep(s,i){
+ const item=s.sack[i];
+ if(!s.home||!item||s.tankFish[item.id])return false;
+ s.tankFish[item.id]=item.weight;s.sack.splice(i,1);return true;
+}
+export function cook(s,i,recipe){
+ if(!s.home||s.meal||!s.sack[i]||!species[s.sack[i].id])return false;
+ s.meal={fish:s.sack.splice(i,1)[0].id,recipe};return true;
+}
+export function eat(s){
+ if(!s.home||!s.meal)return false;
+ s.meal=null;s.meals++;s.bonds=s.bonds.map(v=>v+1);count(s,'meal');return true;
+}
+export function sleep(s){
+ if(!s.home)return;
+ s.hours=7;s.days++;s.air=maxAir(s);s.chests={};s.wrecks={};s.pos.diving=false;
+}

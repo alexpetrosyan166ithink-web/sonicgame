@@ -12,6 +12,7 @@ A pyramid-structured web portal featuring retro arcade games and interactive edu
 ```
 Home (alexgames.am)
 ├── Entertainment (/entertainment/)
+│   ├── Reef Rover 3D       (/entertainment/games/reef-rover/)
 │   ├── Sonic Runner 3D    (/entertainment/games/sonic/)
 │   ├── Mario Adventure    (/entertainment/games/mario/)
 │   ├── Snake Classic      (/entertainment/games/snake/)
@@ -44,6 +45,11 @@ Home (alexgames.am)
 ---
 
 ## Entertainment - Retro Arcade Games
+
+### Reef Rover 3D
+Explore five dive sites and discover 50 kinds of fish, sharks and corals. Start in the island lounge, choose **Dive in** and tap wildlife to scan it. Use the gear shop, find treasure in caves and wrecks, and bring your catch to the aquarium or kitchen. Progress saves locally in the current browser.
+
+Use a landscape touchscreen or steer with WASD or the arrow keys. E scans, Q switches between swimming and piloting, B opens your bag, and P pauses. See the [game notes](entertainment/games/reef-rover/README.md) for testing and credits.
 
 ### Sonic Runner 3D
 3D endless runner powered by Three.js with 15 zones, 6 weapons, 6 skins, and a shop system.

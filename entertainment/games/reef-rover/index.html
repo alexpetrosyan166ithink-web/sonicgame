@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#042846">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Reef Rover 3D • Alex Games</title>
+<meta name="description" content="Pilot a yellow submarine, discover 50 kinds of fish, sharks and corals, and swim through sunlit caves in five oceans and seas. Play Reef Rover 3D for free.">
+<link rel="canonical" href="https://alexgames.am/entertainment/games/reef-rover/">
+<link rel="icon" href="../../../assets/images/favicon.png">
+<link rel="preload" as="image" crossorigin href="art/reef.webp">
+<link rel="preload" as="font" type="font/woff2" href="vendor/nunito-900.woff2" crossorigin>
+<link rel="stylesheet" href="game.css">
+</head>
+<body>
+<main id="game">
+  <canvas id="sea" aria-label="Reef Rover 3D. Steer with the arrow keys or joystick. Tap a fish or coral to scan."></canvas>
+  <div id="hud">
+    <div id="brand">Reef <span>Rover</span> <em>3D</em></div>
+    <button id="region" class="glass" data-go="oceans" aria-label="Oceans and seas"><i data-icon="world"></i><span id="location"></span><i data-icon="down"></i></button>
+    <button id="time" data-go="pause" class="glass"></button><div id="depth"><span></span><i data-icon="wave"></i><b id="meter">12 m</b><span></span></div>
+    <div id="wallet">
+      <button class="glass funds" data-go="oceans" title="Spend dollars on new dive sites"><i data-icon="coin"></i><b id="money">0</b></button>
+      <button class="glass funds" data-go="paint" title="Spend diamonds on sub colors"><i data-icon="gem"></i><b id="gems">0</b></button>
+      <button id="audio" data-go="sound" class="glass round" aria-label="Sound"></button>
+      <button data-go="pause" class="glass round" aria-label="Pause"><i data-icon="pause"></i></button>
+    </div>
+    <button id="store" class="glass" data-go="shop" aria-label="Shop"><i data-icon="shop"></i>Shop</button>
+    <div id="air" class="glass" hidden></div><div id="roomLabels"></div>
+    <div id="focus" hidden><span id="name"></span><div></div><div></div><div></div><div></div></div>
+    <div id="tip" hidden></div>
+    <button id="place" class="glass" hidden></button>
+    <div id="pad" aria-label="Steer"><span></span><span></span><span></span><span></span><div></div></div>
+    <nav>
+      <button data-go="index" class="glass"><i data-icon="book"></i>Index</button>
+      <button data-go="quests" class="glass"><i data-icon="scroll"></i>Quests<span id="dot" hidden>!</span></button>
+      <button data-go="bag" class="glass"><i data-icon="bag"></i>Bag</button>
+      <button data-go="home" class="glass"><i data-icon="house"></i>Home</button>
+    </nav>
+    <div id="indoors"><button id="use" class="glass" data-go="use"></button><button id="launch" data-go="launch"></button></div>
+    <div id="tools">
+      <button class="glass act" data-go="play" hidden aria-label="Use toy"></button>
+      <button class="glass act" data-go="dive" aria-label="Dive"></button>
+      <button class="act" id="scan" data-go="scan"><i data-icon="scan"></i>Scan<kbd>E</kbd></button>
+    </div>
+  </div>
+  <section id="overlay" role="dialog" aria-modal="true" aria-labelledby="heading" hidden></section>
+  <div id="toast" role="status" hidden></div>
+  <section id="load"><i data-icon="sub"></i><h1>Reef Rover <em>3D</em></h1><p>Preparing your dive…</p></section>
+  <div id="rotate"><i data-icon="rotate"></i><h2>Turn your device sideways</h2><p>Reef Rover 3D plays in landscape.</p></div>
+</main>
+<script type="module" src="game.js"></script>
+</body>
+</html>
