@@ -65,13 +65,24 @@ kbd{position:absolute;border-radius:.37em;background:#05294f;border:1px solid #a
 #name,#tip,#toast{position:absolute;left:50%;translate:-50% 0;white-space:nowrap;padding:.48em .91em;font-size:.91em;font-weight:1000}
 #name{bottom:calc(100% + .71em);border-color:#69ebe2ab}
 #name:after{content:"";position:absolute;left:50%;top:100%;translate:-50%;border:.4em solid transparent;border-top-color:#092345}
-#tip{top:11%;text-align:center;font-size:.85em}
+#tip{top:11%;text-align:center;font-size:.85em;min-height:2.8em;z-index:1}
+#tip.inRange{border-color:var(--gold);color:var(--gold)}
+#vertical{position:absolute;right:var(--edge);top:49%;translate:0 -50%;display:flex;flex-direction:column;gap:.68em}
+#vertical button{position:relative;border-radius:1.35em;flex-direction:column;gap:0;font-size:.86em;width:5em;height:4.4em;min-height:41px;touch-action:none}
+#vertical button span{font-size:1.86em;line-height:1;color:#86fff0}
+#vertical button:active,#vertical button.held{background:#007d8c;border-color:#96fff9}
+#vertical kbd{bottom:50%;translate:0 50%;right:calc(100% + .36em);font-size:.8em}
+.inside #vertical{display:none}
+.fish-actions{flex-wrap:nowrap;padding:0 0 .76em}
+.fish-actions button{white-space:nowrap;min-height:42px}
+@media(max-height:390px){#vertical{top:50%;gap:.45em}#vertical button{font-size:10px}}
+#toast{pointer-events:none}
 #place{position:absolute;left:50%;translate:-50%;bottom:calc(var(--bt) + 6em);padding:.76em 1.3em;background:#045477;border-color:var(--gold);color:var(--gold)}
 #toast{max-width:92vw;white-space:normal;width:max-content;text-align:center;z-index:6;top:calc(var(--tp) + 3.7em);background:#052a4af7;font-size:clamp(14px,2vh,22px);border-color:#9dfff1}
 #indoors,#roomLabels,.inside #tools,.inside #depth,.inside #air,.inside #focus{display:none}
 .inside #indoors,.inside #roomLabels{display:flex}
 #indoors{flex-direction:column;align-items:end;gap:.62em}
-#launch,#use{border-radius:1.34em;padding:.67em 1.04em;font-size:1.03em}
+#launch,#use,#sit{border-radius:1.34em;padding:.67em 1.04em;font-size:1.03em}
 #launch{font-size:1.2em}
 #launch .icon{width:1.97em;height:1.67em}
 .label{position:absolute;font-size:.741em;padding:.37em .85em;translate:-50% -50%;white-space:nowrap;border-color:#c4eff899}

@@ -3,6 +3,7 @@ import {icon} from './icons.js';
 import {species,region,paints,toys} from './catalog.js';
 import * as P from './progress.js';
 import {panels,btn,funds,money,gems,distance,recipes,weight} from './panels.js';
+import {turnTo} from './ocean.js';
 import {diving} from './dive.js';
 import {house,rooms,activity} from './house.js';
 
@@ -14,18 +15,38 @@ try{
 }catch(e){
  $('load').querySelector('p').textContent='This game needs WebGL 2. Enable hardware acceleration or try a newer browser.';throw e;
 }
-const home=house(renderer,s),sea=diving(renderer,s),ui=panels(s,show);
-let current=null,selected=null,aim=null,hover=null,hoverStart=0,guide=null,stamp='',labelStamp='',tipTimer;
+const home=house(renderer,s,footstep),sea=diving(renderer,s),ui=panels(s,show);
+let current=null,selected=null,aim=null,hover=null,hoverStart=0,guide=null,autoCatch=false,stamp='',labelStamp='',tipTimer;
 let elapsed=0,lastSave=0,storageWarn=false,questReady=false,lastDay=-1,lastTime=0,prev=performance.now();
-const keys=new Set(),joy={x:0,y:0,id:null};
-const soundFiles={fish:new Audio('art/fish.mp3'),dive:new Audio('art/dive.mp3')};
+const keys=new Set(),depthTouches=new Map(),joy={x:0,y:0,id:null};
+const soundFiles={fish:new Audio('art/fish.mp3'),dive:new Audio('art/dive.mp3'),step:new Audio('art/step.mp3')};
 let audio;
-function tone(notes){
+function enableSound(){
  if(s.muted)return;
  try{
   const AudioCtor=window.AudioContext||window.webkitAudioContext;
+  if(!AudioCtor)return;
   audio??=new AudioCtor();
   if(audio.state==='suspended')audio.resume();
+  return audio;
+ }catch{}
+}
+function footstep(){
+ if(s.muted)return;
+ if(!audio){play('step');return}
+ if(audio.state!=='running')return;
+ const step=audio.createOscillator(),gain=audio.createGain(),now=audio.currentTime;
+ step.type='triangle';
+ step.frequency.setValueAtTime(184,now);
+ step.frequency.exponentialRampToValueAtTime(66,now+.082);
+ gain.gain.setValueAtTime(.001,now);
+ gain.gain.exponentialRampToValueAtTime(.061,now+.006);
+ gain.gain.exponentialRampToValueAtTime(.001,now+.104);
+ step.connect(gain).connect(audio.destination);step.start(now);step.stop(now+.11);
+}
+function tone(notes){
+ if(!enableSound())return;
+ try{
   notes.forEach((freq,i)=>{
    const o=audio.createOscillator(),gain=audio.createGain(),start=audio.currentTime+i*.095;
    o.frequency.value=freq;gain.gain.setValueAtTime(.001,start);
@@ -52,10 +73,13 @@ function toast(html,seconds=2.7){
  tipTimer=setTimeout(()=>$('toast').hidden=true,seconds*1000);
 }
 function resetPad(){
- keys.clear();joy.id=null;joy.x=joy.y=0;pad.lastElementChild.style.translate='';
+ keys.clear();depthTouches.clear();resetStick();
+}
+function resetStick(){
+ joy.id=null;joy.x=joy.y=0;pad.lastElementChild.style.translate='';
 }
 function show(title,body,style='',wallet=false){
- resetPad();hover=null;current=title;
+ resetPad();hover=null;current=title;$('toast').hidden=true;
  overlay.hidden=false;hud.hidden=true;
  overlay.innerHTML='<div class="panel '+style+'"><header><h2 id="heading">'+title+'</h2>'+(wallet?funds(s):'')+btn('close',icon('close'),'round glass')+'</header><div class="scroll">'+body+'</div></div>';
  overlay.querySelector('[data-go=close]').setAttribute('aria-label','Close');
@@ -67,8 +91,11 @@ function sleepPanel(){
 }
 function help(){
  show('Reef Rover 3D','<p>Start in the lounge. Tap a room to visit, or steer with the joystick, WASD or arrows.</p>'+
+ '<p>Walk through the aquarium to the left balcony for the stairs. Press E or tap Go upstairs. Tap a couch to sit. Walk to stand up.</p>'+
+ '<p>In water, push the stick up or down to go forward or reverse. Steer left and right to turn. Hold Rise or Down to change depth.</p>'+
+ '<p>Keyboard · W / S to move, A / D to turn, Space to rise and Shift to descend.</p>'+
  '<p>Tap a fish or coral, or press E to scan. Each new sighting pays dollars. Use Q to leave or board your sub. Watch the air gauge!</p>'+
- '<p>Scan a snapper or goatfish to catch it. At home, open the kitchen or aquarium. Buy better gear in the shop.</p>'+
+ '<p>Tap any fish and choose Catch. Open Bag → Sack to take a fish to the kitchen or aquarium. Buy better gear in the shop.</p>'+
  '<p>Choose the ocean name to travel. Visit wrecks and caves near the seabed. Return by 7 PM, then sleep upstairs.</p>'+
  '<p class="muted">Progress saves on this browser. Day '+s.days+'</p><div class="actions">'+btn('close','Resume','primary')+btn('full','Fullscreen')+btn('sources','Credits')+'<a class="btn" href="../../">Alex Games</a></div>');
 }
@@ -83,22 +110,30 @@ function arrive(room='Lounge'){
   p.diving=false;s.air=P.maxAir(s);
   Object.values(soundFiles).forEach(a=>a.pause());
  }
- s.home=true;home.enter(room);home.tick(0,0,0);guide=aim=selected=hover=null;close();labelStamp='';
+ s.home=true;autoCatch=false;home.enter(room);home.tick(0,0,0);guide=aim=selected=hover=null;close();labelStamp='';
 }
-function travel(id){
+function travel(id,resume=false){
  if(s.hours>=19){toast('It’s nighttime. Sleep upstairs before diving.');return}
  if(!P.unlock(s,id)){toast('Scan more animals or claim quests to earn dollars.');return}
- s.home=false;s.zone=id;aim=selected=hover=guide=null;p.dir=1;s.air=P.maxAir(s);sea.jump(0,5.09);
+ const continuing=resume&&s.zone===id&&(p.cave||Math.hypot(p.x,p.z)>75);
+ s.home=false;autoCatch=false;s.zone=id;aim=selected=hover=guide=null;s.air=P.maxAir(s);
+ if(continuing)sea.jump(p.x,p.y,p.cave,p.z,p.heading,p.piloting);
+ else sea.jump(0,5.09);
  close();tone([392,523,784]);
+ if(!s.pilotHint){
+  s.pilotHint=true;
+  toast(matchMedia('(pointer:coarse)').matches?'Push up to cruise · Steer sideways to turn · Rise / Down for depth':'W / S to cruise · A / D to turn · Space / Shift for depth',4);
+ }
 }
 function warp(where){
  if(s.home||s.hours>=19)return;
  if(where==='exit'){
-  sea.jump(p.from||-17,3.37);toast('Back at the reef');
+  sea.jump(p.from??-17,p.fromY??3.37,false,p.fromZ,p.fromHeading,p.fromPiloting);toast('Back at the reef');
  }else if(where==='enter'){
-  p.from=p.x;sea.jump(0,4.37,true);P.count(s,'cave');toast('Crystal cave · Explore both ends');
+  p.from=p.x;p.fromY=p.y;p.fromZ=p.z;p.fromHeading=p.heading;p.fromPiloting=p.piloting;p.entrance=sea.landmark.id;
+  sea.jump(0,4.37,true);P.count(s,'cave');toast('Crystal cave · Explore in every direction');
  }else sea.jump(where==='cave'?-18:11.25,3);
- guide=aim=selected=hover=null;close();
+ autoCatch=false;guide=aim=selected=hover=null;close();
 }
 function usePlace(){
  let l=sea.landmark;
@@ -125,7 +160,7 @@ function scan(f,quick=false){
 }
 function dive(){
  if(s.home||sea.busy)return;
- sea.dive();s.air=P.maxAir(s);
+ autoCatch=false;sea.dive();s.air=P.maxAir(s);
  if(p.diving){play('dive');toast('Swimming · '+s.air+' s of air · '+s.gear.bottle+' spare refills')}
  else{soundFiles.fish.pause();soundFiles.dive.pause();toast('Aboard · Air refilled')}
  stamp='';save();
@@ -134,12 +169,13 @@ function interact(catching=false){
  let f=selected;
  if(!f||f.caught||s.home||sea.busy||f.plant)return;
  if(catching){
-  if(f.s.shape!=='catch')return;
   if(s.sack.length>=P.capacity(s)){toast('Sack full. Cook or keep a fish at home.');return}
   const max=p.diving?3:P.reach(s);
-  if(distance(s,f)>max){close();guide=f;toast('Move closer · '+(p.diving?'Net':'Rod')+' reaches '+max+' m');return}
+  if(distance(s,f)>max){
+   close();guide=f;autoCatch=true;toast('Going closer · Steer to cancel',1.6);return;
+  }
  }else if(!p.diving)dive();
- close();guide=null;
+ close();guide=null;autoCatch=false;
  sea.trigger(catching?'net':s.toy,f,()=>{
   if(catching){
    P.catchFish(s,f);toast(f.s.name+' in your sack · '+s.sack.length+' / '+P.capacity(s));
@@ -167,11 +203,36 @@ function useRoom(){
  case 'Music room':tone([392,494,587,784,659,587,494,392]);return toast('Playing a seaside tune');
  case 'Sunroom':return ui.oceans();
  case 'Landing':return ui.roomGuide();
- case 'Stairs up':return arrive('Landing');
- case 'Stairs down':return arrive('Lounge');
+ case 'Hall':case 'Upper hall':return ui.quests();
+ case 'Stairs up':return arrive('Stairs down');
+ case 'Stairs down':return arrive('Stairs up');
+ case 'Dock':return launch();
  }
 }
-function launch(){if(s.hours>=19)visit('Bedroom');else travel(s.zone)}
+function launch(){if(s.hours>=19)visit('Bedroom');else travel(s.zone,true)}
+function takeGear(id){
+ if(id==='sack')return ui.bag('Sack');
+ if(id==='bottle'){
+  if(!s.gear.bottle)return;
+  close();
+  if(!p.diving||s.home||s.air>=P.maxAir(s))return toast('Spare ready · Refills automatically when you run out of air.');
+  s.gear.bottle--;
+  s.air=Math.min(P.maxAir(s),s.air+Math.round(P.maxAir(s)/2));
+  return toast('Air refilled · '+Math.ceil(s.air)+' s left');
+ }
+ if(s.hours>=19)return toast('Sleep upstairs first. Your gear is ready for the morning.');
+ if(s.home)travel(s.zone,true);else close();
+ guide=null;autoCatch=false;
+ if(P.paths[0].includes(id)){
+  if(p.diving)dive();
+  guide=sea.nearbyFish();toast(P.gear[id][0]+' ready · Tap Catch on a fish',1.9);
+ }else if(id==='sonar')toast('Follow the treasure marker to the closest chest.');
+ else{
+  if(!p.diving)dive();
+  if(id==='net')guide=sea.nearbyFish();
+  toast(id==='net'?'Hand net ready · Tap Catch on a fish':id==='mask'?'Swimming · Tap Board to return':P.gear[id][0]+' in use',1.9);
+ }
+}
 function dispatch(key){
  const [name,value]=key.split(':'),i=Number(value);
  if(sea.busy&&!s.home&&!['sound','pause','close','sources','full'].includes(name))return;
@@ -195,8 +256,29 @@ function dispatch(key){
   if(selected){scan(selected,true);interact()}else toast('Move closer to a swimmer');break;
  case 'toy':interact();break;
  case 'catch':interact(true);break;
+ case 'track':
+  if(autoCatch){guide=null;autoCatch=false;break}
+  if(guide){scan(guide,true);interact(true)}
+  else if(p.cave)toast('Turn toward the marker and follow the depth arrow.');
+  else toast('Turn toward the marker. Use Rise or Down to reach the chest.');
+  break;
  case 'bag':ui.bag(value);break;
- case 'equip':s.toy=value;ui.bag('Toys');break;
+ case 'take':takeGear(value);break;
+ case 'takePaint':if(s.paints.includes(i)){s.paint=i;close();toast(paints[i][0]+' paint applied')}break;
+ case 'equip':{
+  const toy=toys.find(([id])=>id===value);
+  if(toy){s.toy=value;close();toast(toy[1]+' ready · Tap a fish and choose Play')}
+  break;
+ }
+ case 'takeFish':if(s.sack[i])ui.takeFish(i);break;
+ case 'tank':if(s.sack[i]){arrive('Aquarium');dispatch('keep:'+i)}break;
+ case 'prep':if(s.sack[i]){if(s.meal)visit('Dining room');else{arrive('Kitchen');ui.recipe(i)}}break;
+ case 'release':
+  if(s.sack[i]){
+   const [item]=s.sack.splice(i,1);
+   ui.bag('Sack');toast(species[item.id].name+' returned to the ocean');
+  }
+  break;
  case 'index':ui.index(value);break;
  case 'shop':ui.shop();break;
  case 'paint':ui.shop(true);break;
@@ -216,6 +298,7 @@ function dispatch(key){
  case 'place':usePlace();break;
  case 'visit':visit(value);break;
  case 'use':useRoom();break;
+ case 'sit':if(s.home)home.seat();break;
  case 'goTank':visit('Aquarium');break;
  case 'goKitchen':visit('Kitchen');break;
  case 'goDining':visit('Dining room');break;
@@ -237,7 +320,7 @@ function dispatch(key){
   }break;
  case 'hunt':
   if(s.hours>=19){visit('Bedroom');break}
-  if(s.home)travel(s.zone);close();guide=sea.nearbyFish();toast('Follow the marker to a catchable fish.');break;
+  if(s.home)travel(s.zone);close();autoCatch=false;guide=sea.nearbyFish();toast('Tap Catch to bring this fish into your sack.',1.8);break;
  }
  save();
 }
@@ -250,13 +333,26 @@ function axis(e){
  const len=Math.max(.286,Math.hypot(x,y));joy.x=x/len;joy.y=-y/len;
  pad.lastElementChild.style.translate=joy.x*58+'% '+-joy.y*58+'%';
 }
-pad.onpointerdown=e=>{joy.id=e.pointerId;pad.setPointerCapture(e.pointerId);axis(e)};
+pad.onpointerdown=e=>{if(s.home)enableSound();joy.id=e.pointerId;pad.setPointerCapture(e.pointerId);axis(e)};
 pad.onpointermove=e=>{if(e.pointerId===joy.id)axis(e)};
-pad.onlostpointercapture=pad.onpointercancel=pad.onpointerup=e=>{if(e.pointerId===joy.id)resetPad()};
+pad.onlostpointercapture=pad.onpointercancel=pad.onpointerup=e=>{if(e.pointerId===joy.id)resetStick()};
+for(const [id,value] of [['rise',1],['sink',-1]]){
+ const control=$(id);
+ control.onpointerdown=e=>{
+  control.setPointerCapture(e.pointerId);depthTouches.set(e.pointerId,value);
+ };
+ control.onpointerup=control.onpointercancel=control.onlostpointercapture=e=>depthTouches.delete(e.pointerId);
+}
 // Open on click so the same touch cannot also dismiss the newly opened card.
 canvas.onclick=e=>{
  if(current||sea.busy&&!s.home)return;
- if(s.home){const room=home.pick(e.clientX,e.clientY);if(room==='sub')launch();else if(room)visit(room);return}
+ if(s.home){
+  const room=home.pick(e.clientX,e.clientY);
+  if(room==='sub')launch();
+  else if(room==='seat')dispatch('sit');
+  else if(room)visit(room);
+  return;
+ }
  let f=sea.pick(e.clientX,e.clientY);
  if(f)scan(f);
  else if(aim&&Math.abs(aim.cx-e.clientX)<95&&Math.abs(aim.cy-e.clientY)<aim.h*.5+65)scan(aim);
@@ -271,8 +367,12 @@ canvas.onpointerleave=()=>hover=null;
 addEventListener('keydown',e=>{
  if(e.key==='Escape'){current?close():help();return}
  if(current||e.ctrlKey||e.altKey||e.metaKey)return;
- let k=e.key.toLowerCase();if(e.repeat)return;
- if(['arrowdown','arrowup','arrowleft','arrowright','a','d','w','s'].includes(k)){e.preventDefault();keys.add(k)}
+ let k=e.key.toLowerCase();
+ if(!s.home&&(k===' '||k==='shift')){
+  e.preventDefault();keys.add(k);return;
+ }
+ if(e.repeat)return;
+ if(['arrowdown','arrowup','arrowleft','arrowright','a','d','w','s'].includes(k)){e.preventDefault();if(s.home)enableSound();keys.add(k)}
  const key={e:s.home?'use':'scan',q:'dive',f:s.home?'launch':p.diving?'play':'place',r:'place',i:'index',b:'bag',m:'oceans',j:'quests',h:'home',p:'pause'}[k];
  if(key&&!(s.home&&['place','dive'].includes(key))){e.preventDefault();dispatch(key)}
 });
@@ -308,6 +408,8 @@ function updateHud(){
  let hour=Math.floor(s.hours),time=(hour%12||12)+':'+String(Math.floor(s.hours%1*60)).padStart(2,'0')+(hour>=12?' PM':' AM');
  if(time!==lastTime){$('time').innerHTML=(s.hours>=19?'☾':icon('sun'))+time;lastTime=time}
  if(s.home){
+  $('sit').hidden=!home.canSit;put($('sit'),s.seated?'Stand up':'Sit on couch');
+  $('use').hidden=s.room==='Dock';
   let labels=s.floor+s.room+innerWidth+'-'+innerHeight;
   if(labels!==labelStamp){
    labelStamp=labels;
@@ -325,9 +427,16 @@ function updateHud(){
  let l=sea.landmark,place=$('place');place.hidden=(!p.cave&&!l)||sea.busy;
  place.dataset.go='place';
  put(place,l?({cave:'Enter cave',chest:'Open treasure',wreck:'Search wreck'})[l.type]:'Exit cave');
+ if(guide&&(!sea.active(guide)||guide.caught)){guide=sea.nearbyFish();autoCatch=false}
  let target=guide||s.gear.sonar&&sea.sonar(),tip=$('tip');
  tip.hidden=!target||sea.busy;
- if(target)put(tip,(target.x>p.x?'→ ':'← ')+(target.s?.name||'Treasure')+' · '+Math.ceil(distance(s,target))+' m '+(target.y>p.y+1?'↑':target.y<p.y-1?'↓':''));
+ if(target){
+  const angle=turnTo(p,target);
+  const dir=Math.abs(angle)<.17?'↑':angle>0?'↷':'↶';
+  const within=guide&&distance(s,target)<=(p.diving?3:P.reach(s));
+  tip.classList.toggle('inRange',!!within);
+  put(tip,(autoCatch?'Cancel · ':guide?'Catch · ':'')+dir+' '+(target.s?.name||'Treasure')+' · '+Math.ceil(distance(s,target))+' m'+(target.y>p.y+1?' · Rise':target.y<p.y-1?' · Down':''));
+ }
  if(hover&&!sea.sights.includes(hover))hover=null;
  aim=hover||(guide&&sea.sights.includes(guide)?guide:sea.target);
  if(hover&&elapsed-hoverStart>.72&&!hover.scanned&&!sea.busy)scan(hover,true);
@@ -361,9 +470,25 @@ function loop(now){
   }
   if(s.home)home.tick(dt,mx,my);
   else{
-   const x=p.x,y=p.y;
-   sea.tick(dt,mx,my);
-   let d=Math.hypot(x-p.x,y-p.y);
+   const x=p.x,y=p.y,z=p.z;
+   let rise=Number(keys.has(' '))-Number(keys.has('shift'));
+   for(const value of depthTouches.values())rise+=value;
+   rise=Math.sign(rise);
+   $('rise').classList.toggle('held',rise>0);$('sink').classList.toggle('held',rise<0);
+   if(mx||my||rise){hover=null;autoCatch=false}
+   if(autoCatch&&guide){
+    const range=p.diving?3:P.reach(s);
+    if(distance(s,guide)<=range){
+     selected=guide;autoCatch=false;interact(true);
+    }else{
+     const angle=turnTo(p,guide);
+     mx=T.MathUtils.clamp(angle*2,-1,1);
+     my=Math.max(0,Math.cos(angle))*Math.min(1,Math.hypot(guide.x-x,guide.z-z)*.46);
+     rise=T.MathUtils.clamp((guide.y-y)*.6,-1,1);
+    }
+   }
+   sea.tick(dt,mx,my,rise);
+   let d=Math.hypot(x-p.x,y-p.y,z-p.z);
    if(d>.0001){P.count(s,'distance',d);if(p.diving)P.count(s,'swim',d)}
    if(p.y<=2.14&&!s.daily.counts.depth)P.count(s,'depth');
    if(p.diving){

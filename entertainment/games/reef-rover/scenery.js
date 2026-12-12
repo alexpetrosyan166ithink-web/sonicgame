@@ -100,22 +100,72 @@ export function particles(g){
   g.add(o);o.frustumCulled=false;return o;
  }
  let bubbles=points(31,.179,puff,.92),foam=points(22,.064,puff,1),dust=points(680,.057,motes,.65);
- let seeds=Array.from({length:680},()=>[rand()*40,rand()*19,rand()*11-7]);
- return (t,cam,p,dx,dy)=>{
+ let seeds=Array.from({length:680},()=>[rand()*40,rand()*19,rand()*40]);
+ return (t,cam,p,forward,rise)=>{
   for(let o of [dust,bubbles,foam]){
    let a=o.geometry.attributes.position;
    for(let i=0;i<a.count;i++){
     const [x,y,z]=seeds[i];
     if(o===dust){
-     a.setXYZ(i,cam.position.x+T.MathUtils.euclideanModulo(x-cam.position.x+sin(t*.27+i)*.39,40)-20,(y+t*.109)%19,z);
+     a.setXYZ(i,cam.position.x+T.MathUtils.euclideanModulo(x-cam.position.x+sin(t*.27+i)*.39,40)-20,(y+t*.109)%19,cam.position.z+T.MathUtils.euclideanModulo(z-cam.position.z,40)-20);
     }else{
      let u=(t*.54+i*.193+x)%1;
-     a.setXYZ(i,p.x-(p.diving?-.86:1.74)*p.dir-u*(dx*1.28+2.31*p.dir)+.186*sin(i+t*3),p.y+.16-u*dy*1.07+u*u*(y*.146+1.12)+z*.056,z*.046);
+     const wake=(p.diving?.74:-1.93)-u*(forward*1.28+2.31);
+     const side=.18*sin(i+t*3)+(z-20)*.012;
+     a.setXYZ(i,p.x+cos(p.heading)*wake-sin(p.heading)*side,
+      p.y+.16-u*rise*1.07+u*u*(y*.146+1.12)+side,p.z+sin(p.heading)*wake+cos(p.heading)*side);
     }
    }a.needsUpdate=true;
   }
  };
 }
+// The sand moves with the viewing window. The ripples stay fixed in the
+// world so the bottom gives a sense of speed, even on very long dives.
+export function seabed(scene){
+ const surface=new T.ShaderMaterial({
+  uniforms:{time:{value:0},cave:{value:0},blend:{value:0},pilot:{value:new T.Vector2()}},
+  transparent:true,depthWrite:false,
+  vertexShader:`
+   varying vec3 point;
+   void main(){
+    vec4 w=modelMatrix*vec4(position,1.);
+    w.y+=.085*sin(w.x*1.32+sin(w.z))+.12*cos(w.z*.91+.24*w.x);
+    point=w.xyz;
+    gl_Position=projectionMatrix*viewMatrix*w;
+   }`,
+  fragmentShader:`
+   varying vec3 point;
+   uniform float time,cave,blend;
+   uniform vec2 pilot;
+   void main(){
+    vec2 p=point.xz;
+    float d=length(point-cameraPosition);
+    float fade=1.-smoothstep(8.,24.,d);
+    float a=p.x*2.+sin(p.y*1.85+time*.47);
+    float b=p.y*2.+sin(p.x*1.7+time*.4);
+    float light=abs(sin(a+.5*b+time*.5)+sin(b-.55*a)+.55*sin(2.*b+a));
+    float rays=pow(max(1.-light*.93,0.),5.);
+    float grain=fract(sin(dot(floor(p*84.),vec2(12.99,78.23)))*4375.54);
+    float ridges=sin(p.x*9.+3.*sin(p.y*1.7)+p.y);
+    vec3 sand=mix(vec3(.59,.71,.55),vec3(.04,.34,.36),cave);
+    vec3 color=sand*(.88+.064*ridges+grain*.08+cos(p.x*.6+p.y*.43)*.1)+vec3(.27,.55,.52)*rays;
+    vec2 shadow=p-pilot;
+    color*=1.-.38*exp(-dot(shadow,shadow)*.41);
+    vec3 fog=mix(vec3(.00212,.2384,.5333),vec3(0.,.198,.296),cave);
+    gl_FragColor=vec4(mix(fog,color,fade),blend*(1.-smoothstep(27.,37.,d)));
+    #include <colorspace_fragment>
+   }`
+ });
+ const floor=mesh(scene,new T.PlaneGeometry(94,94,156,156),surface);
+ floor.rotation.x=-PI/2;floor.renderOrder=-3;
+ return (t,p,blend)=>{
+  floor.visible=blend>0;
+  floor.position.set(p.x,-.12,p.z);
+  const u=surface.uniforms;u.time.value=t;u.cave.value=p.cave?1:0;
+  u.blend.value=blend;u.pilot.value.set(p.x,p.z);
+ };
+}
+
 export function toyModels(){
  let toys={};
  for(let k of ['ring','ball','bubbles','star','net'])toys[k]=new T.Group();

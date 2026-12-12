@@ -44,10 +44,21 @@ test('House start, upgrades recycle, cap at max, refill then return to house',()
  for(let i=0;i<5;i++)assert.equal(P.breathe(s,s.air+.01),'bottle');
  assert.equal(P.breathe(s,s.air+.01),'home');assert.equal(s.home,true);assert.equal(s.air,90);
 });
+test('All fish and sharks fit in the sack and aquarium, and sharks stay out of recipes',()=>{
+ for(const animal of list){
+  const s=P.newGame(),f={s:animal,weight:animal.grams};
+  assert.equal(P.catchFish(s,f),animal.kind!=='Coral',animal.id);
+  if(animal.kind==='Coral')continue;
+  assert.equal(P.keep(s,0),true,animal.id);
+  assert.equal(s.tankFish[animal.id],animal.grams);
+  assert.ok(P.catchFish(s,f));
+  assert.equal(P.cook(s,0,1),animal.kind==='Fish');
+ }
+});
 test('Sighting pays once, fish can be kept or cooked, sea closes at night',()=>{
  const s=P.newGame(),f={s:species.yellow,weight:719};
  assert.ok(P.discover(s,f)>0);assert.equal(P.discover(s,f),0);
- assert.ok(!P.catchFish(s,{s:species.nurse}));assert.ok(!P.catchFish(s,{s:species.brain}));
+ assert.ok(!P.catchFish(s,{s:species.brain}));
  assert.ok(P.catchFish(s,f));assert.ok(P.keep(s,0));assert.equal(s.sack.length,0);
  assert.ok(P.catchFish(s,f));assert.ok(!P.keep(s,0));assert.ok(P.cook(s,0,2));
  assert.ok(P.eat(s));assert.ok(!P.eat(s));assert.equal(s.meals,1);assert.equal(s.tankFish.yellow,719);

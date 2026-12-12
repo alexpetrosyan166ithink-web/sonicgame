@@ -1,5 +1,6 @@
 import {icon} from './icons.js';
 import {seas,region,list,species,paints,toys,localSpecies} from './catalog.js';
+import {distance3} from './ocean.js';
 import {credits} from './credits.js';
 import {gear,capacity,tasks,paths,reach,maxAir} from './progress.js';
 import {rooms,activity} from './house.js';
@@ -13,7 +14,7 @@ export const areas=s=>seas.filter(z=>s.zones.includes(z.id)).map(z=>z.name).join
 const amount=(seen,total)=>`<div class="track"><i style="width:${100*seen/total}%"></i></div>`;
 const row=(pic,title,sub,act='',active=false)=>`<div class="row ${active?'active':''}">${pic}<div><h3>${title}</h3><small>${sub}</small></div>${act}</div>`;
 const photo=k=>`<img loading="lazy" src="photos/${k}.jpg" alt="${species[k].name}">`;
-export const distance=(s,f)=>Math.hypot(s.pos.x-f.x,s.pos.y-f.y);
+export const distance=(s,f)=>distance3(s.pos,f);
 export const recipes=['Lemon fish','Fish tacos','Coconut stew'];
 export function panels(state,show){
  const s=state,p=s.pos;
@@ -35,23 +36,24 @@ export function panels(state,show){
  }
  function hint(o){
   show(o.rare?'Rare discovery':'Discovery clue','<h3>'+areas(o)+'</h3><p>'+
-   (o.rare==='cave'?'Search the far ends of a crystal cave.':o.rare?'Go at least 45 m left or right of the landing spot and look above the reef.':
+   (o.rare==='cave'?'Explore deep inside a crystal cave.':o.rare?'Travel at least 45 m from your landing spot and look above the reef.':
     o.kind==='Coral'?'Scan the 3D colonies growing near the sand.':o.kind==='Shark'?'Look for a large, friendly swimmer.':'Track a swimmer between the reef and the surface.')+
    '</p><div class="actions">'+btn('index','Back to index')+btn('oceans','Dive sites','primary')+'</div>','narrow');
  }
  function record(o,f,cash=0){
   let saved=s.seen[o.id], [scientific,credit,lic,obs,pid]=credits[o.id],coral=o.kind==='Coral';
   let canTalk=f&&p.diving&&distance(s,f)<=3;
-  let action=f&&!coral?btn('toy',icon(s.toy)+(p.diving?'Play':'Dive & play')):'';
-  if(f&&o.shape==='catch')action+=btn('catch',icon(p.diving?'bag':'rod')+'Catch · '+Math.ceil(distance(s,f))+' m','primary');
-  if(f&&o.shape==='catch'&&distance(s,f)>(p.diving?3:reach(s)))action+='<small>Move closer. Your '+(p.diving?'net reaches 3':'rod reaches '+reach(s))+' m.</small>';
-  show(o.name,`<div class="split"><div><img class="photo" src="photos/${o.id}.jpg" alt="${o.name}"><em>${scientific}</em>
+  const action=!f||coral?'':'<div class="actions fish-actions">'+
+   btn('toy',icon(s.toy)+(p.diving?'Play':'Dive & play'))+
+   btn('catch',icon(p.diving?'bag':'rod')+'Catch · '+Math.ceil(distance(s,f))+' m','primary')+'</div>'+
+   (distance(s,f)>(p.diving?3:reach(s))?'<small>Catch moves you closer. Your '+(p.diving?'net reaches 3':'rod reaches '+reach(s))+' m.</small>':'');
+  show(o.name,action+`<div class="split"><div><img class="photo" src="photos/${o.id}.jpg" alt="${o.name}"><em>${scientific}</em>
    <span class="credit"><a target="_blank" rel="noopener" href="https://www.inaturalist.org/photos/${pid}">${credit}</a> · <a target="_blank" rel="noopener" href="https://creativecommons.org/${lic==='cc0'?'publicdomain/zero/1.0/':'licenses/by/4.0/'}">${lic==='cc0'?'CC0':'CC BY 4.0'}</a> · <a target="_blank" rel="noopener" href="https://www.inaturalist.org/observations/${obs}">iNaturalist</a></span></div>
    <div><div class="line"><b class="accent">${o.rare?'★ Rare ':''}${o.kind}</b>${cash?'<b>+ '+money(cash)+'</b>':'<small>'+saved.visits+' scans</small>'}</div>
    <div class="row"><div><small>${coral?'Colony weight':'Weight'}</small>${weight(f?.weight||saved.weight)}</div><div><small>Lifespan</small>${o.life} yr</div></div>
    <small>Where to find it</small><p>${areas(o)}</p><p>${canTalk?'“Hi, diver! '+o.fact+'”':o.fact}</p>
    <small>${coral?'Colony mass and longevity vary. ':''}Weights are simulated. Lifespans are estimates.</small>
-   </div></div><div class="actions">${f?action+btn('close','Keep exploring'):btn('index','Back to index')}</div>`);
+   </div></div><div class="actions">${f?btn('close','Keep exploring'):btn('index','Back to index')}</div>`);
  }
  function oceans(){
   show('Oceans & seas',`<div class="grid">${seas.map(z=>{
@@ -85,28 +87,39 @@ export function panels(state,show){
  }
  function bag(tab='Gear'){
   let content='<div class="tabs">'+['Gear','Toys','Sack'].map(k=>btn('bag:'+k,k+(k==='Sack'?' · '+s.sack.length:''),'mini'+(tab===k?' active':''))).join('')+btn('shop','Shop','mini')+'</div>';
+  const take=id=>btn('take:'+id,'Take','mini');
   if(tab==='Gear'){
-   content+=row(icon('sack'),'Fish sack · '+s.sack.length+' / '+capacity(s),s.gear.sack?'Large sack':'Starter sack',btn('bag:Sack','Open','mini'))+
-    row(icon('bag'),'Hand net','Catch marked fish while swimming.')+
-    row(icon('mask'),'Mask & flippers','Swim outside the submarine.');
+   content+='<p class="muted">Take gear to use it. Your tank and fins also work automatically.</p>'+
+    row(icon('sack'),'Fish sack · '+s.sack.length+' / '+capacity(s),s.gear.sack?'Large sack':'Starter sack',take('sack'))+
+    row(icon('bag'),'Hand net','Catch fish within 3 m while swimming.',take('net'))+
+    row(icon('mask'),'Mask & flippers','Swim outside the submarine.',take('mask'));
    for(let [k,[name,desc,,ic]] of Object.entries(gear)){
-    if(k==='sack'||(k!=='bottle'&&!s.gear[k]))continue;
-    content+=row(icon(ic),name+(k==='bottle'?' · '+s.gear.bottle+' / 5':''),desc);
+    if(k==='sack'||!s.gear[k])continue;
+    content+=row(icon(ic),name+(k==='bottle'?' · '+s.gear.bottle+' / 5':''),desc,take(k));
    }
-   content+=row(icon('sub'),'Submarine colors',s.paints.map(i=>paints[i][0]).join(' · '),btn('paint','Paint','mini'));
-   if(s.meal)content+=row(photo(s.meal.fish),recipes[s.meal.recipe],'Ready to share',btn('goDining','Dining room','mini'));
-  }else if(tab==='Toys')content+=toys.map(([id,name,desc])=>row(icon(id),name,desc,btn('equip:'+id,s.toy===id?'In use':'Equip','mini',s.toy===id),s.toy===id)).join('');
-  else content+='<p>'+s.sack.length+' / '+capacity(s)+' fish · Dinner or aquarium</p>'+sackList('bag');
+   for(const i of s.paints)content+=row('<span class="swatch" style="background:'+paints[i][1]+'"></span>',paints[i][0],s.paint===i?'On your submarine':'Submarine paint',btn('takePaint:'+i,'Take','mini'),s.paint===i);
+   if(s.meal)content+=row(photo(s.meal.fish),recipes[s.meal.recipe],'Ready to share',btn('goDining','Take','mini'));
+  }else if(tab==='Toys')content+='<p>Take a toy, then tap a fish or shark and choose Play.</p>'+toys.map(([id,name,desc])=>row(icon(id),name+(s.toy===id?' · In use':''),desc,btn('equip:'+id,'Take','mini'),s.toy===id)).join('');
+  else content+='<div class="line"><p>'+s.sack.length+' / '+capacity(s)+' fish</p>'+btn('hunt','Find fish','primary')+'</div>'+sackList('bag');
   show('My bag',content,'normal',true);
  }
  function sackList(mode){
-  return s.sack.map(({id,weight:g},i)=>row(photo(id),species[id].name,weight(g),mode==='aquarium'?
-    btn('keep:'+i,s.tankFish[id]?'Kept':'Add to index','mini',!!s.tankFish[id]):mode==='kitchen'?btn('recipe:'+i,'Cook','mini'):
-    '<span class="tabs">'+btn('goKitchen','Cook','mini')+btn('goTank','Keep','mini')+'</span>')).join('')||
-   '<div class="tile">Your sack is empty. Scan a snapper or goatfish, then choose Catch. '+btn('hunt','Find fish','mini')+'</div>';
+  return s.sack.map(({id,weight:g},i)=>{
+   const fish=species[id],shark=fish.kind==='Shark';
+   if(mode==='kitchen'&&shark)return '';
+   const keep=btn('keep:'+i,s.tankFish[id]?'Kept':'Add to index','mini',!!s.tankFish[id]);
+   const cook=btn('recipe:'+i,'Cook','mini');
+   return row(photo(id),fish.name,weight(g),mode==='aquarium'?keep:mode==='kitchen'?cook:btn('takeFish:'+i,'Take','mini'));
+  }).join('')||'<div class="tile">Tap any fish on a dive, then choose Catch. '+(mode==='bag'?'':btn('hunt','Find fish','mini'))+'</div>';
+ }
+ function takeFish(i){
+  const item=s.sack[i],fish=species[item.id];
+  const cook=fish.kind==='Shark'?'':btn('prep:'+i,s.meal?'Serve dinner first':'Cook');
+  const keep=btn('tank:'+i,s.tankFish[item.id]?'Already kept':'Keep in aquarium','primary',!!s.tankFish[item.id]);
+  show(fish.name,'<img class="feature" src="photos/'+item.id+'.jpg" alt="'+fish.name+'"><p>'+weight(item.weight)+' · In your sack</p><div class="actions">'+keep+cook+btn('release:'+i,'Release')+btn('bag:Sack','Back to sack')+'</div>','narrow');
  }
  function aquarium(){
-  show('Aquarium index','<p>Keep one of each catchable species. Your fish swim in the tank downstairs.</p>'+
+  show('Aquarium index','<p>Keep one of each fish or shark species. Your fish swim in the tank downstairs.</p>'+
    '<div class="grid entries">'+Object.keys(s.tankFish).map(id=>btn('record:'+id,photo(id)+species[id].name+' · '+weight(s.tankFish[id]),'entry')).join('')+
    '</div><h3>From your sack</h3>'+sackList('aquarium'));
  }
@@ -126,9 +139,9 @@ export function panels(state,show){
     '<div class="actions">'+btn('goKitchen','Visit kitchen','primary')+btn('friends','Chat')+'</div>'));
  }
  function roomGuide(){
-  show('Island house','<p>Tap a room to visit it, or walk with the joystick. Sleep upstairs to start a new day.</p>'+
-   rooms.map((floor,i)=>'<h3>Floor '+(i+1)+'</h3><div class="grid">'+floor.filter(n=>!n.startsWith('Stairs')&&n!=='Landing').map(n=>btn('visit:'+n,'<strong>'+n+'</strong><small>'+activity[n]+'</small>','info'+(s.room===n?' accent':''))).join('')+'</div>').join('')+
+  show('Island house','<p>Walk through the aquarium to reach the stairs on the left balcony. Sleep upstairs to start a new day.</p>'+
+   rooms.map((floor,i)=>'<h3>Floor '+(i+1)+'</h3><div class="grid">'+floor.slice(0,6).filter(n=>!['Hall','Upper hall','Landing'].includes(n)).map(n=>btn('visit:'+n,'<strong>'+n+'</strong><small>'+activity[n]+'</small>','info'+(s.room===n?' accent':''))).join('')+'</div>').join('')+
    '<div class="actions">'+btn('launch',s.hours>=19?'Sleep until morning':'Dive · '+region(s.zone).name,'primary')+btn('oceans','Oceans & seas')+'</div>');
  }
- return {index,hint,record,oceans,quests,shop,bag,aquarium,kitchen,recipe,friends,roomGuide};
+ return {index,hint,record,oceans,quests,shop,bag,takeFish,aquarium,kitchen,recipe,friends,roomGuide};
 }

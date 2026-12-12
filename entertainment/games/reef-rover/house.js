@@ -4,22 +4,29 @@ import {species} from './catalog.js';
 import {fish} from './fish.js';
 
 export const rooms=[
- ['Kitchen','Stairs up','Dining room','Aquarium','Lounge','Workshop'],
- ['Bedroom','Stairs down','Library','Music room','Landing','Sunroom']
+ ['Kitchen','Hall','Dining room','Aquarium','Lounge','Workshop','Stairs up','Dock'],
+ ['Bedroom','Upper hall','Library','Music room','Landing','Sunroom','Stairs down']
 ];
 export const activity={
  Kitchen:'Cook',Aquarium:'Fish tank',Lounge:'Talk to friends','Dining room':'Share a meal',
  Bedroom:'Sleep',Workshop:'Gear shop',Library:'Open index','Music room':'Play piano',Sunroom:'Watch the sea',
- 'Stairs up':'Go upstairs','Stairs down':'Go downstairs',Landing:'Room guide'
+ 'Stairs up':'Go upstairs','Stairs down':'Go downstairs',Landing:'Room guide',
+ Hall:'Daily quests','Upper hall':'Daily quests',Dock:'Board sub'
 };
+const couches={Lounge:2,Sunroom:8.94};
+const stairsX=-11.52;
 const oak=0xb66939,pale=0xffe5ad,ivory=0xfff3db,aqua=0x068b91,navy=0x133657,red=0xef633f,sun=0xffaa19;
-function human(shirt,hair,skin){
+function human(shirt,hair,skin,animated=false){
  let g=new T.Group();
+ const limbs=[];
  for(let s of [-1,1]){
-  orb(g,navy,s*.126,.319,0,.115,.31,.121);
-  orb(g,ivory,s*.125,.098,.047,.126,.092,.192);
-  orb(g,skin,s*.315,.743,0,.089,.248,.092);
-  orb(g,shirt,s*.304,.866,0,.105,.168,.119);
+  const leg=group(g,s*.126,.598,0),knee=group(leg,0,-.265,0),arm=group(g,s*.304,.93,0);
+  orb(leg,navy,0,-.123,0,.115,.204,.121);
+  orb(knee,navy,0,-.101,0,.106,.184,.111);
+  orb(knee,ivory,0,-.235,.047,.126,.092,.192);
+  orb(arm,skin,s*.011,-.187,0,.089,.248,.092);
+  orb(arm,shirt,0,-.064,0,.105,.168,.119);
+  limbs.push({s,leg,knee,arm});
  }
  orb(g,shirt,0,.781,0,.323,.368,.205);
  orb(g,skin,0,1.325,.038,.322,.328,.314);
@@ -35,7 +42,33 @@ function human(shirt,hair,skin){
  }
  for(let a of [-1,1])orb(g,skin,a*.321,1.301,0,.061,.094,.07);
  for(let s of [-1,1])orb(g,0x1e1821,s*.132,1.321,.334,.041,.06,.031);
- let o=batch(g);o.scale.setScalar(1.23);o.castShadow=true;return o;
+ if(!animated){
+  const o=batch(g);o.scale.setScalar(1.23);o.castShadow=true;return o;
+ }
+ const avatar=new T.Group();
+ avatar.add(g);g.scale.setScalar(1.23);
+ g.traverse(o=>{if(o.isMesh)o.castShadow=true});
+ let stride=0;
+ // Advance the gait by distance actually walked, including sliding along furniture.
+ avatar.walk=(dx,dz,dt,seated)=>{
+  const distance=Math.hypot(dx,dz);
+  const pace=dt?Math.min(1,distance/(dt*4)):0;
+  const oldStep=Math.floor(stride);
+  stride=pace?stride+distance/1.28:0;
+  if(seated)avatar.rotation.y=0;
+  else if(pace)avatar.rotation.y=Math.atan2(dx,dz);
+  const phase=stride*PI,swing=cos(phase)*pace;
+  for(const {s,arm,leg,knee} of limbs){
+   const lift=Math.max(0,s*sin(phase))*pace;
+   leg.rotation.x=seated?-1.54:s*.56*swing-.31*lift;
+   knee.rotation.x=seated?1.54:.89*lift;
+   arm.rotation.x=seated?-.64:-s*.6*swing;
+  }
+  g.rotation.z=.044*swing;
+  g.position.y=seated?.235:.072*pace*Math.abs(sin(phase));
+  return pace>0&&Math.floor(stride)!==oldStep;
+ };
+ return avatar;
 }
 function table(g,x,z,w,d,h=.8){
  box(g,oak,x,h,z,w,.11,d);
@@ -76,8 +109,12 @@ function room(root,name,x,z,i){
   box(g,oak,0,3.366,-2.64,6.98,.19,.35);
  }
  if(x!==0){
-  box(g,trim,Math.sign(x)*3.476,.764,0,.164,1.54,5.6);
-  box(g,pale,Math.sign(x)*3.476,1.55,0,.192,.083,5.61);
+  const balcony=name==='Aquarium'||name==='Music room'||name==='Workshop';
+  for(const side of balcony?[-1,1]:[0]){
+   const length=balcony?1.79:5.6;
+   box(g,trim,Math.sign(x)*3.476,.764,side*1.905,.164,1.54,length);
+   box(g,pale,Math.sign(x)*3.476,1.55,side*1.905,.192,.083,length);
+  }
  }
  for(let sign of [-1,1]){
   if(x<=0){
@@ -85,8 +122,12 @@ function room(root,name,x,z,i){
    box(g,pale,3.455,1.2,sign*1.88,.17,.105,1.94);
   }
   if(z>0){
-   box(g,trim,sign*2.242,.48,-2.8,2.45,.96,.11);
-   box(g,pale,sign*2.242,.95,-2.8,2.47,.111,.145);
+   // The lounge wall stays solid. The stairs are on the outside balcony.
+   const center=name==='Music room'?1.78:0,half=x===0?0:.98;
+   const edge=sign*3.47,jamb=center+sign*half;
+   const length=Math.abs(edge-jamb),mid=(edge+jamb)/2;
+   box(g,trim,mid,.48,-2.8,length,.96,.11);
+   box(g,pale,mid,.95,-2.8,length,.111,.145);
   }
  }
  let rug=[aqua,red,0x1da5ad,navy,0xe35445,0x148b84][i];
@@ -100,7 +141,7 @@ function room(root,name,x,z,i){
    box(g,oak,a*3.339,.824,b*2.651,.245,1.695,.239);
    box(g,pale,a*3.339,1.695,b*2.651,.28,.116,.28);
  }
- plant(g,-2.82,-2.1);
+ if(name!=='Aquarium'&&name!=='Music room')plant(g,-2.82,-2.1);
  if(name==='Kitchen'){
   for(let j=0;j<5;j++){
    box(g,ivory,j-1.81,.499,-1.935,.967,.998,1.26);
@@ -117,6 +158,8 @@ function room(root,name,x,z,i){
   for(let i=0;i<6;i++)orb(g,i%2?red:sun,1+.32*(i%3),1.27,-1.971+Math.floor(i/3)*.29,.163);
   box(g,0xb4d4d2,-2.81,1.09,-.91,.918,2.18,1.69);
  }else if(name==='Aquarium'){
+  // Leave a clear passage between the lounge and balcony.
+  g=group(g,-2.06,0,0);g.scale.set(.5,.84,.94);
   box(g,navy,0,.355,-1.78,4.8,.71,1.576);
   box(g,0x0297c9,0,1.45,-2.44,4.75,1.67,.11);
   box(g,0xffde8e,0,.785,-1.812,4.65,.136,1.25);
@@ -140,24 +183,31 @@ function room(root,name,x,z,i){
    rod(g,0x61bdd5,[x*.378,.869,-.69+y*.5],[x*.378,1.161,-.69+y*.5],.088,.107);
   }
  }else if(name==='Lounge'||name==='Sunroom'){
+  const roomGroup=g;
+  g=group(roomGroup,1.736,0,-.134);g.scale.set(.52,1,1);
   box(g,aqua,.507,.42,-1.468,3.642,.78,1.364);
   box(g,0x20b9b5,.507,1.1,-2.02,3.673,.903,.372);
   for(let j=0;j<3;j++)box(g,j===1?ivory:sun,j*1.17-.66,1.04,-1.661,.781,.64,.2).rotation.x=-.14;
-  table(g,.31,.529,2.24,.988,.406);
   for(let x of [-.739,.445,1.66])orb(g,x<0?sun:0xfe7562,x,1.212,-1.44,.434,.331,.195).rotation.z=x*.14;
   for(let x of [-1.31,2.344])box(g,0x13999a,x,.988,-1.503,.401,.409,1.273);
+  g=group(roomGroup,-2.193,0,-1.974);g.scale.set(.74,1,.84);
+  table(g,.31,.529,2.24,.988,.406);
   box(g,ivory,.322,.511,.457,.644,.094,.42).rotation.y=.222;
   box(g,0x0999ce,.322,.569,.457,.668,.026,.436).rotation.y=.222;
   rod(g,red,[-.331,.451,.441],[-.331,.694,.441],.119);
-  if(name==='Sunroom')plant(g,2.625,1.62);
+  if(name==='Sunroom')plant(roomGroup,2.625,1.62);
  }else if(name==='Workshop'||name==='Library'){
-  box(g,oak,.011,1.171,-2.054,4.808,2.342,1.026);
-  for(let y of [.56,1.324,2.09]){
-   box(g,0x653929,0,y-.294,-1.48,4.612,.671,.113);
-   for(let i=0;i<19;i++)box(g,[sun,red,aqua,navy,ivory][(i+Math.floor(y*3))%5],(i-9)*.227,y-.31,-1.39,.185,.402+.088*cos(i),.27);
+  for(const side of name==='Workshop'?[-1,1]:[0]){
+   const rack=group(g,side*1.94,0,0);
+   if(side)rack.scale.x=.39;
+   box(rack,oak,.011,1.171,-2.054,4.808,2.342,1.026);
+   for(let y of [.56,1.324,2.09]){
+    box(rack,0x653929,0,y-.294,-1.48,4.612,.671,.113);
+    for(let i=0;i<19;i++)box(rack,[sun,red,aqua,navy,ivory][(i+Math.floor(y*3))%5],(i-9)*.227,y-.31,-1.39,.185,.402+.088*cos(i),.27);
+   }
   }
   if(name==='Workshop'){
-   table(g,-.347,.23,3,.91);
+   table(g,0,1.713,3,.91);
    for(let i=0;i<3;i++)rod(g,[oak,0xc3c5cf,navy][i],[2+i*.32,0,-1],[2.2+i*.32,2.63,-1.3],.076,.026);
   }
  }else if(name==='Bedroom'){
@@ -171,96 +221,211 @@ function room(root,name,x,z,i){
   rod(g,sun,[1.743,1.313,-1.764],[1.743,1.781,-1.764],.465,.253);
   rod(g,oak,[1.743,.841,-1.764],[1.743,1.5,-1.764],.053);
  }else if(name==='Music room'){
+  g=group(g,-.88,0,-.42);
   box(g,navy,0,.802,-1.64,3.402,1.604,1);
   for(let n=0;n<20;n++){
    box(g,ivory,(n-9.5)*.155,1.021,-.859,.144,.109,.674);
    if(n%3)box(g,0x171121,(n-9.12)*.155,1.09,-1,.074,.096,.381);
   }
-  table(g,0,.42,1.792,.593,.43);
- }else if(name.startsWith('Stairs')){
-  for(let j=0;j<9;j++)box(g,oak,0,.151*j,-2.11+(name==='Stairs up'?8-j:j)*.419,3.211,.214,.425);
-  for(let x of [-1.55,1.55])rod(g,pale,[x,1.995,name==='Stairs up'?-2.12:1.274],[x,.846,name==='Stairs up'?1.276:-2.117],.078);
+  table(g,0,1.74,1.792,.593,.43);
+ }else if(name==='Hall'||name==='Upper hall'){
+  // A nautical compass inlaid in the floor.
+  hoop(g,pale,0,.06,.3,.93,.023).rotation.x=PI/2;
+  const compass=group(g,0,.067,.3);compass.scale.y=.13;
+  for(let n=0;n<8;n++){
+   const a=n*PI/4,r=n%2?.54:.96;
+   rod(compass,n%2?sun:ivory,[0,0,0],[r*sin(a),0,r*cos(a)],.118,.002,4);
+  }
+  plant(g,2.82,-2.1);
  }else{plant(g,2.42,1.288)}
 }
-export function house(renderer,state){
+const friends=[[-1.82,4.42],[1.82,4.42]];
+const arrivals={
+ Bedroom:[-5.16,-1.14],Workshop:[6.94,2.88],Aquarium:[-6.94,3.78],
+ 'Music room':[-5.16,3.85],Landing:[0,2.65],'Stairs up':[stairsX,2.66],
+ 'Stairs down':[stairsX,2.66],Dock:[11.51,2.66]
+};
+
+function balcony(root,side,floor){
+ const g=group(root,side*11.52,0,0);
+ for(let j=0;j<20;j++)box(g,j%2?0xa5572a:0xc78047,0,-.14,(j-9.5)*.433,2.22,.282,.409);
+ for(let j=-1;j<=1;j++){
+  const x=side*1.014,z=j*4.09;
+  rod(g,oak,[x,-.54,z],[x,.71,z],.146);
+  rod(g,pale,[x,.49,z],[x,.637,z],.159);
+  if(j<1)rod(g,ivory,[x,.45,z],[x,.45,z+4.09],.042);
+  if(j)rod(g,ivory,[x,.45,z],[-x,.45,z],.042);
+ }
+ if(side<0){
+  for(let j=0;j<10;j++){
+   const h=.161*(floor?j:9-j);
+   box(g,oak,0,h/2+.06,-3.31+j*.467,1.84,h+.12,.468);
+   box(g,pale,0,h+.13,-3.09+j*.467,1.84,.03,.05);
+  }
+  for(const x of [-.91,.91]){
+   const start=[x,floor?.86:2.3,-3.32],end=[x,floor?2.3:.86,1.04];
+   rod(g,pale,start,end,.07);
+   for(const v of [start,end])rod(g,oak,[x,0,v[2]],v,.074);
+  }
+  for(const step of [1.95,2.42])for(const sign of [-1,1]){
+   box(g,ivory,sign*.214,.043,step,.55,.026,.111).rotation.y=-sign*.555;
+  }
+ }else{
+  hoop(g,0xfe522a,0,.16,-.18,.59,.151).rotation.x=PI/2;
+  for(let j=0;j<4;j++)orb(g,ivory,.595*cos(j*PI/2),.16,-.18+.595*sin(j*PI/2),.171);
+  plant(g,0,-2.396);
+ }
+}
+
+function roomAt(floor,x,z){
+ if(x<-10.41)return rooms[floor][6];
+ if(x>10.41)return 'Dock';
+ return rooms[floor][Math.round(x/6.94)+1+(z>=0?3:0)];
+}
+
+export function floorPlan(floor){
+ const root=new T.Group(),names=rooms[floor],blocks=[];
+ box(root,0x60361d,0,-.447,0,21.264,.537,11.713);
+ names.slice(0,6).forEach((name,i)=>room(root,name,(i%3-1)*6.94,(i<3?-1:1)*2.8,i));
+ balcony(root,-1,floor);
+ if(!floor)balcony(root,1,floor);
+ // Measure the individual meshes before batching. Floors, rugs and overhead
+ // trim don't obstruct the pilot. Taller objects also need to clear the cap.
+ root.updateMatrixWorld(true);
+ const bounds=new T.Box3();
+ root.traverse(o=>{
+  if(!o.isMesh)return;
+  const {min,max}=bounds.setFromObject(o);
+  if(max.y<.1||min.y>2.45)return;
+  const r=max.y>1.94?.71:.54;
+  blocks.push({left:min.x-r,right:max.x+r,back:min.z-r,front:max.z+r});
+ });
+ if(floor===0)for(const [x,z] of friends){
+  blocks.push({left:x-1.2,right:x+1.2,back:z-1.2,front:z+1.2});
+ }
+ // The balconies end before the corners of the house.
+ for(const sign of [-1,1])for(const side of [-1,1]){
+  const x=11.44*sign,z=4.81*side;
+  blocks.push({left:x-1.54,right:x+1.54,back:z-1.15,front:z+1.15});
+ }
+ // Skip smaller parts already within a solid object's footprint.
+ const solids=blocks.filter((a,i)=>!blocks.some((b,j)=>j!==i&&b.left<=a.left&&b.right>=a.right&&
+  b.back<=a.back&&b.front>=a.front&&(j<i||b.left<a.left||b.right>a.right||b.back<a.back||b.front>a.front)));
+ const minX=-12.08,maxX=floor?9.76:12.08;
+ function clear(x,z){
+  return x>=minX&&x<=maxX&&Math.abs(z)<=5.05&&
+   !solids.some(b=>x>b.left&&x<b.right&&z>b.back&&z<b.front);
+ }
+ function spawn(name){
+  const i=names.indexOf(name);
+  return arrivals[name]||[(i%3-1)*6.94,i<3?-.9:4.24];
+ }
+ function move(x,z,dx,dz){
+  // Sweep each axis to the nearest solid face. Small diagonal steps allow
+  // sliding along walls without cutting corners during a slow frame.
+  const steps=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dz))/.13));
+  for(let i=0;i<steps;i++){
+   let nx=T.MathUtils.clamp(x+dx/steps,minX,maxX);
+   for(const b of solids)if(z>b.back&&z<b.front){
+    if(x<=b.left&&nx>b.left)nx=b.left;
+    if(x>=b.right&&nx<b.right)nx=b.right;
+   }
+   x=nx;
+   let nz=T.MathUtils.clamp(z+dz/steps,-5.05,5.05);
+   for(const b of solids)if(x>b.left&&x<b.right){
+    if(z<=b.back&&nz>b.back)nz=b.back;
+    if(z>=b.front&&nz<b.front)nz=b.front;
+   }
+   z=nz;
+  }
+  return [x,z];
+ }
+ return {root,clear,spawn,move};
+}
+
+export function house(renderer,state,onStep=()=>{}){
  const scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,.1,100);
- scene.background=new T.TextureLoader().load('art/island.webp');scene.background.colorSpace=T.SRGBColorSpace;
+ scene.background=new T.TextureLoader().load('art/beach.webp');scene.background.colorSpace=T.SRGBColorSpace;
+ const sand=mesh(scene,new T.PlaneGeometry(40,25),new T.ShadowMaterial({opacity:.32}),0,-.76,0);
+ sand.rotation.x=-PI/2;sand.receiveShadow=true;
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
  const sunLamp=put(scene,new T.DirectionalLight(0xffe8ba,2.06),-3,11,5);
  sunLamp.castShadow=true;Object.assign(sunLamp.shadow.camera,{left:-13,right:13,top:13,bottom:-13,far:40});sunLamp.shadow.camera.updateProjectionMatrix();
  sunLamp.shadow.mapSize.set(1024,1024);sunLamp.shadow.normalBias=.033;sunLamp.shadow.bias=-.0004;
  scene.add(new T.HemisphereLight(0xfff4dd,0xefa980,1.3));
- const avatar=put(scene,human(sun,0x513125,0xe39a67)),shadow=orb(scene,0x77442f,0,.073,0,.447,.014,.341);
- const floors=rooms.map((names,f)=>{
-  let root=new T.Group();
-  box(root,0x60361d,0,-.447,0,21.264,.537,11.713);
-  names.forEach((name,i)=>room(root,name,(i%3-1)*6.94,(i<3?-1:1)*2.8,i));
-  let o=put(scene,batch(root));o.castShadow=o.receiveShadow=true;return o;
+ const avatar=put(scene,human(sun,0x513125,0xe39a67,true)),shadow=orb(scene,0x77442f,0,.073,0,.447,.014,.341);
+ const floors=rooms.map((_,f)=>{
+  const {root,...plan}=floorPlan(f);
+  const model=put(scene,batch(root));model.castShadow=model.receiveShadow=true;
+  return {model,...plan};
  });
- const pals=[put(scene,human(aqua,0x341d18,0x965238),-1.5,.047,2.67),put(scene,human(red,0x221e22,0xd3915e),1.871,.047,2.625)];
- // The deck floats beside the house and the pilot can board the moored rover.
- const dock=new T.Group();
- for(let side of [-1,1]){
-  for(let j=0;j<16;j++)box(dock,j%2?0xa5572a:0xc78047,side*11.567,-.387,(j-7.5)*.433,2.22,.282,.409);
-  for(let j=0;j<3;j++){
-   let x=side*12.545,z=(j-1)*3.19;
-   rod(dock,oak,[x,-1.2,z],[x,.375,z],.194);
-   rod(dock,pale,[x,.14,z],[x,.327,z],.215);
-   if(j<2)rod(dock,ivory,[x,.087,z],[x,.087,z+3.191],.042);
-  }
-  const ring=hoop(dock,0xfe522a,side*11.603,-.022,1.774,.601,.157);ring.rotation.x=PI/2;
-  for(let j=0;j<4;j++)orb(dock,ivory,side*11.603+.595*cos(j*PI/2),-.022,1.774+.595*sin(j*PI/2),.171,.171,.171);
-  plant(dock,side*11.397,-2.396);
- }
- const shade=put(scene,batch(dock));shade.castShadow=shade.receiveShadow=true;
+ const pals=friends.map(([x,z],i)=>put(scene,i?human(red,0x221e22,0xd3915e):human(aqua,0x341d18,0x965238),x,.047,z));
  const moored=put(scene,submarine(),14.42,0,1.2);moored.rotation.y=-1.86;moored.scale.setScalar(1.35);
  const tank=group(scene);let fishes=[],t=0;
  function fill(){
   tank.clear();
-  fishes=Object.keys(state.tankFish).map(k=>{let o=put(tank,fish(species[k]));o.scale.setScalar(.835);return o});
+  fishes=Object.keys(state.tankFish).map(k=>{let o=put(tank,fish(species[k]));o.scale.setScalar(.656);return o});
  }
  function enter(name){
   state.floor=rooms.findIndex(names=>names.includes(name));
-  state.room=name;
-  let i=rooms[state.floor].indexOf(name);
-  avatar.position.set((i%3-1)*6.94,.065,i<3?-1.496:4.08);state.hx=avatar.position.x;state.hz=avatar.position.z;
+  state.room=name;state.seated=false;
+  [state.hx,state.hz]=floors[state.floor].spawn(name);
+  avatar.position.set(state.hx,.065,state.hz);avatar.rotation.y=0;
  }
- if(Number.isFinite(state.hx))avatar.position.set(state.hx,.065,state.hz);else enter(state.room);fill();
+ // Old saves can have a player inside a wall or a relocated piece of furniture.
+ if(floors[state.floor].clear(state.hx,state.hz)&&roomAt(state.floor,state.hx,state.hz)===state.room)avatar.position.set(state.hx,.065,state.hz);
+ else enter(state.room);
+ fill();
+ function seat(){
+  const name=state.floor?'Sunroom':'Lounge';
+  if(state.room!==name)enter(name);
+  state.seated=!state.seated;
+  // Keep the saved walking position on the floor in front of the cushion.
+  if(state.seated){
+   state.hx=couches[name];state.hz=2.8;
+  }
+  tick(0,0,0);
+ }
  function tick(dt,mx,my){
   t+=dt;clock.value=t;moored.position.y=-.316+.118*sin(t*1.465);
   moored.rotation.z=.046*sin(t*1.36);moored.userData.yellow.color.set(['#ffb200','#00c7bf','#fa396b','#a36aff'][state.paint]);
   let night=state.hours>=19;
   scene.backgroundIntensity=night?.16:.89;sunLamp.color.set(night?0xffad82:0xffedc9);
-  const ap=avatar.position;
-  let x=T.MathUtils.clamp(ap.x+mx*dt*5.5,-9.81,9.81),z=T.MathUtils.clamp(ap.z-my*dt*5.5,-4.82,5.11);
-  if(Math.sign(z)!==Math.sign(ap.z)&&Math.abs(x-Math.round(x/6.94)*6.94)>.933)z=ap.z;
-  if(Math.round(x/6.94)!==Math.round(ap.x/6.94)&&Math.abs(Math.abs(z)-2.8)>.864)x=ap.x;
-  ap.x=x;ap.z=z;state.hx=x;state.hz=z;ap.y=.065+Math.abs(sin(t*12))*.098*Math.hypot(mx,my);
-  shadow.position.set(x,.079,z);
-  avatar.rotation.y=Math.atan2(mx,.46-my);
-  floors.forEach((o,i)=>o.visible=state.floor===i);
+  if(mx||my||!(state.room in couches))state.seated=false;
+  const [x,z]=floors[state.floor].move(state.hx,state.hz,mx*dt*5.5,-my*dt*5.5);
+  if(avatar.walk(x-state.hx,z-state.hz,dt,state.seated))onStep();
+  state.hx=x;state.hz=z;
+  avatar.position.set(x,.065,state.seated?1.56:z);
+  shadow.visible=!state.seated;shadow.position.set(x,.079,z);
+  floors.forEach((o,i)=>o.model.visible=state.floor===i);
   tank.visible=!state.floor;pals.forEach((o,i)=>{o.visible=!state.floor;o.rotation.y=.48*sin(t+i);o.position.y=.082+.052*sin(t*2+i)});
-  fishes.forEach((o,i)=>{o.position.set(-6.91+1.447*sin(t+i*3),1.357+.291*sin(t+i),1.11);o.rotation.y=cos(t+i*3)>0?0:PI;o.userData.swim(t,i,1)});
-  const idx=Math.round(x/6.94)+1+(z>=0?3:0);
-  state.room=rooms[state.floor][idx];
-  const aspect=innerWidth/innerHeight,wide=Math.max(26.55,aspect*17.72);
+  fishes.forEach((o,i)=>{o.position.set(-9+.727*sin(t+i*3),1.196+.235*sin(t+i),1.13);o.rotation.y=cos(t+i*3)>0?0:PI;o.userData.swim(t,i,1)});
+  state.room=roomAt(state.floor,x,z);
+  const aspect=innerWidth/innerHeight,wide=Math.max(32,aspect*18.1);
   cam.left=-wide/2;cam.right=wide/2;cam.top=wide/aspect/2;cam.bottom=-cam.top;
-  cam.position.set(5.7,22,25);cam.lookAt(0,.45,0);cam.updateProjectionMatrix();
+  cam.position.set(7.62,22,25);cam.lookAt(1.92,.45,0);cam.updateProjectionMatrix();
   renderer.render(scene,cam);
  }
  function pick(x,y){
   const ray=new T.Raycaster();ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},cam);
+  const seatX=state.floor?couches.Sunroom:couches.Lounge;
+  if(ray.ray.intersectsBox(new T.Box3(new T.Vector3(seatX-1.11,.06,.43),new T.Vector3(seatX+1.11,1.52,1.89))))return 'seat';
   const point=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),new T.Vector3());
   if(point&&Math.hypot(point.x-14.42,point.z-1.2)<2.31)return 'sub';
-  if(!point||Math.abs(point.x)>10.44||Math.abs(point.z)>6)return;
-  let idx=Math.round(point.x/6.94)+1+(point.z>=0?3:0);
-  return rooms[state.floor][idx];
+  if(!point||Math.abs(point.z)>5.6)return;
+  if(Math.abs(point.x)>10.41&&(Math.abs(point.x)>12.66||Math.abs(point.z)>4.3||state.floor&&point.x>0))return;
+  return roomAt(state.floor,point.x,point.z);
  }
  function labels(){
   return rooms[state.floor].map((name,i)=>{
-   let c=new T.Vector3((i%3-1)*6.94,i<3?1.04:.1,i<3?-1.19:5.454).project(cam);
+   if(i>=6){
+    const pos=new T.Vector3(i===6?stairsX:11.52,1.43,i===6?-1.81:-1.74).project(cam);
+    return [name,T.MathUtils.clamp((1+pos.x)*50,7,93),(1-pos.y)*50];
+   }
+   const high=i<3&&state.room===name;
+   let c=new T.Vector3((i%3-1)*6.94,high?1.59:i<3?1.04:.1,high?-3.85:i<3?-1.19:5.454).project(cam);
    return [name,(1+c.x)*50,(1-c.y)*50];
   });
  }
- return {tick,pick,enter,fill,labels};
+ return {tick,pick,enter,fill,labels,seat,get canSit(){return state.room in couches}};
 }

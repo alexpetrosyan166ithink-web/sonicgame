@@ -40,7 +40,7 @@ export function claim(s,key){
 }
 export function newGame(){
  return {zone:'A',zones:['A'],hours:8,home:true,floor:0,room:'Lounge',days:1,muted:false,money:0,gems:0,seen:{},sack:[],tankFish:{},meal:null,meals:0,bonds:[0,0],
-  gear:{bottle:0,rod:1,air:1},air:60,paint:0,paints:[0],toy:'ring',chests:{},wrecks:{},pos:{x:0,y:5.09,dir:1,diving:false,cave:false}};
+  gear:{bottle:0,rod:1,air:1},air:60,paint:0,paints:[0],toy:'ring',chests:{},wrecks:{},pos:{x:0,y:5.09,z:.75,heading:0,piloting:false,diving:false,cave:false}};
 }
 export function load(){
  try{
@@ -107,7 +107,7 @@ export function discover(s,f){
  return cash;
 }
 export function catchFish(s,f){
- if(f.s.shape!=='catch'||s.sack.length>=capacity(s))return false;
+ if(!['Fish','Shark'].includes(f.s.kind)||s.sack.length>=capacity(s))return false;
  s.sack.push({id:f.s.id,weight:f.weight});count(s,'catch');return true;
 }
 export function keep(s,i){
@@ -116,7 +116,7 @@ export function keep(s,i){
  s.tankFish[item.id]=item.weight;s.sack.splice(i,1);return true;
 }
 export function cook(s,i,recipe){
- if(!s.home||s.meal||!s.sack[i]||!species[s.sack[i].id])return false;
+ if(!s.home||s.meal||species[s.sack[i]?.id]?.kind!=='Fish')return false;
  s.meal={fish:s.sack.splice(i,1)[0].id,recipe};return true;
 }
 export function eat(s){

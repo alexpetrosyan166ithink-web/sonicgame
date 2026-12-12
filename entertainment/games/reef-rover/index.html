@@ -15,7 +15,7 @@
 </head>
 <body>
 <main id="game">
-  <canvas id="sea" aria-label="Reef Rover 3D. Steer with the arrow keys or joystick. Tap a fish or coral to scan."></canvas>
+  <canvas id="sea" aria-label="Reef Rover 3D. Steer with the arrow keys or joystick. Rise with Space, descend with Shift. Tap a fish or coral to scan."></canvas>
   <div id="hud">
     <div id="brand">Reef <span>Rover</span> <em>3D</em></div>
     <button id="region" class="glass" data-go="oceans" aria-label="Oceans and seas"><i data-icon="world"></i><span id="location"></span><i data-icon="down"></i></button>
@@ -29,16 +29,20 @@
     <button id="store" class="glass" data-go="shop" aria-label="Shop"><i data-icon="shop"></i>Shop</button>
     <div id="air" class="glass" hidden></div><div id="roomLabels"></div>
     <div id="focus" hidden><span id="name"></span><div></div><div></div><div></div><div></div></div>
-    <div id="tip" hidden></div>
+    <button id="tip" class="glass" data-go="track" hidden></button>
+    <div id="vertical" aria-label="Depth controls">
+      <button class="glass" id="rise" aria-label="Rise" title="Hold to rise"><span>↑</span>Rise<kbd>Space</kbd></button>
+      <button class="glass" id="sink" aria-label="Descend" title="Hold to descend"><span>↓</span>Down<kbd>Shift</kbd></button>
+    </div>
     <button id="place" class="glass" hidden></button>
-    <div id="pad" aria-label="Steer"><span></span><span></span><span></span><span></span><div></div></div>
+    <div id="pad" aria-label="Steer" title="Move up or down to go forward or reverse. Move sideways to turn."><span></span><span></span><span></span><span></span><div></div></div>
     <nav>
       <button data-go="index" class="glass"><i data-icon="book"></i>Index</button>
       <button data-go="quests" class="glass"><i data-icon="scroll"></i>Quests<span id="dot" hidden>!</span></button>
       <button data-go="bag" class="glass"><i data-icon="bag"></i>Bag</button>
       <button data-go="home" class="glass"><i data-icon="house"></i>Home</button>
     </nav>
-    <div id="indoors"><button id="use" class="glass" data-go="use"></button><button id="launch" data-go="launch"></button></div>
+    <div id="indoors"><button id="sit" class="glass" data-go="sit" hidden>Sit</button><button id="use" class="glass" data-go="use"></button><button id="launch" data-go="launch"></button></div>
     <div id="tools">
       <button class="glass act" data-go="play" hidden aria-label="Use toy"></button>
       <button class="glass act" data-go="dive" aria-label="Dive"></button>
