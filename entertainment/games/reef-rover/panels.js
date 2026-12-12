@@ -1,8 +1,9 @@
 import {icon} from './icons.js';
-import {seas,region,list,species,paints,toys,localSpecies} from './catalog.js';
+import {seas,region,worldSpecies,species,paints,toys,localSpecies} from './catalog.js';
 import {distance3} from './ocean.js';
 import {credits} from './credits.js';
-import {gear,capacity,tasks,paths,reach,maxAir} from './progress.js';
+import {worlds} from './worlds.js';
+import {siteCost,gear,capacity,tasks,paths,reach,maxAir} from './progress.js';
 import {rooms,activity} from './house.js';
 
 export const btn=(key,text,cls='btn',disabled=false)=>`<button data-go="${key}" class="${cls}" ${disabled?'disabled':''}>${text}</button>`;
@@ -15,10 +16,26 @@ const amount=(seen,total)=>`<div class="track"><i style="width:${100*seen/total}
 const row=(pic,title,sub,act='',active=false)=>`<div class="row ${active?'active':''}">${pic}<div><h3>${title}</h3><small>${sub}</small></div>${act}</div>`;
 const photo=k=>`<img loading="lazy" src="photos/${k}.jpg" alt="${species[k].name}">`;
 export const distance=(s,f)=>distance3(s.pos,f);
-export const recipes=['Lemon fish','Fish tacos','Coconut stew'];
+export const recipes=['Lemon fish','Fish tacos','Coconut stew','Dockside BBQ fish'];
 export function panels(state,show){
  const s=state,p=s.pos;
+ function worldMap(saves,finished=false){
+  const cards=worlds.map(({id,name,art})=>{
+   const list=worldSpecies(id),slot=saves.get(id),n=list.filter(f=>slot.seen[f.id]).length;
+   const locked=id===2&&!saves.unlocked(),here=id===s.world;
+   const fish=list.filter(f=>f.kind!=='Coral').length,rares=list.filter(f=>f.rare).length;
+   const label=locked?'Locked · Finish World 1':here?'Playing now':'Enter World '+id;
+   return '<article class="world-card '+(here?'here':'')+'"><div class="vista" style="background-image:url(art/'+art+'.webp)">'+
+    '<span>World '+id+'</span><h3>'+name+'</h3></div><div class="details"><b>'+fish+' fish & sharks · '+rares+' rare</b>'+
+    '<small>Index · '+n+' / '+list.length+'</small>'+amount(n,list.length)+
+    btn('world:'+id,label,here||locked?'btn':'primary',here||locked)+'</div></article>';
+  }).join('');
+  show(finished?'you can go to world 2':'Choose a world',
+   '<div class="world-grid">'+cards+'</div><p>'+(saves.unlocked()?'Sapphire Reefs has three pulls per catch, triple quest goals and triple chest rewards.':'Scan every fish, shark and coral in World 1 to unlock Sapphire Reefs.')+
+   '</p><div class="line"><small>Each world saves separately.</small>'+btn('index','Open index','mini')+'</div>','wide');
+ }
  function index(tab='All'){
+  const list=worldSpecies(s.world);
   let filters=['All','Fish','Shark','Coral','Rare','Kept'];
   let selection=list.filter(o=>tab==='All'||tab===o.kind||tab==='Rare'&&o.rare||tab==='Kept'&&s.tankFish[o.id]);
   selection.sort((a,b)=>Number(!!s.seen[b.id])-Number(!!s.seen[a.id]));
@@ -53,12 +70,13 @@ export function panels(state,show){
    <div class="row"><div><small>${coral?'Colony weight':'Weight'}</small>${weight(f?.weight||saved.weight)}</div><div><small>Lifespan</small>${o.life} yr</div></div>
    <small>Where to find it</small><p>${areas(o)}</p><p>${canTalk?'“Hi, diver! '+o.fact+'”':o.fact}</p>
    <small>${coral?'Colony mass and longevity vary. ':''}Weights are simulated. Lifespans are estimates.</small>
+   ${o.fishbase?'<small><a href="https://www.fishbase.se/summary/'+o.fishbase+'" target="_blank" rel="noopener">FishBase record & references</a></small>':''}
    </div></div><div class="actions">${f?btn('close','Keep exploring'):btn('index','Back to index')}</div>`);
  }
  function oceans(){
   show('Oceans & seas',`<div class="grid">${seas.map(z=>{
-   const open=s.zones.includes(z.id),pool=localSpecies(z.id),n=pool.filter(q=>s.seen[q.id]).length;
-   return btn('travel:'+z.id,`<img src="art/${z.art}.webp" alt=""><b>${z.name}</b><small>${z.reef} · ${n}/${pool.length}</small>${amount(n,pool.length)}<span>${open?(s.home?'Walk to dock':z.id===s.zone?'Restart here':'Dive here'):'Unlock '+money(z.cost)}</span>`,'destination'+(s.zone===z.id?' active':''))
+   const open=s.zones.includes(z.id),pool=localSpecies(z.id,s.world),n=pool.filter(q=>s.seen[q.id]).length;
+   return btn('travel:'+z.id,`<img src="art/${z.art}.webp" alt=""><b>${z.name}</b><small>${z.reef} · ${n}/${pool.length}</small>${amount(n,pool.length)}<span>${open?(s.home?'Walk to dock':z.id===s.zone?'Restart here':'Dive here'):'Unlock '+money(siteCost(s,z))}</span>`,'destination'+(s.zone===z.id?' active':''))
   }).join('')}</div><p class="muted">A dive starts at the reef. Each site has caves, wrecks and treasure. The sun sets at 7 PM.</p>
   ${s.home?'':'<h3>'+region(s.zone).name+'</h3><div class="actions">'+(p.cave?btn('exit','Leave cave'):btn('warp:cave','Go to cave')+btn('warp:wreck','Go to wreck'))+'</div>'}`,'wide',true);
  }
@@ -106,10 +124,10 @@ export function panels(state,show){
  function sackList(mode){
   return s.sack.map(({id,weight:g},i)=>{
    const fish=species[id],shark=fish.kind==='Shark';
-   if(mode==='kitchen'&&shark)return '';
+   if((mode==='kitchen'||mode==='bbq')&&shark)return '';
    const keep=btn('keep:'+i,s.tankFish[id]?'Kept':'Add to index','mini',!!s.tankFish[id]);
-   const cook=btn('recipe:'+i,'Cook','mini');
-   return row(photo(id),fish.name,weight(g),mode==='aquarium'?keep:mode==='kitchen'?cook:btn('takeFish:'+i,'Take','mini'));
+   const cook=mode==='bbq'?btn('cook:'+i+',3','Grill','primary'):btn('recipe:'+i,'Cook','mini');
+   return row(photo(id),fish.name,weight(g),mode==='aquarium'?keep:mode==='kitchen'||mode==='bbq'?cook:btn('takeFish:'+i,'Take','mini'));
   }).join('')||'<div class="tile">Tap any fish on a dive, then choose Catch. '+(mode==='bag'?'':btn('hunt','Find fish','mini'))+'</div>';
  }
  function takeFish(i){
@@ -119,15 +137,19 @@ export function panels(state,show){
   show(fish.name,'<img class="feature" src="photos/'+item.id+'.jpg" alt="'+fish.name+'"><p>'+weight(item.weight)+' · In your sack</p><div class="actions">'+keep+cook+btn('release:'+i,'Release')+btn('bag:Sack','Back to sack')+'</div>','narrow');
  }
  function aquarium(){
-  show('Aquarium index','<p>Keep one of each fish or shark species. Your fish swim in the tank downstairs.</p>'+
+  show('Aquarium index','<p>Keep one of each species. The six newest arrivals swim in the tank downstairs.</p>'+
    '<div class="grid entries">'+Object.keys(s.tankFish).map(id=>btn('record:'+id,photo(id)+species[id].name+' · '+weight(s.tankFish[id]),'entry')).join('')+
    '</div><h3>From your sack</h3>'+sackList('aquarium'));
+ }
+ function bbq(){
+  show('Dock BBQ',s.meal?'<p>'+recipes[s.meal.recipe]+' is ready!</p>'+btn('goDining','Serve dinner','primary'):
+   '<p>Grill a fish from your sack for Nia and Kai.</p>'+sackList('bbq'));
  }
  function kitchen(){
   show('Kitchen',s.meal?'<p>'+recipes[s.meal.recipe]+' is ready!</p>'+btn('goDining','Serve dinner','primary'):'<p>Choose a fish for dinner with Nia and Kai.</p>'+sackList('kitchen'));
  }
  function recipe(i){
-  show('Cook '+species[s.sack[i].id].name,'<p>Choose a recipe to cook together.</p><div class="actions">'+recipes.map((v,k)=>btn('cook:'+i+','+k,v,'primary')).join('')+'</div>');
+  show('Cook '+species[s.sack[i].id].name,'<p>Choose a recipe to cook together.</p><div class="actions">'+recipes.slice(0,3).map((v,k)=>btn('cook:'+i+','+k,v,'primary')).join('')+'</div>');
  }
  function friends(mode='chat',line=''){
   if(s.hours>=19)return show('Nia & Kai are asleep','<p>They’re upstairs in their beds. In the morning, look for them on the lounge couch.</p>'+btn('visit:Bedroom','Go to bed','primary'),'narrow');
@@ -142,7 +164,7 @@ export function panels(state,show){
  function roomGuide(){
   show('Island house','<p>Walk through the aquarium to reach the stairs on the left balcony. Sleep upstairs to start a new day.</p>'+
    rooms.map((floor,i)=>'<h3>Floor '+(i+1)+'</h3><div class="grid">'+floor.slice(0,6).filter(n=>!['Hall','Upper hall','Landing'].includes(n)).map(n=>btn('visit:'+n,'<strong>'+n+'</strong><small>'+activity[n]+'</small>','info'+(s.room===n?' accent':''))).join('')+'</div>').join('')+
-   '<div class="actions">'+btn('walkDock',s.hours>=19?'Sleep until morning':'Walk to dock','primary')+btn('oceans','Oceans & seas')+'</div>');
+   '<div class="actions">'+btn('walkDock',s.hours>=19?'Sleep until morning':'Walk to dock','primary')+btn('bbq','Dock BBQ')+btn('oceans','Oceans & seas')+'</div>');
  }
- return {index,hint,record,oceans,quests,shop,bag,takeFish,aquarium,kitchen,recipe,friends,roomGuide};
+ return {worldMap,bbq,index,hint,record,oceans,quests,shop,bag,takeFish,aquarium,kitchen,recipe,friends,roomGuide};
 }

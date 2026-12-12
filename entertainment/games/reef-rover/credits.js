@@ -1,3 +1,4 @@
+import {additions} from './sapphire.js';
 // iNaturalist species, attribution, license, observation ID, photo ID.
 export const credits = {
  "queen": [
@@ -351,3 +352,4 @@ export const credits = {
   243478398
  ]
 };
+for(const row of additions)credits[row[0]]=row.at(-1);

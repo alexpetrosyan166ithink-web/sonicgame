@@ -45,6 +45,9 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
   const run=async (...keys)=>{for(const k of keys)await tap(k)};
   await p.goto(base);await wait(()=>!!window.test);
   assert.equal((await state()).room,'Lounge');
+  await tap('worlds');
+  assert.ok(await p.locator('[data-go="world:2"]').isDisabled());
+  await close();
   assert.equal(await p.locator('[data-go=launch]:visible').count(),0);
   await tap('sit');await wait(()=>test.s.seated);await p.reload();await wait(()=>window.test?.s.seated);
   await p.keyboard.down('ArrowUp');await wait(()=>!test.s.seated&&test.s.hz<2.6);
@@ -190,6 +193,48 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
   await wait(()=>!test.s.pos.diving);
   assert.equal((await state()).paint,0);
   console.log('PASS gear actions for a net, spare air, sonar, paints and rod');
+  // Supply the first 49 records in this isolated test save. The final
+  // species, completion message, world switch and catch all use the live UI.
+  await p.evaluate(async()=>{
+   const {list}=await import('./catalog.js');
+   test.s.seen=Object.fromEntries(list.filter(o=>o.id!=='queen').map(o=>[o.id,{weight:o.grams,site:o.zones[0],visits:1}]));
+   test.s.zone='A';test.sea.jump(0,5.09);
+  });
+  await run('worlds');assert.ok(await p.locator('[data-go="world:2"]').isDisabled());await close();
+  await touchSpecies('queen');await close();
+  await wait(()=>document.querySelector('#heading')?.textContent==='you can go to world 2');
+  const first=await state();
+  assert.equal(Object.keys(first.seen).length,50);
+  await tap('world:2');
+  assert.equal((await state()).room,'Lounge');assert.equal((await state()).world,2);
+  await tap('index');assert.equal(await p.locator('.entry').count(),270);await close();
+  await tap('launch');await wait(()=>test.sea.sights.some(f=>f.s.id==='beauty'));
+  await touchSpecies('beauty');await p.waitForFunction(()=>document.querySelector('.photo')?.naturalWidth>0);
+  await tap('catch');await p.waitForSelector('#pull');
+  for(let i=0;i<3;i++){
+   await wait(()=>{
+    const marker=document.querySelector('#needle').getBoundingClientRect();
+    const band=document.querySelector('#sweet').getBoundingClientRect();
+    return marker.left>band.left+10&&marker.right<band.right-10;
+   });
+   await p.keyboard.press('Space');
+  }
+  await wait(()=>test.s.sack[0]?.id==='beauty'&&!test.sea.busy);
+  await p.reload();await wait(()=>window.test?.s.world===2&&test.sea.sights.length);
+  assert.equal((await state()).sack[0].id,'beauty');
+  await run('home','walkDock');await wait(()=>test.home.atDock()&&!test.home.walking);
+  assert.equal(await p.locator('#use').textContent(),'Dock BBQ');
+  await run('use','cook:0,3');
+  assert.equal((await state()).meal.recipe,3);assert.equal((await state()).sack.length,0);
+  await p.reload();await wait(()=>window.test?.s.meal?.recipe===3);
+  await run('use','goDining','eat','close');
+  assert.deepEqual((await state()).bonds,[1,1]);
+  await run('worlds','world:1');assert.equal((await state()).money,first.money);
+  assert.equal((await state()).world,1);assert.deepEqual((await state()).gear,first.gear);
+  await run('worlds','world:2');assert.equal((await state()).meals,1);
+  await run('home','bbq');await wait(()=>document.querySelector('#heading')?.textContent==='Dock BBQ');
+  assert.ok(await p.locator('[data-go=hunt]').isVisible());
+  console.log('PASS locked world, 50th scan, Sapphire Reefs, reel, BBQ, friends, reload and world saves');
   assert.deepEqual(errors,[]);
  }catch(e){console.error(e);process.exitCode=1}finally{await browser.close()}
 })();

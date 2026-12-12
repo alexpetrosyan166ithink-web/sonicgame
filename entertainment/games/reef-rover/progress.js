@@ -23,9 +23,14 @@ const pools=[
 export function tasks(s,d=day()){
  if(s.daily?.date!==d)s.daily={date:d,counts:{},claimed:[],kinds:[]};
  return pools.map((pool,i)=>{
-  const [key,total,title]=pool[(d+i)%pool.length];
+  let [key,total,title]=pool[(d+i)%pool.length];
+  if(s.world===2){
+   total*=3;
+   const special={cave:'Enter 3 sea caves',wreck:'Search 3 wrecks',depth:'Reach 18 m three times',meal:'Share 3 dinners with friends',sharkPlay:'Play with sharks 3 times'};
+   title=special[key]||title.replace(/\d+/,total);
+  }
   const done=Math.min(s.daily.counts[key]||0,total);
-  return {key,total,title,done,claimed:s.daily.claimed.includes(key),cash:[70,50,65][i],gems:[3,2,3][i]};
+  return {key,total,title,done,claimed:s.daily.claimed.includes(key),cash:[70,50,65][i]*(s.world===2?3:1),gems:[3,2,3][i]*(s.world===2?3:1)};
  });
 }
 export function count(s,key,n=1){
@@ -38,16 +43,16 @@ export function claim(s,key){
  s.daily.claimed.push(key);s.money+=q.cash;s.gems+=q.gems;
  return q;
 }
-export function newGame(){
- return {zone:'A',zones:['A'],hours:8,home:true,floor:0,room:'Lounge',days:1,muted:false,money:0,gems:0,seen:{},sack:[],tankFish:{},meal:null,meals:0,bonds:[0,0],
+export function newGame(world=1){
+ return {world,zone:'A',zones:['A'],hours:8,home:true,floor:0,room:'Lounge',days:1,muted:false,money:0,gems:0,seen:{},sack:[],tankFish:{},meal:null,meals:0,bonds:[0,0],
   gear:{bottle:0,rod:1,air:1},air:60,paint:0,paints:[0],toy:'ring',chests:{},wrecks:{},pos:{x:0,y:5.09,z:.75,heading:0,piloting:false,diving:false,cave:false}};
 }
-export function load(){
+export function load(storage){
  try{
-  const saved=JSON.parse(localStorage.getItem(saveKey));
+  const saved=JSON.parse((storage||localStorage).getItem(saveKey));
   if(saved&&region(saved.zone)&&saved.pos&&saved.gear){
    if(saved.hours>=19)saved.home=true;
-   return {...newGame(),...saved,gear:{...saved.gear}};
+   return {...newGame(),...saved,world:1,gear:{...saved.gear}};
   }
  }catch{}
  return newGame();
@@ -78,12 +83,26 @@ export function paint(s,i){
  }
  s.paint=i;return true;
 }
+export function siteCost(s,site){return site.cost*(s.world===2?3:1)}
+export function treasure(s,id){
+ if(s.chests[id])return;
+ const multiplier=s.world===2?3:1;
+ const loot={money:45*multiplier,gems:2*multiplier,refill:s.world===2&&s.gear.bottle<5};
+ s.chests[id]=true;s.money+=loot.money;s.gems+=loot.gems;
+ if(loot.refill)s.gear.bottle++;
+ return loot;
+}
+export function depth(s){
+ if(s.pos.y>4)s.deep=false;
+ else if(s.pos.y<=2.14&&!s.deep){s.deep=true;count(s,'depth')}
+}
 export function unlock(s,id){
  const site=region(id);
  if(s.hours>=19||!site)return false;
  if(!s.zones.includes(id)){
-  if(s.money<site.cost)return false;
-  s.money-=site.cost;s.zones.push(id);
+  const cost=siteCost(s,site);
+  if(s.money<cost)return false;
+  s.money-=cost;s.zones.push(id);
  }
  return true;
 }
@@ -116,6 +135,7 @@ export function keep(s,i){
  s.tankFish[item.id]=item.weight;s.sack.splice(i,1);return true;
 }
 export function cook(s,i,recipe){
+ if(!Number.isInteger(recipe)||recipe<0||recipe>3||recipe===3&&s.room!=='Dock')return false;
  if(!s.home||s.meal||species[s.sack[i]?.id]?.kind!=='Fish')return false;
  s.meal={fish:s.sack.splice(i,1)[0].id,recipe};return true;
 }

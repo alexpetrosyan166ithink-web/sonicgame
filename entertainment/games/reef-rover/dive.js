@@ -4,7 +4,7 @@ import {reefBounds,clearReef} from './reef.js';
 import {fish,coral} from './fish.js';
 import {region,paints} from './catalog.js';
 import {sectionAt,sectionDepth,nearbySections,reefSection,distance3,movePilot,turnTo} from './ocean.js';
-import {backdrop,arch,wreck,shoal,rocks,particles,seabed,toyModels} from './scenery.js';
+import {backdrop,arch,wreck,shoal,rocks,crystals,particles,seabed,toyModels} from './scenery.js';
 
 const {clamp,lerp}=T.MathUtils;
 const project=new T.Vector3();
@@ -16,7 +16,7 @@ export function diving(renderer,state){
  const sub=put(scene,submarine()),person=put(scene,diver());
  sway(sub.userData.yellow);
  const particleStep=particles(scene);
- const rock=rocks(),rock2=rocks(),boat=wreck(),gate=arch(),school=shoal();
+ const rock=rocks(),rock2=rocks(),gems=crystals(),boat=wreck(),gate=arch(),school=shoal();
  const chest=treasure(),toys=toyModels();
  Object.values(toys).forEach(o=>{scene.add(o);o.visible=false});
  const env=new T.Group();scene.add(env);
@@ -29,9 +29,6 @@ export function diving(renderer,state){
  const poseOffset=()=>p.piloting?0:(p.diving?.21:.34);
  let lastCenter,lastRow;
  // Accept saves made before the second horizontal axis was added.
- p.z??=.75;p.heading??=p.dir===-1?PI:0;
- p.sz??=.75;p.sh??=p.sd===-1?PI:0;
- state.reefSeed??=Math.floor(Math.random()*0x7fffffff);
  function loadSection(key,index,row){
   const data=reefSection(state,index,row),group=put(env,new T.Group());
   const blocks=[];
@@ -56,7 +53,7 @@ export function diving(renderer,state){
    }
   }
   for(const r of data.rocks){
-   r.obj=put(group,(r.variant?rock:rock2).clone(),r.x,-.32,r.z);
+   r.obj=put(group,(r.crystal?gems:r.variant?rock:rock2).clone(),r.x,-.32,r.z);
    r.obj.scale.y=r.scale;
    if(Math.abs(r.z)>.2)r.obj.rotation.y=sin(r.x+r.z)*1.43;
    blocks.push(reefBounds(r.obj.geometry,r.x,r.obj.position.y,r.z,1,r.scale,r.obj.rotation.y,.11));
@@ -82,10 +79,13 @@ export function diving(renderer,state){
   solids=active.flatMap(v=>v.blocks);
  }
  function populate(){
+  p.z??=.75;p.heading??=p.dir===-1?PI:0;
+  p.sz??=.75;p.sh??=p.sd===-1?PI:0;
+  state.reefSeed??=Math.floor(Math.random()*0x7fffffff);
   env.clear();sections.clear();lastCenter=undefined;
   sights=[];nearest=action=landmark=null;
-  bg?.dispose();bg=backdrop(scene,p.cave?'cave':region(state.zone).art);
-  scene.fog=new T.Fog(p.cave?0x007b94:0x0786c1,14,28);
+  bg?.dispose();bg=backdrop(scene,p.cave?'cave':state.world===2?'sapphire':region(state.zone).art);
+  scene.fog=new T.Fog(p.cave?0x007b94:state.world===2?0x096ec6:0x0786c1,14,28);
   stream();
   line.visible=false;firstFrame=true;throttle=lift=0;
   blend=p.piloting?1:0;viewAngle=p.heading;
@@ -204,7 +204,7 @@ export function diving(renderer,state){
     if(!f.anchor)f.z=f.homeZ+sin(t*.48+phase)*1.37;
     f.y=homeY+sin(t*.94+phase)*(f.anchor?.154:.37);
    }
-   const height=f.plant?f.size*(s.id==='brain'||s.id==='mush'?.52:1.1):f.size*({shark:.436,disk:.64,angel:.66,small:.44}[s.shape]||.39);
+   const height=f.plant?f.size*(s.id==='brain'||s.id==='mush'?.52:1.1):f.size*({shark:.436,disk:.64,butterfly:.64,box:.47,angel:.66,small:.44}[s.shape]||.39);
    project.set(f.x,f.y+(f.plant?height*.5:0),f.z).applyMatrix4(cam.matrixWorldInverse);
    const depth=-project.z;
    const px=scale/Math.max(.1,depth);

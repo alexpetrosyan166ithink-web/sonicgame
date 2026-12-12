@@ -12,7 +12,7 @@ export const activity={
  Kitchen:'Cook',Aquarium:'Fish tank',Lounge:'Talk to friends','Dining room':'Share a meal',
  Bedroom:'Sleep',Workshop:'Gear shop',Library:'Open index','Music room':'Play piano',Sunroom:'Watch the sea',
  'Stairs up':'Go upstairs','Stairs down':'Go downstairs',Landing:'Room guide',
- Hall:'Daily quests','Upper hall':'Daily quests',Dock:'Board sub'
+ Hall:'Daily quests','Upper hall':'Daily quests',Dock:'Dock BBQ'
 };
 const couches={Lounge:1,Sunroom:8.94};
 const stairsX=-11.52;
@@ -261,6 +261,26 @@ const arrivals={
  'Stairs down':[stairsX,2.66],Dock:[11.51,2.66]
 };
 
+// An open enamel grill facing the boarding area. Each part contributes
+// to the same floor plan as the rest of the furniture.
+function barbecue(dock){
+ const grill=group(dock,-.01,0,.48),steel=0xb8d8df,coal=0x172335;
+ for(const x of [-.54,.54])for(const z of [-.32,.32]){
+  rod(grill,steel,[x,.13,z],[x*.82,1.08,z*.86],.05);
+  orb(grill,coal,x,.14,z,.07,.13,.13);
+ }
+ box(grill,navy,0,.46,0,1.14,.07,.7);
+ box(grill,0xcc331b,0,.92,0,1.38,.36,.91);
+ box(grill,coal,0,1.09,0,1.45,.104,.99);
+ box(grill,0xff6b19,0,1.154,0,1.3,.044,.81);
+ for(let i=-6;i<=6;i++)rod(grill,coal,[i*.1,1.19,-.43],[i*.1,1.19,.43],.031);
+ for(const x of [-.37,0,.37])orb(grill,steel,x,.939,.49,.089,.089,.068);
+ const lid=group(grill,0,1.11,-.47);lid.rotation.x=-.22;
+ box(lid,red,0,.436,0,1.41,.912,.179);
+ box(lid,coal,0,.436,.098,1.276,.78,.035);
+ rod(lid,steel,[-.39,.9,.13],[.39,.9,.13],.059);
+ for(const x of [-.36,.36])rod(lid,steel,[x,.805,0],[x,.903,.144],.042);
+}
 function balcony(root,side,floor){
  const g=group(root,side*11.52,0,0);
  for(let j=0;j<20;j++)box(g,j%2?0xa5572a:0xc78047,0,-.14,(j-9.5)*.433,2.22,.282,.409);
@@ -286,9 +306,10 @@ function balcony(root,side,floor){
    box(g,ivory,sign*.214,.043,step,.55,.026,.111).rotation.y=-sign*.555;
   }
  }else{
-  hoop(g,0xfe522a,0,.16,-.18,.59,.151).rotation.x=PI/2;
-  for(let j=0;j<4;j++)orb(g,ivory,.595*cos(j*PI/2),.16,-.18+.595*sin(j*PI/2),.171);
-  plant(g,0,-2.396);
+  barbecue(g);
+  hoop(g,0xfe522a,0,.16,-1.12,.59,.151).rotation.x=PI/2;
+  for(let j=0;j<4;j++)orb(g,ivory,.595*cos(j*PI/2),.16,-1.12+.595*sin(j*PI/2),.171);
+  plant(g,0,-2.95);
  }
 }
 
@@ -410,6 +431,9 @@ export function house(renderer,state,onStep=()=>{}){
   return {sitting,sleeping};
  });
  const moored=put(scene,submarine(),14.42,0,1.2);moored.rotation.y=-1.86;moored.scale.setScalar(1.35);
+ const steam=group(scene,11.52,1.19,.48);
+ const mist=new T.MeshBasicMaterial({color:0xfff4da,transparent:true,opacity:.23,depthWrite:false});
+ for(let i=0;i<5;i++)mesh(steam,new T.SphereGeometry(1,8,6),mist);
  const tank=group(scene);let fishes=[],t=0,path=[],boarding=0;
  const atDock=()=>state.floor===0&&state.room==='Dock'&&Math.hypot(state.hx-14.42,state.hz-1.2)<3.55;
  function walkToDock(){
@@ -422,7 +446,7 @@ export function house(renderer,state,onStep=()=>{}){
  }
  function fill(){
   tank.clear();
-  fishes=Object.keys(state.tankFish).map(k=>{let o=put(tank,fish(species[k]));o.scale.setScalar(.656);return o});
+  fishes=Object.keys(state.tankFish).slice(-6).map(k=>{let o=put(tank,fish(species[k]));o.scale.setScalar(.656);return o});
  }
  function enter(name){
   path=[];boarding=0;
@@ -432,11 +456,15 @@ export function house(renderer,state,onStep=()=>{}){
   [state.hx,state.hz]=floors[state.floor].spawn(name);
   avatar.position.set(state.hx,.065,state.hz);avatar.rotation.y=0;
  }
- // Old saves can have a player inside a wall or a relocated piece of furniture.
- if(state.seated&&state.room in couches){state.hx=couches[state.room];state.hz=2.8}
- if(floors[state.floor]?.clear(state.hx,state.hz)&&roomAt(state.floor,state.hx,state.hz)===state.room)avatar.position.set(state.hx,.065,state.hz);
- else enter(state.room);
- fill();
+ function restore(){
+  path=[];boarding=0;avatar.rotation.y=0;
+  // Old saves can have a player inside a wall or a relocated piece of furniture.
+  if(state.seated&&state.room in couches){state.hx=couches[state.room];state.hz=2.8}
+  if(floors[state.floor]?.clear(state.hx,state.hz)&&roomAt(state.floor,state.hx,state.hz)===state.room)avatar.position.set(state.hx,.065,state.hz);
+  else enter(state.room);
+  fill();
+ }
+ restore();
  function seat(){
   path=[];
   const name=state.floor?'Sunroom':'Lounge';
@@ -481,6 +509,12 @@ export function house(renderer,state,onStep=()=>{}){
    avatar.position.y+=.92*sin(u*PI);avatar.rotation.y=-.25;
   }
   floors.forEach((o,i)=>o.model.visible=state.floor===i);
+  steam.visible=!state.floor;
+  steam.children.forEach((o,i)=>{
+   const v=(t*.61+i*.2)%1;
+   o.position.set(.34*sin(i*7+v)+v*v*.51,v*1.67,.14*cos(v*3+i));
+   o.scale.setScalar(.125*sin(PI*v));
+  });
   tank.visible=!state.floor;
   pals.forEach(({sitting,sleeping},i)=>{
    sitting.visible=!night&&!state.floor;sleeping.visible=night&&state.floor===1;
@@ -501,6 +535,7 @@ export function house(renderer,state,onStep=()=>{}){
  }
  function pick(x,y){
   const ray=new T.Raycaster();ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},cam);
+  if(!state.floor&&ray.ray.intersectsBox(new T.Box3(new T.Vector3(10.78,.2,-.32),new T.Vector3(12.28,2.13,1.03))))return 'bbq';
   const seatX=state.floor?couches.Sunroom:couches.Lounge,seatWidth=state.floor?1.11:2.04;
   if(ray.ray.intersectsBox(new T.Box3(new T.Vector3(seatX-seatWidth,.06,.43),new T.Vector3(seatX+seatWidth,1.52,1.89))))return 'seat';
   const point=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),new T.Vector3());
@@ -520,5 +555,5 @@ export function house(renderer,state,onStep=()=>{}){
    return [name,(1+c.x)*50,(1-c.y)*50];
   });
  }
- return {tick,pick,enter,fill,labels,seat,walkToDock,board,atDock,get walking(){return !!path.length},get boarding(){return boarding},get canSit(){return state.room in couches}};
+ return {tick,pick,enter,restore,fill,labels,seat,walkToDock,board,atDock,get walking(){return !!path.length},get boarding(){return boarding},get canSit(){return state.room in couches}};
 }

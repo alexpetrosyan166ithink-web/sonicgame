@@ -1,3 +1,5 @@
+import {additions} from './sapphire.js';
+
 // A reef is a selection of species present there, not the species' whole range.
 export const seas = [
   ['A','Atlantic Ocean','Florida Keys',0,'reef','queen','reef','elk','yellow','four'],
@@ -25,7 +27,7 @@ const rows = [
  ['chromis','Blue Chromis','AC',35,5,10,'small','008fff 094ac9 5cecff','It darts above the reef to eat tiny drifting animals.'],
  ['fairy','Royal Gramma','C',12,6,20,'small','9422ff ffcc05 f74bac','It can swim upside down under ledges.'],
  ['doctor','Doctorfish','C',630,15,14,'disk','448dba f0faff 134569','Look for the thin vertical lines on its sides.'],
- ['squirrel','Longspine Squirrelfish','AC',310,8,17,'slim','ff5629 ff821f fff1c2','Its big eyes help it see in dim light.'],
+ ['squirrel','Squirrelfish','AC',310,8,17,'slim','ff5629 ff821f fff1c2','Its big eyes help it see in dim light.'],
  ['nurse','Nurse Shark','AC',88000,25,38,'shark','b39776 b79a79 ffefc8','It can pump water over its gills while resting.'],
  ['reef','Caribbean Reef Shark','AC',49000,25,40,'shark','5987a7 4b7695 ffffff','A powerful swimmer with a pale underside.'],
  ['trigger','Queen Triggerfish','C',2300,12,27,'disk','29cabc ffbe18 2935a5','It can lock a fin upright to stay in a rock crevice.'],
@@ -66,7 +68,14 @@ export const species=Object.fromEntries(rows.map(([id,name,zones,grams,life,valu
   kind:shape==='shark'?'Shark':shape==='coral'?'Coral':'Fish'}]));
 export const list=Object.values(species);
 export const region=id=>seas.find(s=>s.id===id);
-export const localSpecies=id=>list.filter(s=>s.zones.includes(id));
+// The original list remains the complete World 1 index, including on older saves.
+const sapphire=additions.map(([id,name,zones,grams,life,value,shape,palette,pattern,rare,fact,fishbase])=>{
+ const colors=palette.split(' ').map(hex=>'#'+hex);
+ return species[id]={id,name,zones,grams,life,value,shape,colors,pattern,rare,fact,fishbase,kind:'Fish'};
+});
+const full=[...list,...sapphire];
+export const worldSpecies=(world=1)=>world===2?full:list;
+export const localSpecies=(id,world=1)=>worldSpecies(world).filter(s=>s.zones.includes(id));
 export const toys=[['ring','Hoop','Swim through a bright ring'],['ball','Beach ball','Bounce a ball together'],['bubbles','Bubble wand','Make a trail of bubbles'],['star','Starfish kite','Chase a spinning star']];
 export const paints=[['Sunbeam','#ffb200',0],['Lagoon','#00c7bf',4],['Berry','#fa396b',6],['Violet','#a36aff',8]];
 // One wanderer per habitat, away from the landing point.

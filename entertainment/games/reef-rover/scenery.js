@@ -51,6 +51,18 @@ export function arch(){
  return batch(g);
 }
 
+export function crystals(){
+ const g=new T.Group();
+ for(let i=0;i<7;i++){
+  const a=i*TAU/6,r=i?.4:0;
+  const stone=group(g,r*sin(a),.07,r*cos(a)),height=i?1+sin(i*3.8)*.41:1.74;
+  stone.rotation.set(i?cos(a)*.46:0,a,i?-sin(a)*.46:-.07);
+  const width=i?.18:.275;
+  rod(stone,i%2?0x0b7cec:0x1048de,[0,0,0],[0,height,0],width*1.14,width,6);
+  rod(stone,i%2?0x57e5ff:0x24a7ff,[0,height,0],[0,height+width*1.91,0],width,.005,6);
+ }
+ return batch(g,sway(new T.MeshPhongMaterial({vertexColors:true,flatShading:true,shininess:72,specular:0x9cfcff,emissive:0x001144})));
+}
 export function rocks(){
  const g=new T.Group();
  for(let i=0;i<19;i++){
