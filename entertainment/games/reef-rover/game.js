@@ -10,10 +10,14 @@ import {keyboard,labelHUD} from './shortcuts.js';
 import {diving} from './dive.js';
 import {house,activity} from './house.js';
 import * as R from './road.js';
-import {town,drawGps,roadActions} from './town.js';
+import {town,roadActions} from './town.js';
+import {point,byId,destinations,patrol,placeAt,currentRoad,streets,mph} from './city.js';
+import {alertText,drawGps,dash,mapMarkup,mapClick} from './navigation.js';
+import {supermarket} from './market.js';
 import {barbecueView} from './barbecue.js';
-import {produce,buyFood,useFood} from './groceries.js';
+import {produce,buyFood,useFood,cookGroceries,enterStore,nearShelf,leaveStore} from './groceries.js';
 import {pilotName,conversation,afterDinner,invite,crewAction,companions,inviteToBBQ} from './friends.js';
+import {askToCook} from './helpers.js';
 
 const $=id=>document.getElementById(id),go=id=>document.querySelector('[data-go="'+id+'"]');
 let storage;
@@ -30,9 +34,11 @@ try{
 }
 const home=house(renderer,s,footstep),sea=diving(renderer,s),ui=panels(s,show);
 let dockPlan=null,catchUntil=0,coast,bbq,pedal=false;
+let shopping,braking=false,mapGoal;
 let chat;
 function scene(){
  if(s.grilling)return bbq??=barbecueView(renderer,s);
+ if(s.trip?.mode==='store')return shopping??=supermarket(renderer,s,footstep);
  if(s.trip)return coast??=town(renderer,s,footstep);
  return s.home?home:sea;
 }
@@ -93,6 +99,7 @@ function toast(html,seconds=2.7){
  tipTimer=setTimeout(()=>$('toast').hidden=true,seconds*1000);
 }
 function resetPad(){
+ braking=false;$('brake').classList.remove('held');
  keys.clear();depthTouches.clear();resetStick();pedal=false;$('pedal').classList.remove('held');
 }
 function resetStick(){
@@ -128,7 +135,9 @@ function help(){
  '<p>Start in the lounge. Tap a room to visit, or steer with the joystick, WASD or arrows.</p>'+
  '<p>Walk through the aquarium to the left balcony for the stairs. Press E or tap Go upstairs. Tap a couch to sit. Walk to stand up.</p>'+
  '<p>Choose Go to car, then Sit in car. Hold Drive, W or the up arrow to follow your GPS to the marina. Steer with the stick or A and D. Release to stop. Use Turn around to change destinations.</p>'+
- '<p>Tap Groceries to add Coral Market to your route. Park and choose Buy groceries. Take a snack from Bag → Food.</p>'+
+ '<p>Open City map (M), tap a building or road and choose Set GPS. Hold Drive to follow the turns. Steer with A and D. Hold B or Space to brake, H to honk, J for lights, L for the speed limiter and V for the camera.</p>'+
+ '<p>Stop at red lights and wait one second at STOP signs. If the police follow you, release Drive and stay stopped until they leave. Take Harbor Drive to Sunset Point for the 200 mph mountain road. Dodge cones and rocks.</p>'+
+ '<p>Choose Groceries, park, then Enter store. Tap a shelf or open All groceries. Take a snack from Bag → Food or cook at home in the kitchen.</p>'+
  '<p>Invite Nia and Kai from the lounge. In Crew, choose who will ride with you and who will pilot their own sub. At sea, each friend can get out and swim.</p>'+
  '<p>At the marina, walk to your marked sub and sit down to dive. Choose Marina after a dive. Walk to the red car, sit down and drive home. E uses the main action.</p>'+
  '<p>Use Take in the aquarium to put a fish back in your sack. Walk through the workshop to the dock on the right. Open Dock BBQ to invite friends and grill a fish.</p>'+
@@ -246,6 +255,7 @@ function stairs(then=''){
  home.walkStairs(then);
 }
 function visit(room,doIt=true){
+ if(room==='Parking')return launch();
  if(s.stairs)return;
  if(room==='Stairs up'||room==='Stairs down')return stairs();
  if(room==='Dock')return grill();
@@ -255,14 +265,16 @@ function visit(room,doIt=true){
 }
 function useRoom(){
  if(!s.home)return;
+ if(home.viewingTank){home.watchTank(false);return}
  switch(s.room){
+ case 'Parking':return launch();
  case 'Bedroom':return sleepPanel();
  case 'Nia’s room':case 'Kai’s room':{
   const nia=s.room==='Nia’s room',name=nia?'Nia':'Kai';
   if(s.hours<19)return dispatch(nia?'talk:0':'talk:1');
   return show(name+' is asleep','<p>Time to let '+name+' rest. You can chat together in the morning.</p>'+btn('visit:Bedroom','Go to my bedroom','primary'),'narrow');
  }
- case 'Kitchen':return ui.kitchen();
+ case 'Kitchen':case 'Upstairs kitchen':return ui.kitchen();
  case 'Dining room':return ui.friends('meal');
  case 'Lounge':return ui.friends();
  case 'Aquarium':return ui.aquarium();
@@ -286,24 +298,82 @@ function launch(plan=null){
  if(!s.home||s.trip)return;
  if(s.hours>=19)return visit('Bedroom');
  if(s.floor)return stairs({car:true,plan});
- street(false,plan);
+ close();resetPad();enableSound();home.walkToCar(plan);
 }
 function street(returning,plan=null){
  dockPlan=null;autoCatch=false;guide=aim=selected=hover=null;
  s.home=true;s.seated=false;p.diving=false;s.air=P.maxAir(s);s.swimming=[];
  Object.values(soundFiles).forEach(a=>a.pause());
  s.trip=R.startTrip(returning,plan);
+ s.trip.limited=s.limiter!==false;s.trip.lights=!!s.lights;
  resetPad();close();scene().tick(0,0,0);updateHud();save();
 }
 function enterHouse(){
  const after=s.trip?.plan?.inside;
  if(s.hours>=19)s.crew=[];
- resetPad();arrive();
- if(after)dispatch(after);
+ resetPad();arrive('Parking');home.walkInside(after||'');
 }
-function onRoad(name){
+function cityMap(goal=R.target(s.trip)){
+ mapGoal=goal;
+ const scroll=$('overlay').querySelector('.stops')?.scrollTop||0;
+ show('Port Azure · City map',mapMarkup(s.trip,goal),'wide');
+ $('cityMap').onclick=e=>cityMap(mapClick($('cityMap'),e));
+ overlay.querySelector('.stops').scrollTop=scroll;
+}
+function enterMarket(){
+ if(!enterStore(s.trip))return;
+ resetPad();close();scene().tick(0);updateHud();
+ toast('Walk the aisles or tap a shelf to shop.',2.7);
+}
+function visitCity(){
+ const site=placeAt(s.trip);
+ if(!site||!R.nearDoor(s.trip))return;
+ s.visited??={};
+ if(!s.visited[site.id]){s.visited[site.id]=true;s.money+=5;toast('First visit · +$5')}
+ const day=s.days;
+ const sections={
+  hospital:'<p>Visit the dive clinic for one free spare air refill per day.</p>'+btn('clinic',s.clinicDay===day?'Collected today':s.gear.bottle>=5?'Bag full':'Get a refill','primary',s.clinicDay===day||s.gear.bottle>=5),
+  police:'<p>Warnings · '+(s.warnings||0)+'</p><p>Last warning · '+(s.lastWarning||'None')+'</p><p>Wait for green, stop for one second at stop signs and stay under the posted limit. Release Drive to pull over.</p>',
+  hall:'<p>City stops visited · '+Object.keys(s.visited).length+'</p><p>Dishes cooked · '+(s.dishes||0)+'</p><p>Shared meals · '+s.meals+'</p>',
+  school:'<p>Which creature builds a reef?</p><div class="actions">'+btn('quiz:0','Dolphin')+btn('quiz:1','Coral')+btn('quiz:2','Turtle')+'</div>',
+  fire:'<p>The harbor rescue crew keeps watch over divers. If you run out of air underwater, they’ll take you home with your gear.</p>',
+  train:'<p>Platform 1 · Coastal Express</p><p>The train stops at the elevated platform every 34 seconds. The city buses run along Palm Avenue and Civic Boulevard.</p>'+btn('watch','Watch the train','primary'),
+  garage:'<p>Top speed · 200 mph</p><p>City limit · 35 mph</p>'+btn('garageLimit',s.trip.limited===false?'Enable speed limiter':'Disable speed limiter','primary'),
+  library:'<p>Local wildlife records · '+Object.keys(s.seen).length+'</p><p>Look for rare fish on outer reefs and in caves outside the Atlantic.</p>',
+  park:'<p>Take a rest by the fountain. Listen for the city buses on Palm Avenue.</p>',
+  view:'<p>You reached Sunset Point! Your fastest drive so far was '+(s.bestSpeed||0)+' mph.</p>'
+ };
+ show(site.icon+' '+site.name,(sections[site.kind]||'')+'<div class="actions">'+btn('cityGPS','City map')+btn('close','Back outside')+'</div>','narrow',true);
+}
+function onRoad(name,value){
  const t=s.trip;
  if(t.mode==='board')return;
+ if(name==='cityGPS'&&s.hours<19)return cityMap();
+ if(name==='preview'&&byId[value])return cityMap(byId[value]);
+ if(name==='navigate'&&s.hours<19&&R.setRoute(t,mapGoal)){
+  resetPad();close();labelStamp='';toast('GPS · '+mapGoal.name);return;
+ }
+ if(name==='browse'&&t.mode==='store')return ui.market(nearShelf(t));
+ if(name==='aisle'&&t.mode==='store')return ui.market(Number(value));
+ if(name==='exitShop'&&t.mode==='store'){
+  leaveStore(t);resetPad();close();scene().tick(0);updateHud();return;
+ }
+ if(name==='clinic'&&s.clinicDay!==s.days&&s.gear.bottle<5){
+  s.clinicDay=s.days;s.gear.bottle++;close();toast('Free spare refill · Bag → Gear');return;
+ }
+ if(name==='quiz'){
+  if(value==='1'&&s.quizDay!==s.days){s.quizDay=s.days;s.gems++;close();toast('Correct! +1 diamond')}
+  else{close();toast(value==='1'?'Correct! Come back tomorrow for another reward.':'Try again at Island School.')}
+  return;
+ }
+ if(name==='watch'){t.watch=true;close();return}
+ if(name==='garageLimit'){s.limiter=t.limited=t.limited===false;return visitCity()}
+ if(t.mode==='drive'){
+  if(name==='horn'){tone([330,294,330]);toast('Beep beep!',.7)}
+  if(name==='lights')s.lights=t.lights=!t.lights;
+  if(name==='camera')t.camera=((t.camera||0)+1)%3;
+  if(name==='limit')s.limiter=t.limited=t.limited===false;
+ }
  if(name==='marketGPS'&&s.hours<19){
   R.shopStop(t);save();return;
  }
@@ -311,7 +381,8 @@ function onRoad(name){
   if(s.hours<19){R.turnCar(t,s.hours);resetPad()}
   return;
  }
- if(t.mode!=='foot')return;
+ if(t.mode!=='foot'||t.police)return;
+ t.watch=false;
  if(name==='cancelWalk'){t.walk=null;return}
  if(name==='car'){
   if(!R.nearCar(t))R.walkTo(t,'car');
@@ -319,7 +390,9 @@ function onRoad(name){
    resetPad();tone([523,784]);
   }else toast('Diving opens in the morning.');
  }else if(name==='shopDoor'&&R.atMarket(t)&&s.hours<19){
-  if(R.nearMarket(t))ui.market();else R.walkTo(t,'shopDoor');
+  if(R.nearMarket(t))enterMarket();else R.walkTo(t,'shopDoor');
+ }else if(name==='venue'&&placeAt(t)&&s.hours<19){
+  if(R.nearDoor(t))visitCity();else R.walkTo(t,'venue');
  }else if(name==='enter'&&t.d===0){
   if(R.nearHouse(t))enterHouse();else R.walkTo(t,'house');
  }else if(name==='sub'&&R.atPier(t)){
@@ -335,13 +408,18 @@ function setSail(){
  if(!s.home&&after)dispatch(after);
 }
 function tripTick(dt,mx,my){
- const event=scene().tick(dt,mx,pedal?1:my);
+ if(s.trip.watch&&(mx||my))s.trip.watch=false;
+ const event=scene().tick(dt,mx,pedal?1:my,braking||keys.has('b')||keys.has(' '));
+ if(s.trip.mode==='drive')s.bestSpeed=Math.max(s.bestSpeed||0,mph(s.trip.speed));
+ const warning=patrol(s,dt);
+ if(warning){toast('Warning · '+warning+'. You can drive again.');save()}
  if(!event)return;
  resetPad();
  if(event==='sail')setSail();
- else if(event==='shopDoor'&&R.nearMarket(s.trip)&&s.hours<19)ui.market();
+ else if(event==='shopDoor'&&R.nearMarket(s.trip)&&s.hours<19)enterMarket();
+ else if(event==='venue'&&s.hours<19)visitCity();
  else if(event==='house'&&R.nearHouse(s.trip))enterHouse();
- else if(event==='house'||event==='marina'||event==='market'){
+ else if(event==='house'||event==='marina'||event==='market'||event==='city'){
   tone([659,784]);save();
  }
 }
@@ -381,7 +459,7 @@ function dispatch(key){
   }
   return;
  }
- if(s.trip&&!['pause','sound','close','full','sources','grocery','rename','saveName'].includes(name))return onRoad(name);
+ if(s.trip&&!['pause','sound','close','full','sources','grocery','rename','saveName'].includes(name))return onRoad(name,value);
  if(!s.home&&['tank','prep','goDining','goTank','goKitchen','friends','visit','bbq'].includes(name)){
   street(true,{inside:key});return;
  }
@@ -477,7 +555,16 @@ function dispatch(key){
  case 'use':useRoom();break;
  case 'sit':if(s.home)home.seat();break;
  case 'goTank':visit('Aquarium');break;
+ case 'tankView':
+  if(s.home&&!s.trip){arrive('Aquarium');home.fill();home.watchTank();close()}
+  break;
  case 'goKitchen':visit('Kitchen');break;
+ case 'cookbook':ui.kitchen(!!i);break;
+ case 'makeDish':
+  if(cookGroceries(s,i)){
+   tone([440,554,659]);show('Dinner is ready','<p>'+s.meal.art+' '+s.meal.name+' is ready to share.</p><div class="actions">'+btn('goDining','Serve to Nia & Kai','primary')+btn('close','Pack meal')+'</div>','narrow');
+  }
+  break;
  case 'goDining':if(s.room==='Dock'&&s.meal?.recipe===3)ui.friends('meal');else visit('Dining room');break;
  case 'keep':if(P.keep(s,i)){home.fill();ui.aquarium();tone([440,659]);toast('Added to your aquarium index!')}break;
  case 'fromTank':
@@ -486,6 +573,22 @@ function dispatch(key){
   }
   break;
  case 'recipe':ui.recipe(i);break;
+ case 'helperCook':{
+  const [chef,index]=value.split(',').map(Number);
+  if(askToCook(s,index,chef)){
+   close();toast((chef?'Kai':'Nia')+' is on the way to cook your fish.',3);
+  }
+  break;
+ }
+ case 'kitchenFriends':
+  if(s.home&&!s.trip&&s.hours<19){s.kitchenVisitUntil=s.hours+.65;close();toast('Nia and Kai are coming upstairs.',3)}
+  break;
+ case 'watchChef':{
+  const chef=s.houseJob?.chef??s.meal?.chef;
+  if(chef===0){if(!s.floor)stairs('watchChef');else{arrive('Upstairs kitchen');close()}}
+  else if(chef===1){close();resetPad();home.walkToDock()}
+  break;
+ }
  case 'cook':{
   const [index,recipe]=value.split(',').map(Number);
   if(P.cook(s,index,recipe)){
@@ -562,6 +665,8 @@ $('pedal').onpointerdown=e=>{
  e.currentTarget.setPointerCapture(e.pointerId);pedal=true;e.currentTarget.classList.add('held');
 };
 $('pedal').onpointerup=$('pedal').onpointercancel=$('pedal').onlostpointercapture=()=>{pedal=false;$('pedal').classList.remove('held')};
+$('brake').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);braking=true;e.currentTarget.classList.add('held')};
+$('brake').onpointerup=$('brake').onpointercancel=$('brake').onlostpointercapture=()=>{braking=false;$('brake').classList.remove('held')};
 pad.onpointerdown=e=>{if(s.home)enableSound();joy.id=e.pointerId;pad.setPointerCapture(e.pointerId);axis(e)};
 pad.onpointermove=e=>{if(e.pointerId===joy.id)axis(e)};
 pad.onlostpointercapture=pad.onpointercancel=pad.onpointerup=e=>{if(e.pointerId===joy.id)resetStick()};
@@ -577,6 +682,10 @@ canvas.onclick=e=>{
  if(current||s.grilling||s.stairs||!s.home&&sea.busy)return;
  if(s.trip){
   if(s.trip.mode==='foot')onRoad(scene().pick(e.clientX,e.clientY));
+  if(s.trip.mode==='store'){
+   const aisle=scene().pick(e.clientX,e.clientY);
+   if(aisle>=0)ui.market(aisle);
+  }
   return;
  }
  if(s.home){
@@ -617,6 +726,7 @@ addEventListener('keydown',e=>{
   if(/^[a-z]$/.test(k)){e.preventDefault();shortcuts.press(k)}
   return;
  }
+ if(s.trip?.mode==='drive'&&(k==='b'||k===' ')){e.preventDefault();keys.add(k);return}
  if(!s.home&&[' ','shift','u','x'].includes(k)){
   e.preventDefault();keys.add(k);return;
  }
@@ -634,19 +744,28 @@ function suspend(){
 }
 addEventListener('blur',suspend);addEventListener('pagehide',suspend);
 document.addEventListener('visibilitychange',suspend);
+let viewWidth=innerWidth,resizeTimer;
+const safariTouch=matchMedia('(pointer:coarse)').matches&&/AppleWebKit/.test(navigator.userAgent)&&!/Chrome|Chromium|Edg|OPR/.test(navigator.userAgent);
 function resize(){
+ const changedWidth=Math.abs(innerWidth-viewWidth)>24;viewWidth=innerWidth;
  renderer.setPixelRatio(Math.min(devicePixelRatio,1.6,Math.sqrt(2300000/(innerWidth*innerHeight))));
  renderer.setSize(innerWidth,innerHeight,false);labelStamp='';
- if(current)scene().tick(0,0,0);
+ scene().tick(0,0,0);updateHud();
+ // WebKit can retain a blank composited WebGL surface after a viewport
+ // change even while the graphics buffer is valid. Restore from the save.
+ if(safariTouch&&changedWidth&&canvas.dataset.ready){
+  clearTimeout(resizeTimer);resetPad();save();
+  resizeTimer=setTimeout(()=>{save();location.reload()},350);
+ }
 }
 addEventListener('resize',resize);
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();suspend()});
 canvas.addEventListener('webglcontextrestored',()=>location.reload());
 function updateRoad(){
- const t=s.trip,driving=t.mode==='drive',pier=R.atPier(t),night=s.hours>=19;
+ const t=s.trip,driving=t.mode==='drive',store=t.mode==='store',pier=R.atPier(t),night=s.hours>=19;
  const [action,label,other,otherTitle]=roadActions(t,night);
- const market=R.atMarket(t);
- const id=[action,label,other,otherTitle,driving,t.dir,pier,t.walk?.goal,market,t.shopStop,night].join();
+ const market=R.atMarket(t),site=placeAt(t),gps=R.navigation(t);
+ const id=[action,label,other,otherTitle,t.mode,t.dir,pier,t.walk?.goal,market,t.shopStop,night,site?.id,gps.destination,t.camera,t.lights,t.limited,t.watch].join();
  const marker=$('waypoint');
  if(id!==labelStamp){
   labelStamp=id;
@@ -655,36 +774,40 @@ function updateRoad(){
   road.hidden=driving&&night;
   $('otherAction').hidden=!other;$('otherAction').dataset.go=other||'';
   if(other)put($('otherAction'),otherTitle);
-  $('pedal').hidden=$('speed').hidden=$('map').hidden=!driving;
+  for(const key of ['pedal','speed','map','carTools','brake'])$(key).hidden=!driving;
   $('pad').hidden=t.mode==='board';
-  const iconId=market||t.shopStop?'shop':driving?(t.dir>0?'sub':'house'):(pier?'sub':'house');
-  $('marketGPS').hidden=market||night||t.mode==='board';
+  const iconId=store||market||t.shopStop?'shop':driving?(R.target(t).id==='marina'?'sub':'car'):(pier?'sub':'house');
+  $('marketGPS').hidden=market||night||t.mode==='board'||store;
+  $('cityGPS').hidden=night||t.mode==='board'||store;
   $('marketGPS').classList.toggle('active',!!t.shopStop);
-  put($('marketGPS'),t.shopStop?'Cancel market stop':'Groceries');
+  put($('marketGPS'),t.shopStop?'Cancel stop':'Groceries');
+  put(go('camera'),['Rear view','Wide view','Chase view'][t.camera||0]);
+  put(go('lights'),t.lights?'Lights on':'Lights off');put(go('limit'),t.limited===false?'Limit off':'Limit on');
   $('gpsTitle').firstElementChild.outerHTML=icon(iconId);
   marker.dataset.go=action;
-  put(marker,action==='sub'?'Your sub':action==='shopDoor'?'Coral Market':action==='car'?'Your car':'Your house');
-  put($('routeName'),driving?R.navigation(t).destination:market?'Coral Market':pier?'Marina':'Island House');
+  put(marker,action==='sub'?'Your sub':action==='shopDoor'||action==='venue'?site?.name:action==='car'?'Your car':'Your house');
+  put($('routeName'),driving?gps.destination:site?.name||streets[currentRoad(t)].name);
   for(const i of [0,1])$('berth'+i).hidden=driving||!pier||t.mode==='board';
  }
- marker.hidden=driving||!!t.walk||t.mode==='board';
+ marker.hidden=driving||!!t.walk||t.mode==='board'||store||!!t.police||!!t.watch;
+ const [rule,message]=driving?alertText(t):['',''];
+ $('traffic').hidden=!message;
+ if(message){$('traffic').dataset.rule=rule;put($('traffic'),message)}
  if(driving){
-  const gps=R.navigation(t);
   put($('bearing'),'GPS · '+gps.turn);put($('remaining'),gps.distance+' m');
-  put($('speed'),Math.round(Math.abs(t.speed)*3.6)+' km/h');
-  drawGps($('map'),t);
+  dash($('speed'),t);drawGps($('map'),t);
  }else{
   if(pier&&t.mode==='foot')for(const i of [0,1]){
    const [x,y]=coast.project('berth'+i),label=$('berth'+i);
-   label.hidden=x<9||x>92||y<12||y>94||y>74&&(x>74||x<22);
+   label.hidden=x<9||x>92||y<12||y>94||y<16||y>74&&(x>74||x<22);
    label.style.left=x+'%';label.style.top=y+'%';
   }
   if(!marker.hidden){
    const [x,y]=coast.project(action==='enter'?'house':action);
    marker.style.left=R.clamp(x,11,89)+'%';marker.style.top=R.clamp(y,24,69)+'%';
   }
-  put($('bearing'),t.mode==='board'?'Boarding…':night?'Time to sleep':t.shopStop?'GPS · Coral Market':market?'Fresh groceries':pier?'Pier 1 · Your sub':'Coast Road');
-  put($('remaining'),'');
+  put($('bearing'),store?'Tap a shelf':t.watch?'Move to return':t.mode==='board'?'Boarding…':night?'Time to sleep':t.destination?'GPS · '+gps.destination:market?'Fresh groceries':pier?'Pier 1 · Your sub':streets[currentRoad(t)].name);
+  put($('remaining'),store?'$'+s.money:'');
  }
 }
 function updateGrill(){
@@ -697,13 +820,14 @@ function updateGrill(){
 }
 function updateHud(){
  hud.classList.toggle('stairway',!!s.stairs);
- $('roomLabels').hidden=!!s.stairs;
+ $('roomLabels').hidden=!!s.stairs||home.viewingTank;
  put($('dayCount'),'Day '+s.days);
- const id=[s.world,s.home,!!s.trip,!!s.grilling,s.floor,s.room,s.zone,s.muted,s.home&&home.walking,s.hours>=19,p.cave,p.diving,s.toy].join();
+ const id=[s.world,s.home,!!s.trip,!!s.grilling,s.floor,s.room,s.zone,s.muted,s.home&&home.walking,home.viewingTank,s.hours>=19,p.cave,p.diving,s.toy].join();
  if(stamp!==id){
   stamp=id;hud.classList.toggle('inside',s.home);
   hud.classList.toggle('onRoad',!!s.trip);
   hud.classList.toggle('cooking',!!s.grilling);
+  hud.classList.toggle('tankView',home.viewingTank&&!s.trip&&s.home);
   $('coastHUD').hidden=!s.trip;$('cookHUD').hidden=!s.grilling;
   $('pad').hidden=false;
   put($('returnLabel'),s.home?'Home':'Marina');
@@ -720,7 +844,7 @@ function updateHud(){
   go('dive').innerHTML=icon(p.diving?'sub':'mask')+(p.diving?'Board':'Dive')+'<kbd>Q</kbd>';
   go('dive').setAttribute('aria-label',p.diving?'Board':'Dive');
   go('play').hidden=!p.diving;go('play').innerHTML=icon(s.toy)+'Play<kbd>F</kbd>';
-  $('use').textContent=activity[s.room];
+  $('use').textContent=home.viewingTank?'Back to room':activity[s.room];
   const night=s.hours>=19;
   $('launch').innerHTML=night?'Sleep upstairs':icon('car')+'Go to car';
  }
@@ -744,7 +868,7 @@ function updateHud(){
  if(s.home){
   $('sit').hidden=!home.canSit;put($('sit'),s.seated?'Stand up':'Sit on couch');
   $('use').hidden=home.walking||s.hours>=19&&['Lounge','Dining room'].includes(s.room);
-  let labels=s.floor+s.room+innerWidth+'-'+innerHeight;
+  let labels=s.floor+s.room+innerWidth+'-'+innerHeight+'-'+home.viewKey;
   if(s.stairs){labelStamp='';return}
   if(labels!==labelStamp){
    labelStamp=labels;
@@ -807,8 +931,9 @@ function loop(now){
   if(s.hours>=19&&before<19){
    if(!s.home)street(true);
    if(s.trip){
+    if(s.trip.mode==='store')leaveStore(s.trip);
     if(s.trip.mode==='board')s.trip.mode='foot';
-    s.trip.walk=null;s.trip.dir=-1;resetPad();
+    s.trip.walk=null;R.setRoute(s.trip,byId.house);resetPad();
     toast('Nightfall · Head home to sleep.',3);
    }else{s.crew=[];toast('Nightfall · Sleep upstairs to dive again.',4)}
   }
@@ -818,8 +943,11 @@ function loop(now){
    if(before<6&&s.grilling.time>=6){tone([392,494,587]);save()}
   }else if(s.trip)tripTick(dt,mx,my);
   else if(s.home){
+   const chef=s.houseJob?.chef;
    const landed=home.tick(dt,mx,my);
-   if(landed?.car)launch(landed.plan);
+   if(chef!==undefined&&!s.houseJob){toast((chef?'Kai':'Nia')+' finished cooking. Dinner is ready!',4);save()}
+   if(landed?.parked)street(false,landed.plan);
+   else if(landed?.car)launch(landed.plan);
    else if(landed&&landed!=='Dock')dispatch(landed);
    if(dockPlan?.bbq&&!home.walking){
     dockPlan=null;

@@ -2,14 +2,15 @@
 // example, the map and the coin counter) share a shortcut.
 const fixed={
  region:'M',time:'P',audio:'N',store:'O',worlds:'V',crew:'C',
- roadAction:'E',otherAction:'F',pedal:'W',waypoint:'E',marketGPS:'G',
+ roadAction:'E',otherAction:'F',pedal:'W',waypoint:'E',marketGPS:'G',cityGPS:'M',brake:'B',
  rise:'U',sink:'X',place:'R',tip:'T',use:'E',sit:'Z',launch:'F',scan:'E',
 };
 const actions={home:'H',sound:'N',oceans:'M',paint:'G',pause:'P',shop:'O',index:'I',quests:'J',
- bag:'B',dive:'Q',play:'F',pack:'B',serve:'E',crew:'C',launch:'F',bbq:'C'};
+ bag:'B',dive:'Q',play:'F',pack:'B',serve:'E',crew:'C',launch:'F',bbq:'C',
+ camera:'V',horn:'H',limit:'L',lights:'J'};
 const roomKeys={Kitchen:'K',Hall:'L','Dining room':'T',Aquarium:'Q',Lounge:'R',Workshop:'U',
- 'Stairs up':'X',Dock:'C',Bedroom:'R','Upper hall':'L',Library:'Y','Music room':'T',
- Landing:'U',Sunroom:'Q','Stairs down':'X','Nia’s room':'C','Kai’s room':'K'};
+ 'Stairs up':'X',Dock:'C',Parking:'F',Bedroom:'R','Upper hall':'L',Library:'Y','Music room':'T',
+ 'Upstairs kitchen':'U',Sunroom:'Q','Stairs down':'X','Nia’s room':'C','Kai’s room':'K'};
 const preferred={...actions,close:'X',catch:'C',toy:'F',pull:'R',sleep:'S',eat:'E',fromTank:'T',goMarket:'G',
  'warp:cave':'C','warp:wreck':'W','warp:peak':'P','bbqInvite:2':'B','invite:0':'N','invite:1':'K',
  'bag:Gear':'G','bag:Toys':'T','bag:Sack':'S','bag:Food':'F'};

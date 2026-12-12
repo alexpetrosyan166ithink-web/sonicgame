@@ -58,6 +58,7 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
     await p.waitForFunction(floor=>test.s.floor===floor&&!test.s.stairs,target);
    }
    if(key==='launch'||key==='home'||key.startsWith('tank:')){
+    if(key==='launch'&&(await state()).hours<19)await wait(()=>!!test.s.trip||!test.s.home);
     const s=await state();
     if(s.trip)await travelByCar(!s.trip.returning);
    }

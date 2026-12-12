@@ -4,8 +4,13 @@ Serve the repository root with a static HTTP server and open `/entertainment/gam
 
 - Walk with the stick, WASD or the arrow keys. Tap a room label to visit. The left balcony beyond the aquarium leads to the stairs. Press E there or choose **Stairs up** or **Stairs down**. Your character walks both flights. Tap a couch to sit. Move to stand up.
 - Your starting name is Alex. Use **Pause → Change name** to choose a name in both worlds. In the lounge, talk to Nia or Kai and choose a reply. They walk and chat during the day, then sleep in their separate bedrooms at 7 PM.
+- The upstairs landing now has a second kitchen. Nia and Kai visit during the day and walk both stair flights. Choose **Invite Nia and Kai upstairs** to bring them over. Beside a fish, **Ask Nia to cook** sends her upstairs and **Ask Kai to BBQ** sends him to the dock grill. Each job uses the chosen fish once. **Watch Nia** or **Watch Kai** lets you visit while they cook. Finished meals can be shared as usual, and a reload keeps the cooking job.
 - Invite friends in the lounge. Use **Crew** to choose separate cars, shared rides, separate subs or a shared sub. During a dive either friend can swim or board independently.
-- Choose **Go to car → Sit in car** and hold **Drive**, W or ↑ to follow the GPS to the marina. Release to stop. Steer with A/D. **Groceries** adds Coral Market to your route. Buy food to eat or share from **Bag → Food**.
+- The beach house has three marked parking spaces for Alex, Nia and Kai. **Go to car** walks through the lower balcony and along the paved path to the red car. Returning home follows the same passage. The left side of the beach has been cleared of plants.
+- Choose **Sit in car** and hold **Drive**, W or ↑ to follow the GPS. Release to stop. Steer with A/D, reverse with S, brake with Space or B, sound the horn with H, change cameras with V, switch lights with J and toggle the speed limiter with L. Nia and Kai drive their own cars during the day unless invited to ride with you.
+- Open **City map** or press M. Tap a destination or a road, then choose **Set GPS**. GPS guides the turns while you control speed and lane position. Port Azure has three supermarkets, a hospital, train station, bus stops, police and fire stations, a school, library, park, café, garage and city hall.
+- Stop at red lights and wait one second at stop signs. Police follow you after a traffic violation. Release Drive and stay stopped to receive a warning. The city limit is 35 mph. Ridge Bridge reaches 200 mph with hills, bends, rocks, cones and roadworks. The requested maximum was interpreted as miles per hour.
+- **Enter store** lets you walk the grocery aisles. Tap a shelf or choose **All groceries** to shop for 70 foods and drinks. Purchased ingredients stay in **Bag → Food**. The kitchen offers 94 dishes and shows what each recipe needs. Serve cooked food to Nia and Kai.
 - At the marina choose **Walk to sub → Sit in sub**. Choose **Marina** at sea to return to the pier. Walk to the red car and drive home. E uses the main action and F uses the secondary one.
 - Tap **World 1** beside the shop to see your progress. Scan the 50 different fish, sharks and corals in World 1 to unlock **World 2 · Sapphire Reefs**. Calling up the world menu with all 50 discoveries lets you switch at any time. Older saves keep their discoveries.
 - Sapphire Reefs has 254 fish species, six sharks and ten corals. Look for 35 rare species in caves and over distant reefs outside the Atlantic. The same friends, house, shop and five regions are available. Daily quest goals, quest rewards and travel prices triple. A chest pays $135, six diamonds and a spare refill if you have space.
@@ -16,7 +21,8 @@ Serve the repository root with a static HTTP server and open `/entertainment/gam
 - Your wooden rod has seven upgrades in **Shop → Gear**. Each upgrade recycles the previous rod. Metal, Carbon, Titanium, Pearl, Crystal, Sapphire and Ocean Master increase your reach from 5 m to 29 m at max level.
 - In Sapphire Reefs, tap **Reel** or press R or Space when the white line reaches the green band. Get three hits before three misses. A better rod makes the band wider aboard the submarine. A miss costs no gear.
 - Tap **Dock** or the grill on the right of the house. Invite Nia, Kai or both to the BBQ and choose **Grill** next to a fish in your sack. Watch your hands flip the fish on the smoking grill, then serve or pack the meal. Packed meals keep overnight.
-- Choose **Bag → Sack → Take** on a fish to cook it with friends, keep it in the aquarium or release it. **Aquarium → Take** returns it to the sack while keeping its index entry. Sharks can be kept or released.
+- Choose **Bag → Sack → Take** on a fish to cook it with friends, keep it in the aquarium or release it. **Aquarium → Take** returns it to the sack while keeping its index entry. Sharks can be kept or released. **Watch aquarium** brings the camera close to the six newest fish. Choose **Back to room** to leave the close view.
+- Water above the submarine flows with animated ripples and sunlight. The marina uses rolling surface waves, sky reflections, shallow water color and foam around the shoreline and dock posts.
 - Tap the ocean name to travel to a dive site, cave entrance, named mountain or wreck. Cruise straight out to reach the first peak on your own. Select **Circle peak** for a full lap. Steer or choose **Stop circling** to end it early.
 - Oceans and caves generate new terrain in every horizontal direction. Look for sea fans, starfish, scallop shells, swaying kelp, sponges and bubbling vents. There is one chest per 12 open reef sections or eight cave sections in World 1 and one per nine or six in World 2. Treasure returns after sleep. Your day count appears at the bottom. Daily quests reset at local midnight.
 - Press the letter displayed on a button. In long lists type both letters in sequence. A physical keyboard also reveals the labels on touch devices. Use **B** for the bag, **I** for the index, **M** for the map, **R** for a nearby landmark and **P** to pause. Hold U to rise or X to descend while at sea.
@@ -24,7 +30,11 @@ Serve the repository root with a static HTTP server and open `/entertainment/gam
 
 ## Checks
 
-Run `node --test *.test.mjs` with a current Node.js version. Serve the repository on localhost port 8203, install Playwright and Chrome, then run `node smoke.cjs`. Environment variables `PLAYWRIGHT_MODULE` and `REEF_URL` can override the module path and local game URL. The test supplies isolated browser data and adds inspection hooks to its intercepted local copy only.
+Run `node --test *.test.mjs` with a current Node.js version. Serve the repository on localhost port 8203, install Playwright with Chrome and WebKit, then run `node smoke.cjs` and `node city-smoke.cjs`. Environment variables `PLAYWRIGHT_MODULE` and `REEF_URL` can override the module path and local game URL. The tests use isolated browser data. The gameplay test adds inspection hooks to its intercepted local copy only.
+
+The buses and train animate on their routes and can be watched at the station. They do not offer passenger rides. Hospital, police and other civic services use visit panels. Supermarkets have walkable interiors. Water reflections use an animated sky approximation. Mobile checks use browser emulation.
+
+On touch devices using WebKit, changing the screen width saves and reloads the game to recover the canvas after rotation. Safari's changing address bar height alone does not trigger this.
 
 ## Credits and scope
 

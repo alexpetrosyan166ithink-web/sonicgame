@@ -229,7 +229,7 @@ p{line-height:1.4}
 #directions{margin-top:.29em;justify-content:space-between;color:#87f6ed}
 #remaining{color:var(--gold)}
 #map{display:block;width:100%;height:auto;margin:.078em 0}
-#speed{position:absolute;bottom:var(--bt);left:50%;translate:-50%;padding:.41em 1.06em;letter-spacing:.02em;font-size:1.18em}
+#speed{position:absolute;bottom:var(--bt);left:50%;translate:-50% 0;width:10.38em;height:auto}
 #driveTools{position:absolute;right:var(--edge);bottom:var(--bt);display:flex;flex-direction:column;align-items:end;gap:.72em}
 #driveTools button{min-height:42px;padding:.72em 1.27em;font-size:1.1em}
 #driveTools #pedal{border-radius:50%;width:4.91em;height:4.91em;gap:.04em;padding:.33em;flex-direction:column;touch-action:none;font-size:1.33em}
@@ -252,13 +252,44 @@ p{line-height:1.4}
 #berth1{color:#ffb59e}
 @media(max-height:480px){#crew{top:calc(var(--tp) + 8.31em);font-size:.93em}}
 
-#marketGPS{position:absolute;top:var(--tp);left:50%;translate:-50% 0;padding:.77em 1.1em;font-size:.98em}
+#marketGPS,#cityGPS{position:absolute;top:var(--tp);left:calc(50% + .51em);padding:.77em 1.1em;font-size:.98em}
+#cityGPS{translate:calc(-100% - 1em) 0;color:#8afde0}
+#traffic{position:absolute;top:calc(var(--tp) + 3.5em);left:50%;translate:-50% 0;padding:.68em 1.4em;font-size:1.05em;text-align:center}
+#traffic[data-rule="red"],#traffic[data-rule="stop"],#traffic[data-rule="police"]{background:#ad271e;border-color:#ffdbbd}
+#traffic[data-rule="green"]{background:#047861}
+#traffic[data-rule="amber"]{background:#9a4e04}
+#carTools{position:absolute;right:var(--edge);top:calc(var(--tp) + 4em);display:grid;gap:.68em;grid-template-columns:repeat(2,1fr)}
+#carTools button{position:relative;padding:.68em .89em;font-size:.88em;min-height:36px}
+#brake{position:absolute;bottom:var(--bt);right:calc(var(--edge) + 8.08em);width:5.1em;height:5.1em;background:linear-gradient(#ff855e,#d62934);border-radius:50%;touch-action:none}
+#brake.held{background:#a21c25;scale:.93}
+.atlas{display:grid;grid-template-columns:1fr .91fr;gap:1.1em;align-items:start}
+#cityMap{display:block;width:100%;max-height:54vh;cursor:crosshair;touch-action:manipulation}
+#cityMap [data-pin]{cursor:pointer}
+.stops{display:grid;grid-template-columns:1fr;gap:.45em;max-height:56vh;overflow:auto;padding:.25em .52em;scrollbar-width:thin}
+.stopChoice{justify-content:start;padding:.57em .84em;text-align:left;gap:.72em}
+.stopChoice b{color:#83ffdb;width:1.28em;text-align:center}
+.pinPreview small{display:block}
+.storeTabs button{white-space:nowrap}
+.recipeRow{padding-right:.7em}
+.recipeRow .foodArt{flex:none}
+.recipeRow .need{color:#ffd082}
+@media(max-height:520px){
+ #marketGPS,#cityGPS{font-size:.9em;padding:.83em .99em}
+ #traffic{top:calc(var(--tp) + 3.45em);font-size:.93em;padding:.66em .87em;max-width:43vw}
+ #carTools{top:calc(var(--tp) + 3.43em);gap:.45em}
+ #carTools button{padding:.64em .75em;min-height:32px}
+ #brake{width:4.37em;height:4.37em;right:calc(var(--edge) + 6.88em)}
+ #speed{width:8.69em}
+ .atlas{grid-template-columns:1fr 1.13fr;gap:.67em}
+ .pinPreview{margin-top:.34em!important;font-size:.84em}.pinPreview small{display:none}
+ .atlas small{font-size:.75em}.stops{max-height:49vh}#cityMap{max-height:45vh}
+}
 #marketGPS.active{background:#136250;border-color:#74ffe4}
 .foodArt{font-family:"Apple Color Emoji","Segoe UI Emoji",sans-serif;font-size:2em;width:1.36em;text-align:center}
 .produce{grid-template-columns:repeat(auto-fit,minmax(min(10em,100%),1fr))}
 .produce .tile{display:flex;align-items:center;text-align:center;flex-direction:column;gap:.27em}
 .produce button{margin-top:.25em;width:100%}
-@media(max-width:640px){#marketGPS{font-size:.913em;left:56%}}
+@media(max-width:715px){#marketGPS,#cityGPS{font-size:.85em;left:55%}#gps{font-size:.83em}}
 
 #days{position:absolute;bottom:calc(var(--bt) + .35em);left:25%;translate:-50% 0;display:flex;align-items:center;gap:.42em;padding:.52em .88em;font-size:.9em;white-space:nowrap;color:#fff2bf}
 #days .icon{width:1.43em;height:1.43em}
@@ -291,5 +322,6 @@ p{line-height:1.4}
 .message.me p{border-radius:1.2em .3em 1.2em 1.2em;background:#fff0bb}
 .message.me b{color:#90510b}
 .replies{display:grid;gap:.48em}
+.tankView #pad,.tankView #launch,.tankView #sit,.tankView #roomLabels{display:none!important}
 .replies .btn{justify-content:start;text-align:left;padding:.94em 1.65em .94em 1em}
 #pilotName{display:block;width:100%;margin:.7em 0;padding:.7em;border-radius:.75em;border:2px solid #45eed3;color:#083858;font:inherit;user-select:text;-webkit-user-select:text}

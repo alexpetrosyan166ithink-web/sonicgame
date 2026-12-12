@@ -150,7 +150,7 @@ export function cook(s,i,recipe){
  s.meal={fish:s.sack.splice(i,1)[0].id,recipe};return true;
 }
 export function eat(s){
- if(!s.home||s.grilling||s.trip||!s.meal)return false;
+ if(!s.home||s.grilling||s.houseJob||s.trip||!s.meal)return false;
  const bbq=s.meal.recipe===3;
  const group=bbq&&s.guests.length?s.guests:[0,1];
  s.meals++;s.bonds=s.bonds.map((v,i)=>v+Number(group.includes(i)));
@@ -160,4 +160,5 @@ export function eat(s){
 export function sleep(s){
  if(!s.home)return;
  s.hours=7;s.days++;s.air=maxAir(s);s.chests={};s.wrecks={};s.pos.diving=false;s.crew=[];s.swimming=[];s.guests=[];
+ s.kitchenVisitUntil=0;
 }

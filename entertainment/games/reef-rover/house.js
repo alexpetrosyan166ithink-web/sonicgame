@@ -4,16 +4,18 @@ import {species} from './catalog.js';
 import {outing,chatter} from './friends.js';
 import {fish} from './fish.js';
 import {coast,houseFinish} from './coast.js';
+import {houseParking,parkingBlocks,parkingDoor} from './parking.js';
+import {advanceHelpers} from './helpers.js';
 
 export const rooms=[
- ['Kitchen','Hall','Dining room','Aquarium','Lounge','Workshop','Stairs up','Dock'],
- ['Bedroom','Upper hall','Library','Music room','Landing','Sunroom','Stairs down','Nia’s room','Kai’s room']
+ ['Kitchen','Hall','Dining room','Aquarium','Lounge','Workshop','Stairs up','Dock','Parking'],
+ ['Bedroom','Upper hall','Library','Music room','Upstairs kitchen','Sunroom','Stairs down','Nia’s room','Kai’s room']
 ];
 export const activity={
  Kitchen:'Cook',Aquarium:'Fish tank',Lounge:'Talk to friends','Dining room':'Share a meal',
  Bedroom:'Sleep',Workshop:'Gear shop',Library:'Open index','Music room':'Play piano',Sunroom:'Watch the sea',
- 'Stairs up':'Go upstairs','Stairs down':'Go downstairs',Landing:'Room guide',
- Hall:'Daily quests','Upper hall':'Daily quests',Dock:'Dock BBQ',
+ 'Stairs up':'Go upstairs','Stairs down':'Go downstairs','Upstairs kitchen':'Cook upstairs',
+ Hall:'Daily quests','Upper hall':'Daily quests',Dock:'Dock BBQ',Parking:'Go to car',
  'Nia’s room':'Check on Nia','Kai’s room':'Check on Kai'
 };
 const couches={Lounge:1,Sunroom:8.94};
@@ -69,10 +71,24 @@ export function human(shirt,hair,skin,pose='walk'){
    leg.rotation.x=seated?-1.54:s*.56*swing-.31*lift;
    knee.rotation.x=seated?1.54:.89*lift;
    arm.rotation.x=seated?-.64:-s*.6*swing;
+   arm.rotation.z=0;
   }
   g.rotation.z=.044*swing;
   g.position.y=seated?.235:.072*pace*Math.abs(sin(phase));
   return pace>0&&Math.floor(stride)!==oldStep;
+ };
+ const spoon=group(limbs.find(l=>l.s===1).arm,.04,-.43,.035);
+ rod(spoon,0xb3c6cf,[0,0,0],[0,-.32,.04],.018);
+ orb(spoon,0xb3c6cf,0,-.34,.04,.066,.082,.019);
+ spoon.visible=false;
+ const walk=avatar.walk;
+ avatar.walk=(...args)=>{spoon.visible=false;return walk(...args)};
+ avatar.cook=(time,grill=false)=>{
+  spoon.visible=true;
+  for(const {s,arm} of limbs){
+   arm.rotation.x=-.8+(s===1?.19*sin(time*(grill?3:4)):0);
+   arm.rotation.z=s===1?.19*cos(time*3):-.12;
+  }
  };
  return avatar;
 }
@@ -152,7 +168,7 @@ function room(root,name,x,z,i){
    box(g,pale,a*3.339,1.695,b*2.651,.28,.116,.28);
  }
  if(!['Aquarium','Music room','Upper hall'].includes(name))plant(g,-2.82,-2.1);
- if(name==='Kitchen'){
+ if(name==='Kitchen'||name==='Upstairs kitchen'){
   for(let j=0;j<5;j++){
    box(g,ivory,j-1.81,.499,-1.935,.967,.998,1.26);
    box(g,oak,j-1.81,.778,-1.285,.342,.056,.06);
@@ -162,11 +178,11 @@ function room(root,name,x,z,i){
   for(let j=0;j<2;j++)hoop(g,0xabbcc3,-1.61+j*.72,1.181,-1.97,.253,.042).rotation.x=PI/2;
   rod(g,red,[-1.61,1.2,-1.97],[-1.61,1.56,-1.97],.295,.33);
   orb(g,ivory,-1.61,1.56,-1.97,.33,.088,.33);orb(g,navy,-1.61,1.666,-1.97,.078);
-  box(g,navy,-2.81,1.248,-.049,.921,.055,.022);
-  box(g,oak,-2.566,1.666,-.031,.051,.48,.063);
+  box(g,navy,-2.81,1.248,name==='Upstairs kitchen'?-1.28:-.049,.921,.055,.022);
+  box(g,oak,-2.566,1.666,name==='Upstairs kitchen'?-1.28:-.031,.051,.48,.063);
   for(let k=0;k<5;k++)box(g,oak,-1.81+k,.695,-1.283,.357,.047,.066);
   for(let i=0;i<6;i++)orb(g,i%2?red:sun,1+.32*(i%3),1.27,-1.971+Math.floor(i/3)*.29,.163);
-  box(g,0xb4d4d2,-2.81,1.09,-.91,.918,2.18,1.69);
+  box(g,0xb4d4d2,name==='Upstairs kitchen'?2.65:-2.81,1.09,name==='Upstairs kitchen'?-1.95:-.91,.918,2.18,1.69);
  }else if(name==='Aquarium'){
   // Leave a clear passage between the lounge and balcony.
   g=group(g,-2.06,0,0);g.scale.set(.5,.84,.94);
@@ -277,8 +293,8 @@ const friends=[[aqua,0x341d18,0x965238],[red,0x221e22,0xd3915e]];
 const arrivals={
  Bedroom:[-5.16,-1.14],Workshop:[6.94,2.88],Aquarium:[-6.94,3.78],
  'Nia’s room':[-1.72,-2.684],'Kai’s room':[1.72,-2.684],
- 'Music room':[-5.16,3.85],Landing:[0,2.65],'Stairs up':[stairsX,2.66],
- 'Stairs down':[stairsX,2.66],Dock:[11.51,2.66]
+ 'Music room':[-5.16,3.85],'Upstairs kitchen':[0,2.65],'Stairs up':[stairsX,2.66],
+ 'Stairs down':[stairsX,2.66],Dock:[11.51,2.66],Parking:parkingDoor
 };
 
 // An open enamel grill facing the house dock. Each part contributes
@@ -373,7 +389,8 @@ function balcony(root,side,floor){
   const left=floor?-2.81:-.95;
   for(let j=0;j<8;j++)box(g,j%2?0xa5572a:0xc78047,(1+left)*.5,-.14,1.35+j*.396,1-left,.282,.39);
   for(const z of [1.16,4.18])rod(g,oak,[left,-.33,z],[left,.86,z],.084);
-  rod(g,pale,[left,.86,1.16],[left,.86,4.18],.063);
+  if(floor)rod(g,pale,[left,.86,1.16],[left,.86,4.18],.063);
+  else for(const [a,b] of [[1.16,1.81],[3.65,4.18]])rod(g,pale,[left,.86,a],[left,.86,b],.063);
   rod(g,pale,[left,.86,4.18],[1.04,.86,4.18],.063);
   for(const step of [1.95,2.42])for(const sign of [-1,1]){
    box(g,ivory,(floor?-1.91:0)+sign*.214,.043,step,.55,.026,.111).rotation.y=-sign*.555;
@@ -395,6 +412,7 @@ function balcony(root,side,floor){
 }
 
 function roomAt(floor,x,z){
+ if(!floor&&x<-12.6)return 'Parking';
  if(floor&&Math.abs(x)<3.47&&z< -1.876)return x<0?'Nia’s room':'Kai’s room';
  if(x<-10.41)return rooms[floor][6];
  if(x>10.41)return 'Dock';
@@ -422,6 +440,13 @@ export function floorPlan(floor){
  });
  // Seated friends' shoes extend slightly past the front of the couch.
  blocks.push({left:-15,right:-9.96,back:-6,front:1.7});
+ if(!floor){
+  blocks.push(...parkingBlocks,
+   {left:-26,right:-14.65,back:-6,front:-4.3},
+   {left:-26,right:-14.65,back:4.5,front:6},
+   {left:-14.65,right:-12.08,back:-6,front:1.95},
+   {left:-14.65,right:-12.08,back:3.55,front:6});
+ }
  if(!floor)for(const x of [-.2,2.2])blocks.push({left:x-.94,right:x+.94,back:.52,front:2.61});
  // The balconies end before the corners of the house.
  for(const sign of [-1,1])for(const side of [-1,1]){
@@ -431,7 +456,7 @@ export function floorPlan(floor){
  // Skip smaller parts already within a solid object's footprint.
  const solids=blocks.filter((a,i)=>!blocks.some((b,j)=>j!==i&&b.left<=a.left&&b.right>=a.right&&
   b.back<=a.back&&b.front>=a.front&&(j<i||b.left<a.left||b.right>a.right||b.back<a.back||b.front>a.front)));
- const minX=-12.08,maxX=floor?9.76:12.08;
+ const minX=floor?-12.08:-25.1,maxX=floor?9.76:12.08;
  function clear(x,z){
   return x>=minX&&x<=maxX&&Math.abs(z)<=5.05&&
    !solids.some(b=>x>b.left&&x<b.right&&z>b.back&&z<b.front);
@@ -462,7 +487,7 @@ export function floorPlan(floor){
  }
  // A tap on the dock walks the same walkable space as the joystick.
  function route(x,z,destination){
-  const [gx,gz]=spawn(destination);
+  const [gx,gz]=Array.isArray(destination)?destination:spawn(destination);
   const queue=[],seen=new Set();
   function add(i,j,prev){
    const key=i*100+j;
@@ -492,11 +517,12 @@ export function floorPlan(floor){
 export function house(renderer,state,onStep=()=>{}){
  const scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,.1,100);
  const coastStep=coast(scene);
+ const parking=houseParking(scene,state);
  const sand=mesh(scene,new T.PlaneGeometry(40,25),new T.ShadowMaterial({opacity:.32}),0,-.76,0);
  sand.rotation.x=-PI/2;sand.receiveShadow=true;
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
  const sunLamp=put(scene,new T.DirectionalLight(0xffe8ba,2.06),-3,11,5);
- sunLamp.castShadow=true;Object.assign(sunLamp.shadow.camera,{left:-13,right:13,top:13,bottom:-13,far:40});sunLamp.shadow.camera.updateProjectionMatrix();
+ sunLamp.castShadow=true;Object.assign(sunLamp.shadow.camera,{left:-29,right:17,top:23,bottom:-18,far:60});sunLamp.shadow.camera.updateProjectionMatrix();
  sunLamp.shadow.mapSize.set(1024,1024);sunLamp.shadow.normalBias=.033;sunLamp.shadow.bias=-.0004;
  const sky=put(scene,new T.HemisphereLight(0xfff4dd,0xefa980,1.25));
  const skyTint=new T.Color(0xfff4dd),sunTint=new T.Color(0xffedc9);
@@ -524,25 +550,48 @@ export function house(renderer,state,onStep=()=>{}){
  const steam=group(scene,11.52,1.19,.48);
  const mist=new T.MeshBasicMaterial({color:0xfff4da,transparent:true,opacity:.23,depthWrite:false});
  for(let i=0;i<5;i++)mesh(steam,new T.SphereGeometry(1,8,6),mist);
- const tank=group(scene);let fishes=[],t=0,path=[],stairGoal=null;
+ const tank=group(scene);let fishes=[],t=0,path=[],stairGoal=null,walkGoal=null,tankView=false,tankZoom=0;
+ const mealProp=group(scene);
+ orb(mealProp,0xf8a36a,0,0,0,.38,.055,.19);
+ for(let j=-2;j<=2;j++)box(mealProp,0x7c452d,j*.12,.052,0,.019,.009,.25).rotation.y=.38;
+ function watchTank(value=true){
+  tankView=value;path=[];walkGoal=stairGoal=null;state.seated=false;
+ }
+ function walkToCar(plan=null){
+  tankView=false;state.seated=false;stairGoal=null;walkGoal={parked:true,plan};
+  path=floors[0].route(state.hx,state.hz,'Parking');
+ }
+ function walkInside(then=''){
+  state.seated=false;stairGoal=null;walkGoal=then;
+  path=floors[0].route(state.hx,state.hz,'Lounge');
+ }
  const atDock=()=>state.floor===0&&state.room==='Dock';
  function walkStairs(then=''){
   if(state.stairs)return;
+  walkGoal=null;tankView=false;
   state.seated=false;
   stairGoal=then;
   path=floors[state.floor].route(state.hx,state.hz,state.floor?'Stairs down':'Stairs up');
  }
  function walkToDock(){
   if(state.floor)return walkStairs('Dock');
+  walkGoal=null;tankView=false;
   state.seated=false;stairGoal=null;
   path=floors[0].route(state.hx,state.hz,'Dock');
  }
  function fill(){
   tank.clear();
-  fishes=Object.keys(state.tankFish).slice(-6).map(k=>{let o=put(tank,fish(species[k]));o.scale.setScalar(.656);return o});
+  fishes=Object.keys(state.tankFish).slice(-6).map(k=>{
+   const o=put(tank,fish(species[k]));
+   const size=new T.Box3().setFromObject(o).getSize(new T.Vector3());
+   o.scale.setScalar(Math.min(.656,.82/Math.max(size.x,size.y*1.4,size.z*1.4)));
+   return o;
+  });
  }
  function enter(name){
-  path=[];stairGoal=state.stairs=null;
+  tankView=false;tankZoom=0;
+  if(name==='Landing')name='Upstairs kitchen';
+  path=[];walkGoal=null;stairGoal=state.stairs=null;
   if(!rooms.some(names=>names.includes(name)))name='Lounge';
   state.floor=rooms.findIndex(names=>names.includes(name));
   state.room=name;state.seated=false;
@@ -550,7 +599,8 @@ export function house(renderer,state,onStep=()=>{}){
   avatar.position.set(state.hx,.065,state.hz);avatar.rotation.y=0;
  }
  function restore(){
-  path=[];stairGoal=null;avatar.rotation.y=0;
+  tankView=false;tankZoom=0;
+  path=[];walkGoal=null;stairGoal=null;avatar.rotation.y=0;
   // Old saves can have a player inside a wall or a relocated piece of furniture.
   if(state.seated&&state.room in couches){state.hx=couches[state.room];state.hz=2.8}
   if(floors[state.floor]?.clear(state.hx,state.hz)&&roomAt(state.floor,state.hx,state.hz)===state.room)avatar.position.set(state.hx,.065,state.hz);
@@ -559,6 +609,7 @@ export function house(renderer,state,onStep=()=>{}){
  }
  restore();
  function seat(){
+  walkGoal=null;tankView=false;
   path=[];stairGoal=null;
   const name=state.floor?'Sunroom':'Lounge';
   if(state.room!==name)enter(name);
@@ -578,7 +629,9 @@ export function house(renderer,state,onStep=()=>{}){
   sunLamp.color.set(0x98bff6).lerp(sunTint,daylight);
   sunLamp.intensity=.44+1.62*daylight;
   for(const lamp of lamps)lamp.intensity=11*(1-daylight);
-  if(mx||my){path=[];stairGoal=null}
+  if(mx||my){path=[];stairGoal=null;walkGoal=null;tankView=false}
+  tankZoom+=(Number(tankView)-tankZoom)*(1-Math.exp(-dt*7));
+  avatar.visible=tankZoom<.1;
   if(path.length&&dt>0){
    const next=path[0],dx=next.x-state.hx,dz=next.z-state.hz;
    const scale=Math.max(dt*5.5,Math.hypot(dx,dz));
@@ -615,6 +668,7 @@ export function house(renderer,state,onStep=()=>{}){
     if(!path.length&&stairGoal!==null){
      state.stairs={time:0,then:stairGoal};stairGoal=null;
     }
+    if(!path.length&&walkGoal!==null){landed=walkGoal;walkGoal=null}
    }
   }
   shadow.visible=!state.seated;
@@ -623,6 +677,7 @@ export function house(renderer,state,onStep=()=>{}){
   // even when the camera follows the player below the upstairs floor.
   const ground=-level*floorHeight;
   coastStep(t,daylight,ground);
+  parking.root.position.y=ground;
   sand.position.y=ground-.76;
   flights.position.y=ground;
   exterior.visible=!!level;
@@ -635,6 +690,12 @@ export function house(renderer,state,onStep=()=>{}){
   });
   tank.visible=!level;
   const visit=outing(state.hours,state.days);
+  const helpers=advanceHelpers(state,dt,floors,stairPoint);
+  const cooking=state.houseJob,chef=cooking?.chef;
+  const working=cooking?.phase==='cooking';
+  mealProp.visible=working&&level===(chef===0?1:0);
+  mealProp.position.set(chef===0?-.89:11.52,(chef===0?3.5:0)+1.205+ground,chef===0?1.18:.48);
+  mealProp.rotation.x=chef===1?.12*sin(t*3):0;
   phrase=null;
   pals.forEach(({sitting,sleeping,walker},i)=>{
    const invited=state.guests.includes(i);
@@ -645,6 +706,23 @@ export function house(renderer,state,onStep=()=>{}){
    sitting.rotation.y=(i?-.12:.12)+.08*sin(t+i);
    sitting.position.y=.298+.012*sin(t*2+i);
    sleeping.position.y=1.187+.014*sin(t*1.5+i);
+   const helper=helpers[i];
+   if(!night&&helper?.active){
+    sitting.visible=false;walker.visible=!!helper.stair||helper.floor===level;
+    if(!walker.visible)return;
+    walker.walk(helper.x-walker.position.x,helper.z-walker.position.z,dt,false);
+    walker.position.set(helper.x,helper.y+ground+.065,helper.z);
+    if(helper.arrived){
+     walker.rotation.y=PI;
+     if(working&&chef===i){
+      walker.cook(t,i===1);
+      const lines=i?['Your fish is sizzling','I’m turning the fish','Almost ready to serve']:['I’m preparing your fish','This smells delicious','Dinner is almost ready'];
+      const point=new T.Vector3(helper.x,helper.y+ground+2.7,helper.z).project(cam);
+      phrase={name:i?'Kai':'Nia',line:lines[Math.min(2,Math.floor(cooking.time/3))]+', '+state.playerName+'.',x:50+point.x*50,y:50-point.y*50};
+     }
+    }
+    return;
+   }
    if(!walker.visible)return;
    let px=(i?2.2:-.2)+visit.shift;
    state.guestX??=[];
@@ -662,16 +740,26 @@ export function house(renderer,state,onStep=()=>{}){
     phrase={name:i?'Kai':'Nia',line:chatter(visit),x:50+pos.x*50,y:50-pos.y*50};
    }
   });
-  fishes.forEach((o,i)=>{o.position.set(-9+.727*sin(t+i*3),1.196+.235*sin(t+i),1.13);o.rotation.y=cos(t+i*3)>0?0:PI;o.userData.swim(t,i,1)});
-  const aspect=innerWidth/innerHeight,wide=T.MathUtils.lerp(Math.max(32,aspect*18.1),Math.max(12,aspect*8.8),zoom);
-  cam.left=-wide/2;cam.right=wide/2;cam.top=wide/aspect/2;cam.bottom=-cam.top;
-  const cx=T.MathUtils.lerp(1.92,-12.47,zoom),cy=.45+height+zoom*.62,cz=avatar.position.z*zoom;
-  cam.position.set(cx+5.7-20*zoom,cy+21.55-4*zoom,cz+25);cam.lookAt(cx,cy,cz);cam.updateProjectionMatrix();
+  fishes.forEach((o,i)=>{
+   const phase=t*.48+i*2.4;
+   o.position.set(-9+.65*sin(phase),1.19+.22*sin(t*.68+i*2.1),1.03+.19*cos(phase));
+   o.rotation.y=cos(phase)>0?0:PI;o.userData.swim(t,i,1);
+  });
+  const aspect=innerWidth/innerHeight,parkingView=T.MathUtils.smoothstep(-state.hx,9,24);
+  const wide=T.MathUtils.lerp(Math.max(44-parkingView*16,aspect*(24-parkingView*8)),Math.max(12,aspect*8.8),zoom);
+  const width=T.MathUtils.lerp(wide,Math.max(3.8,aspect*2.1),tankZoom);
+  cam.left=-width/2;cam.right=width/2;cam.top=width/aspect/2;cam.bottom=-cam.top;
+  const cx=T.MathUtils.lerp(-4.8-parkingView*12.8,-12.47,zoom),cy=.45+height+zoom*.62,cz=avatar.position.z*zoom;
+  cam.position.set(cx+5.7-20*zoom,cy+21.55-4*zoom,cz+25);
+  cam.position.lerp(new T.Vector3(-8.83,1.63,5.4),tankZoom);
+  cam.lookAt(new T.Vector3(cx,cy,cz).lerp(new T.Vector3(-9,1.21,1.13),tankZoom));
+  cam.updateProjectionMatrix();
   renderer.render(scene,cam);
   return landed;
  }
  function pick(x,y){
   const ray=new T.Raycaster();ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},cam);
+  if(!state.floor&&parking.cars.some(car=>ray.intersectObject(car,true).length))return 'Parking';
   if(!state.floor&&ray.ray.intersectsBox(new T.Box3(new T.Vector3(10.78,.2,-.32),new T.Vector3(12.28,2.13,1.03))))return 'bbq';
   for(const [i,{walker}] of pals.entries()){
    if(walker.visible&&ray.intersectObject(walker,true).length)return i?'Kai':'Nia';
@@ -679,13 +767,18 @@ export function house(renderer,state,onStep=()=>{}){
   const seatX=state.floor?couches.Sunroom:couches.Lounge,seatWidth=state.floor?1.11:2.04;
   if(ray.ray.intersectsBox(new T.Box3(new T.Vector3(seatX-seatWidth,.06,.43),new T.Vector3(seatX+seatWidth,1.52,1.89))))return 'seat';
   const point=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),new T.Vector3());
+  if(point&&!state.floor&&point.x<-12.6&&floors[0].clear(point.x,point.z))return 'Parking';
   if(!point||Math.abs(point.z)>5.6)return;
   if(Math.abs(point.x)>10.41&&(Math.abs(point.x)>12.66||Math.abs(point.z)>4.3||state.floor&&point.x>0))return;
   return roomAt(state.floor,point.x,point.z);
  }
  function labels(){
   return rooms[state.floor].map((name,i)=>{
-   if(i>6){
+   if(name==='Parking'){
+    const pos=new T.Vector3(-22.4,2.4,-.7).project(cam);
+    return [name,(1+pos.x)*50,(1-pos.y)*50];
+   }
+   if(name==='Nia’s room'||name==='Kai’s room'){
     const pos=new T.Vector3((i===7?-1:1)*2.01,2.46,-4.64).project(cam);
     return [name,(1+pos.x)*50,(1-pos.y)*50];
    }
@@ -698,5 +791,5 @@ export function house(renderer,state,onStep=()=>{}){
    return [name,(1+c.x)*50,(1-c.y)*50];
   });
  }
- return {tick,pick,enter,restore,fill,get phrase(){return phrase},labels,seat,walkToDock,walkStairs,atDock,onOtherFloor:name=>rooms[1-state.floor].includes(name),get walking(){return !!path.length||!!state.stairs},get canSit(){return state.room in couches}};
+ return {tick,pick,enter,restore,fill,watchTank,get viewingTank(){return tankView},get phrase(){return phrase},labels,seat,walkToDock,walkStairs,walkToCar,walkInside,atDock,onOtherFloor:name=>rooms[1-state.floor].includes(name),get viewKey(){return Math.round(cam.position.x*20)},get walking(){return !!path.length||!!state.stairs},get canSit(){return state.room in couches}};
 }

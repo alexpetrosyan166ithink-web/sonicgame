@@ -7,11 +7,13 @@ import {region,paints} from './catalog.js';
 import {companions} from './friends.js';
 import {sectionAt,sectionDepth,nearbySections,sonarTarget,reefSection,distance3,movePilot,turnTo} from './ocean.js';
 import {backdrop,arch,wreck,shoal,rocks,crystals,particles,seabed,toyModels} from './scenery.js';
+import {underwaterSurface} from './water.js';
 
 const {clamp,lerp}=T.MathUtils;
 const project=new T.Vector3();
 export function diving(renderer,state){
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(41,1,.1,65);
+ const surface=underwaterSurface(scene);
  const sun=put(scene,new T.DirectionalLight(0xfff7df,2.06),4,10,5);
  put(scene,new T.DirectionalLight(0xa9eeff,1.66),-2,6,-7);
  scene.add(new T.HemisphereLight(0xe1fbff,0x98cce8,1.69));
@@ -264,8 +266,12 @@ export function diving(renderer,state){
    cam.position.z=lerp(p.z,cam.position.z,length);
    cam.position.y+=4*(1-length);
    const look=(5+panorama*1.6)*length;
+   if(!p.cave)cam.position.y=Math.min(cam.position.y,12.86);
    cam.lookAt(p.x+look*cos(viewAngle),p.y+.32-panorama*.82,p.z+look*sin(viewAngle));
-  }else cam.lookAt(midX+k*5*cos(viewAngle),lerp(midY,p.y+.32,k),p.z+k*5*sin(viewAngle));
+  }else{
+   if(!p.cave)cam.position.y=Math.min(cam.position.y,12.86);
+   cam.lookAt(midX+k*5*cos(viewAngle),lerp(midY,p.y+.32,k),p.z+k*5*sin(viewAngle));
+  }
   cam.aspect=aspect;cam.fov=lerp(41,Math.max(60,74/aspect),k);
   cam.updateProjectionMatrix();cam.updateMatrixWorld();
   scene.fog.near=lerp(cameraZ-.3,13,k);scene.fog.far=lerp(cameraZ+10.4,p.cave?28:37,k);
@@ -281,6 +287,7 @@ export function diving(renderer,state){
   t+=dt;clock.value=t;
   w=innerWidth;h=innerHeight;
   steer(dt,mx,my,rise,guided);follow(dt);
+  surface(t,p,state.hours);
   sub.position.set(p.diving?p.sx:p.x,p.diving?p.sy:p.y,p.diving?p.sz:p.z);
   sub.rotation.set(0,-(p.diving?p.sh:p.heading+poseOffset()),p.diving?0:lift*.21,'YXZ');
   sub.scale.setScalar(p.diving?.86:1.1);

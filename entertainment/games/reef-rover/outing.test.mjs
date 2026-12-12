@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as P from './progress.js';
 import * as R from './road.js';
-import {buyFood,useFood} from './groceries.js';
+import {buyFood,useFood,enterStore,leaveStore} from './groceries.js';
 import {invite,inviteToBBQ,crewAction} from './friends.js';
 
 test('A fish or shark can go back from the aquarium to the sack with its original scan and weight',()=>{
@@ -52,10 +52,11 @@ test('Market stop works in each direction, purchases persist and groceries can b
   assert.ok(R.atMarket(t));assert.ok(!R.nearHouse(t));assert.ok(!buyFood(s,'apple'));
   R.walkTo(t,'shopDoor');
   for(let i=0;i<50;i++)R.walk(t,.1,0,0);
-  assert.ok(R.nearMarket(t));assert.ok(buyFood(s,'apple'));assert.ok(buyFood(s,'corn'));
+  assert.ok(R.nearMarket(t));assert.ok(enterStore(t));assert.ok(buyFood(s,'apple'));assert.ok(buyFood(s,'corn'));
   assert.ok(!buyFood(s,'pineapple'));assert.equal(s.money,4);
   const copy=P.load({getItem:()=>JSON.stringify(s)});
   assert.deepEqual(copy.food,{apple:1,corn:1});
+  leaveStore(t);
   R.walkTo(t,'car');for(let i=0;i<50;i++)R.walk(t,.1,0,0);
   assert.ok(R.sitInCar(t,9));assert.equal(t.dir,pier?-1:1);
   for(let i=0;i<100;i++)R.drive(t,.1,0,1,9);

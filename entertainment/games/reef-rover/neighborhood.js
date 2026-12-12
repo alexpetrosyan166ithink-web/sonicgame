@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {box,mesh,put,hoop,group,orb,rod,canvasTexture,PI,TAU,cos,sin,batch,submarine} from './models.js';
 import {length,roadX,slope,subX,market} from './road.js';
+import {waterMaterial} from './water.js';
 
 function skyWater(scene,day,time){
  const sky=mesh(scene,new T.SphereGeometry(220,42,22),new T.ShaderMaterial({
@@ -30,30 +31,9 @@ function skyWater(scene,day,time){
   }`
  }));
  sky.frustumCulled=false;
- const water=mesh(scene,new T.PlaneGeometry(180,380,78,180),new T.ShaderMaterial({
-  uniforms:{day,time},side:T.DoubleSide,
-  vertexShader:`uniform float time; varying vec3 p;
-  void main(){
-   p=(modelMatrix*vec4(position,1.)).xyz;
-   p.y+=sin(time*1.87+p.x*2.+p.z*.45)*.075+sin(p.x+p.z*2.8+time*.8)*.04;
-   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-  }`,
-  fragmentShader:`uniform float time,day;varying vec3 p;
-  void main(){
-   vec3 v=cameraPosition-p;
-   float a=sin(p.x*4.73+p.z*.55+time*2.),b=sin(p.x*1.7+p.z*3.41+time*1.35);
-   float ripple=sin(p.x*8.7+b*.77+time*3.44)+sin(p.z*9.35+a*1.37+time*1.57);
-   float coast=p.x-12.8;
-   vec3 sea=mix(vec3(.06,.785,.76),vec3(.008,.228,.57),smoothstep(-1.,24.,coast));
-   sea+=.038*(a+b)+.03*ripple;
-   sea+=smoothstep(1.74,1.995,ripple)*.67+smoothstep(.96,1.,a)*.11;
-   sea+=.34*(1.-smoothstep(0.,2.,coast))*(.9+b*.43+a*.32);
-   sea=mix(sea,vec3(.58,.81,.945),smoothstep(35.,152.,length(v)));
-   gl_FragColor=vec4(sea*mix(vec3(.027,.078,.21),vec3(1.),day),1.);
-   #include <colorspace_fragment>
-  }`
- }),102,-.79,-66);
+ const water=mesh(scene,new T.PlaneGeometry(180,380,90,190),waterMaterial(day,time),102,-.79,-66);
  water.rotation.x=-PI/2;
+ const bay=put(scene,water.clone(),-865,-.79,-102);bay.scale.x=7.65;
 }
 
 function asphalt(){
@@ -222,17 +202,19 @@ export function neighborhood(scene){
  ribbon(scene,-5,5,0,new T.MeshStandardMaterial({map:asphalt(),roughness:.94}));
  ribbon(scene,-8.1,-5,.012,new T.MeshLambertMaterial({color:0xd2c3ac}));
  ribbon(scene,5,9.32,.012,new T.MeshLambertMaterial({color:0xe0d1b7}));
- box(scene,0x9bb953,-25,-.312,-66,46,.46,376).receiveShadow=true;
+ box(scene,0x87ae65,-106,-.312,-66,208,.46,376).receiveShadow=true;
  ribbon(scene,8.1,11.23,-.083,new T.MeshLambertMaterial({color:0xffca80}));
  box(scene,0xf5cc86,4,-.457,-66,18,.762,376).receiveShadow=true;
  const stone=new T.IcosahedronGeometry(1,1);
  for(let i=0;i<31;i++){
+  if(i%2===0)continue;
   const x=i%2?72:-54,z=-191+i*11.5;
   mesh(scene,stone,i%2?0x4f9d87:0x76a65e,x,-1,z).scale.set(17+cos(i)*11,5+6*(sin(i*7)+1),22);
  }
  const base=palm();
  const windows=new T.MeshBasicMaterial({color:0xffd085});
  for(let i=0;i<10;i++){
+  if(i===2||i===7)continue;
   const d=i===4?market:i*14.74,x=roadX(d);
   const house=put(scene,cottage(i),x-13.53,0,-d);
   house.rotation.y=PI/2;
@@ -253,6 +235,7 @@ export function neighborhood(scene){
    }
   }
   for(let s of [-1,1]){
+   if(i===0)continue;
    const tree=put(scene,base.clone(),x-8.75,0,-d+s*5.66);
    tree.rotation.y=PI*i;tree.scale.setScalar(.747+.17*sin(i*3.3+s));
    const bush=new T.IcosahedronGeometry(1,0);
@@ -278,7 +261,8 @@ export function neighborhood(scene){
   for(let side of [-1,1]){
    const curb=box(rails,i%4?0xcfc8b1:0xf8ebd6,x+5.126*side,.074,-i,.274,.134,2.164);
    curb.rotation.y=-Math.atan(slope(i));
-   if(Math.abs(i)<5||Math.abs(i-length)<5)curb.position.y=-.075;
+   if(Math.abs(i)<10||Math.abs(i-length)<5)curb.position.y=-.075;
+   if(side<0&&(Math.abs(i-30)<7||Math.abs(i-102)<7))curb.position.y=-.1;
   }
   if(i<length-18){
    rod(rails,0x9f6a3e,[x+8.81,-.1,-i],[x+8.81,.84,-i],.121);
@@ -290,6 +274,15 @@ export function neighborhood(scene){
   }
  }
  // A timber gateway above the marina parking area, clear of the road.
+ box(rails,0x495565,-5.88,.012,0,3.15,.064,17.75);
+ for(const z of [-8.79,-2.93,2.93,8.79])box(rails,0xf5f7eb,-5.88,.064,z,3.15,.03,.124);
+ for(const side of [-1,1])box(rails,0xffffff,-5.88+side*1.5,.064,0,.09,.025,17.65);
+ for(const [i,label] of ['KAI','ALEX','NIA'].entries()){
+  const z=(i-1)*5.86+2.01;
+  box(rails,0x314960,-7.59,.81,z,.087,1.62,.087);
+  pierSign(scene,label,-7.584,z,1.83,1.48,PI/2);
+ }
+ pierSign(scene,'HOUSE PARKING',-8.743,-3.08,2.38,3.92,PI/2);
  for(const side of [-1,1])box(rails,0x814726,side*4.82+roadX(113),3.22,-113,.29,6.44,.29);
  box(rails,0xcd8550,roadX(113),6.034,-113,10.84,.25,.35);
  pierSign(scene,'MARINA',roadX(113),-112.767,5.68,5.155);
@@ -319,10 +312,11 @@ export function neighborhood(scene){
  const fleet=harbor(scene);
  const haze=new T.Color(0xaeddf6);
  scene.fog=new T.FogExp2(haze,.0153);
- return (t,sun,paint)=>{
+ return (t,sun,paint,bridge=false)=>{
   time.value=t;day.value=sun;
   windows.visible=sun<.43;
   scene.fog.color.set(0x0a1c44).lerp(haze,sun);
+  scene.fog.density=bridge?.008:.013;
   fleet[0].userData.yellow.color.set(paint);
   for(const [i,boat] of fleet.entries()){
    boat.position.y=.285+.097*sin(t*1.33+i*2);

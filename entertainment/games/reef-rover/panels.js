@@ -4,7 +4,8 @@ import {distance3,peakNames} from './ocean.js';
 import {credits} from './credits.js';
 import {worlds} from './worlds.js';
 import {companions} from './friends.js';
-import {produce} from './groceries.js';
+import {produce,priceAt,sections,cookbook,ready} from './groceries.js';
+import {placeAt} from './city.js';
 import {siteCost,gear,capacity,tasks,paths,reach,maxAir} from './progress.js';
 import {rooms,activity} from './house.js';
 
@@ -108,18 +109,25 @@ export function panels(state,show){
   if(s.hours<19)content+='<div class="actions">'+btn('goMarket','Drive to Coral Market')+'</div>';
   show('Dive shop',content,'normal',true);
  }
- function market(){
-  const goods=Object.entries(produce).map(([id,[art,name,price]])=>
+ let aisle=-1;
+ function market(section=aisle){
+  aisle=section;
+  const site=placeAt(s.trip);
+  const goods=Object.entries(produce).filter(([,item])=>section===-1||item[4]===section).map(([id,[art,name]])=>{
+   const price=priceAt(s.trip,id);
+   return (
    '<article class="tile"><span class="foodArt">'+art+'</span><b>'+name+'</b><small>In bag · '+(s.food[id]||0)+'</small>'+
-    btn('grocery:'+id,'Buy '+money(price),'primary',s.money<price)+'</article>').join('');
-  show('Coral Market','<p>Find your groceries in Bag → Food. Share a snack with friends at home.</p>'+
-   (s.money<2?'<p class="accent">Scan wildlife to earn your first dollars.</p>':'')+
-   '<div class="grid produce">'+goods+'</div><div class="actions">'+btn('close','Back to the car')+'</div>','wide',true);
+    btn('grocery:'+id,'Buy '+money(price),'primary',s.money<price)+'</article>')}).join('');
+  const sale=site.id==='sun'?'Save $1 on drinks and treats. ':site.id==='fresh'?'Save $1 on bakery and dairy. ':'';
+  show(site.name,'<div class="tabs storeTabs">'+['All',...sections].map((name,i)=>btn('aisle:'+(i-1),name,'mini'+(section===i-1?' active':''))).join('')+'</div>'+
+   '<p class="muted">'+sale+'Purchases go to Bag → Food. Cook in the kitchen or share a snack at home.</p>'+
+   (s.money<1?'<p class="accent">Scan wildlife to earn your first dollars.</p>':'')+
+   '<div class="grid produce">'+goods+'</div><div class="actions">'+btn('close','Back to the aisles')+btn('exitShop','Leave store')+'</div>','wide',true);
  }
  function snack(id){
   const [art,name]=produce[id];
   show(name,'<p>'+art+' · '+s.food[id]+' in your bag</p><div class="actions">'+btn('eatFood:'+id,'Eat one','primary')+
-   (s.home&&s.hours<19?btn('shareFood:'+id,'Share with Nia & Kai'):'')+btn('bag:Food','Back to bag')+'</div>','narrow');
+   (s.home?btn('goKitchen','Cook at home'):'')+(s.home&&s.hours<19?btn('shareFood:'+id,'Share with Nia & Kai'):'')+btn('bag:Food','Back to bag')+'</div>','narrow');
  }
  function bag(tab='Gear'){
   let content='<div class="tabs">'+['Gear','Toys','Sack','Food'].map(k=>btn('bag:'+k,k+(k==='Sack'?' · '+s.sack.length:''),'mini'+(tab===k?' active':''))).join('')+btn('shop','Shop','mini')+'</div>';
@@ -134,7 +142,7 @@ export function panels(state,show){
     content+=row(icon(ic),name+(k==='bottle'?' · '+s.gear.bottle+' / 5':''),desc,take(k));
    }
    for(const i of s.paints)content+=row('<span class="swatch" style="background:'+paints[i][1]+'"></span>',paints[i][0],s.paint===i?'On your submarine':'Submarine paint',btn('takePaint:'+i,'Take','mini'),s.paint===i);
-   if(s.meal)content+=row(photo(s.meal.fish),recipes[s.meal.recipe],'Ready to share',btn('goDining','Take','mini'));
+   if(s.meal)content+=mealRow(s.meal,btn('goDining','Take','mini'));
   }else if(tab==='Toys')content+='<p>Take a toy, then tap a fish or shark and choose Play.</p>'+toys.map(([id,name,desc])=>row(icon(id),name+(s.toy===id?' · In use':''),desc,btn('equip:'+id,'Take','mini'),s.toy===id)).join('');
   else if(tab==='Food'){
    content+=Object.entries(s.food).map(([id,n])=>row('<span class="foodArt">'+produce[id][0]+'</span>',produce[id][1]+' × '+n,'Snack',btn('snack:'+id,'Take','mini'))).join('')||'<p>No groceries yet. Visit Coral Market on Coast Road.</p>';
@@ -147,7 +155,8 @@ export function panels(state,show){
    const fish=species[id],shark=fish.kind==='Shark';
    if((mode==='kitchen'||mode==='bbq')&&shark)return '';
    const keep=btn('keep:'+i,s.tankFish[id]?'Kept':'Add to index','mini',!!s.tankFish[id]);
-   const cook=mode==='bbq'?btn('cook:'+i+',3','Grill','primary'):btn('recipe:'+i,'Cook','mini');
+   const cook=(mode==='bbq'?btn('cook:'+i+',3','Grill','primary'):btn('recipe:'+i,'Cook','mini'))+
+    (s.hours<19?btn('helperCook:'+(mode==='bbq'?1:0)+','+i,mode==='bbq'?'Ask Kai to BBQ':'Ask Nia to cook','mini',!!s.meal):'');
    return row(photo(id),fish.name,weight(g),mode==='aquarium'?keep:mode==='kitchen'||mode==='bbq'?cook:btn('takeFish:'+i,'Take','mini'));
   }).join('')||'<div class="tile">Tap any fish on a dive, then choose Catch. '+(mode==='bag'?'':btn('hunt','Find fish','mini'))+'</div>';
  }
@@ -160,7 +169,7 @@ export function panels(state,show){
  function aquarium(){
   const full=s.sack.length>=capacity(s);
   const kept=Object.keys(s.tankFish);
-  show('Aquarium index','<div class="line"><b>In the tank · '+kept.length+'</b>'+btn('bag:Sack','Sack · '+s.sack.length+' / '+capacity(s),'mini')+'</div>'+
+  show('Aquarium index','<div class="actions">'+btn('tankView','Watch aquarium','primary')+'</div><div class="line"><b>In the tank · '+kept.length+'</b>'+btn('bag:Sack','Sack · '+s.sack.length+' / '+capacity(s),'mini')+'</div>'+
    (kept.length?'<p>'+(full?'Your sack is full. Make room before taking a fish.':'Take a fish back into your sack. Your scan stays in the ocean index.')+'</p>':'<p>Add a fish or shark from your sack. The six newest arrivals swim in the tank.</p>')+
    '<div class="grid entries">'+kept.map(id=>'<div class="tankSlot">'+btn('record:'+id,photo(id)+species[id].name+' · '+weight(s.tankFish[id]),'entry')+
      btn('fromTank:'+id,full?'Sack full':'Take','primary',full)+'</div>').join('')+
@@ -173,14 +182,38 @@ export function panels(state,show){
    companions.map(({name},i)=>btn('bbqInvite:'+i,s.guests.includes(i)?name+' ✓':'Ask '+name+' to BBQ','btn',s.guests.includes(i))).join('')+'</div>';
  }
  function bbq(reply=''){
-  show('Dock BBQ',(reply?'<p>'+reply+'</p>':'')+guestButtons()+(s.meal?'<p>'+recipes[s.meal.recipe]+' is ready!</p>'+btn('goDining','Serve dinner','primary'):
+  if(s.houseJob)return helperProgress();
+  show('Dock BBQ',(reply?'<p>'+reply+'</p>':'')+guestButtons()+(s.meal?'<p>'+(s.meal.name||recipes[s.meal.recipe])+' is ready!</p>'+btn('goDining','Serve dinner','primary'):
    '<p>Choose a fish from your sack to grill.</p>'+sackList('bbq')));
  }
- function kitchen(){
-  show('Kitchen',s.meal?'<p>'+recipes[s.meal.recipe]+' is ready!</p>'+btn('goDining','Serve dinner','primary'):'<p>Choose a fish for dinner with Nia and Kai.</p>'+sackList('kitchen'));
+ function mealRow(meal,action){
+  return meal.name?row('<span class="foodArt">'+meal.art+'</span>',meal.name,meal.ingredients.map(id=>produce[id][1]).join(' · '),action):
+   row(photo(meal.fish),recipes[meal.recipe],species[meal.fish].name,action);
+ }
+ function kitchen(all=false){
+  if(s.houseJob)return helperProgress();
+  if(s.meal)return show('Kitchen',mealRow(s.meal,btn('goDining','Serve dinner','primary')));
+  const dishes=cookbook.map((d,i)=>({...d,i,ok:ready(s,d)})).filter(d=>d.ok||all||d.items.length>1&&d.items.some(id=>s.food[id]));
+  dishes.sort((a,b)=>Number(b.ok)-Number(a.ok));
+  const rows=dishes.map(d=>{
+   const ingredients=d.items.map(id=>'<span class="'+(s.food[id]?'':'need')+'">'+(s.food[id]?'✓ ':'Need ')+produce[id][1]+'</span>').join(' · ');
+   return '<div class="row recipeRow"><span class="foodArt">'+d.art+'</span><div><b>'+d.name+'</b><small>'+ingredients+'</small></div>'+btn('makeDish:'+d.i,'Cook','primary',!d.ok)+'</div>';
+  }).join('');
+  show(s.room==='Upstairs kitchen'?'Upstairs kitchen':'Kitchen',
+   (s.hours<19?'<div class="actions">'+btn('kitchenFriends','Invite Nia and Kai upstairs')+'</div>':'')+
+   '<div class="line"><h3>Grocery recipes</h3>'+btn('cookbook:'+(all?0:1),all?'My ingredients':'All '+cookbook.length+' dishes','mini')+'</div>'+
+   (rows||'<p>Buy ingredients in town to unlock these recipes.</p>')+
+   (s.hours<19?'<div class="actions">'+btn('goMarket','Go grocery shopping')+'</div>':'')+
+   '<h3>Cook your catch</h3>'+sackList('kitchen'));
  }
  function recipe(i){
-  show('Cook '+species[s.sack[i].id].name,'<p>Choose a recipe to cook together.</p><div class="actions">'+recipes.slice(0,3).map((v,k)=>btn('cook:'+i+','+k,v,'primary')).join('')+'</div>');
+  show('Cook '+species[s.sack[i].id].name,'<p>Choose a recipe to cook together.</p><div class="actions">'+recipes.slice(0,3).map((v,k)=>btn('cook:'+i+','+k,v,'primary')).join('')+
+   (s.hours<19?btn('helperCook:0,'+i,'Ask Nia to cook upstairs'):'')+'</div>');
+ }
+ function helperProgress(){
+  const job=s.houseJob,name=job.chef?'Kai':'Nia';
+  show(name+' is cooking','<p>'+name+(job.phase==='walking'?' is walking to the '+(job.chef?'dock BBQ.':'upstairs kitchen.'):' is cooking your fish. Dinner will be ready soon.')+'</p>'+
+   '<div class="actions">'+btn('watchChef','Watch '+name,'primary')+btn('close','Keep exploring')+'</div>','narrow');
  }
  function crew(){
   const list=s.crew.map(i=>{
@@ -209,6 +242,7 @@ export function panels(state,show){
    '<div class="actions">'+(selected?btn('talk:'+who,'Keep talking','primary'):'')+btn('talk:'+(1-who),'Talk to '+companions[1-who].name)+btn('friends','Invitations')+'</div>','narrow');
  }
  function friends(mode='chat',line=''){
+  if(mode==='meal'&&s.houseJob)return helperProgress();
   if(s.hours>=19)return show('Nia & Kai are asleep','<p>They’re upstairs in their beds. In the morning, look for them on the lounge couch.</p>'+btn('visit:Bedroom','Go to bed','primary'),'narrow');
   let meal=s.meal;
   show(mode==='chat'?'Nia & Kai':'Dinner with friends','<img class="feature" src="art/home.webp" alt="Nia and Kai at the dinner table">'+
@@ -217,7 +251,7 @@ export function panels(state,show){
     (mode==='chat'?'<div class="actions">'+btn('talk:0','Talk to Nia','primary')+btn('talk:1','Talk to Kai','primary')+btn('goDining','Dinner')+'</div>'+
       '<h3>Invite on a dive</h3><div class="actions">'+companions.map(({name},i)=>btn('invite:'+i,s.crew.includes(i)?name+' · Cancel':'Invite '+name,s.crew.includes(i)?'btn':'primary')).join('')+
       (s.crew.length?btn('crew','Crew · '+s.crew.length,'primary'):'')+'</div>'+guestButtons()+'<div class="line"><b>Playing as '+s.playerName+'</b>'+btn('rename','Change name','mini')+'</div>':
-    meal?row(photo(meal.fish),recipes[meal.recipe],species[meal.fish].name,btn('eat','Eat together','primary')):
+    meal?mealRow(meal,btn('eat','Eat together','primary')):
     '<div class="actions">'+btn('goKitchen','Visit kitchen','primary')+btn('friends','Chat')+'</div>'));
  }
  function roomGuide(){

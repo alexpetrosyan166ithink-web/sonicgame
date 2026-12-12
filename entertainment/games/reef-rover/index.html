@@ -39,12 +39,21 @@
       </div>
       <button class="label" id="waypoint"></button>
       <button id="marketGPS" class="glass" data-go="marketGPS">Groceries</button>
+      <button id="cityGPS" class="glass" data-go="cityGPS">City map</button>
+      <div id="traffic" class="glass" role="status" hidden></div>
+      <div id="carTools" hidden>
+        <button data-go="camera" class="glass">Rear view</button>
+        <button data-go="lights" class="glass">Lights</button>
+        <button data-go="horn" class="glass">Horn</button>
+        <button data-go="limit" class="glass">Limit on</button>
+      </div>
+      <button id="brake" class="glass" hidden>Brake</button>
       <div id="driveTools">
         <button class="glass" id="otherAction"></button>
         <button class="primary" id="roadAction"></button>
         <button class="primary" id="pedal" aria-label="Hold to drive">↑<small>Drive</small></button>
       </div>
-      <div class="glass" id="speed"></div>
+      <canvas width="320" height="218" id="speed" aria-label="Speedometer"></canvas>
     </div>
     <div id="cookHUD" hidden>
       <div id="cookProgress" class="glass"><strong id="fillet"></strong><small id="cookStage"></small><div class="track"><i></i></div></div>

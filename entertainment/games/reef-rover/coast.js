@@ -4,7 +4,7 @@ import {put,mesh,orb,rod,group,batch,sin,cos,PI,TAU,clock} from './models.js';
 // A shallow, animated water surface over the photographic sand and reef bed.
 // The depth of the surf follows the curve of the beach, in camera coordinates.
 function shoreline(scene){
- const beach=new T.TextureLoader().load('art/beach.webp');
+ const beach=new T.TextureLoader().load('art/beach-open.webp');
  beach.colorSpace=T.SRGBColorSpace;
  const surface=new T.ShaderMaterial({
   uniforms:{beach:{value:beach},time:clock,day:{value:1}},
@@ -53,7 +53,7 @@ function shoreline(scene){
     #include <colorspace_fragment>
    }`
  });
- const plane=mesh(scene,new T.PlaneGeometry(66,64,180,140),surface,0,-.83,0);
+ const plane=mesh(scene,new T.PlaneGeometry(120,110,180,140),surface,0,-.83,0);
  plane.rotation.x=-PI/2;
  return (light,ground)=>{
   surface.uniforms.day.value=light;
