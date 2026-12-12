@@ -67,13 +67,16 @@ const answers=[
 export function pilotName(text){
  return String(text??'').replace(/[^\p{L}\p{M}\p{N} ’'-]/gu,'').trim().replace(/ +/g,' ').slice(0,16)||'Alex';
 }
+function answer(s,line){
+ return line.replace(/[.!?]/,mark=>', '+pilotName(s.playerName)+mark);
+}
 export function conversation(s,who){
  const i=s.conversations||0;
  const n=i%pairs.length,[question,first]=pairs[n],[reply,second,other]=answers[n];
  s.conversations=i+1;s.bonds[who]++;
  const name=pilotName(s.playerName);
  const greeting=who?['Hey, '+name+'! ',name+'! ','Guess what, '+name+'? ']:['Hi, '+name+'! ','Oh, '+name+'! ','Hey there, '+name+'! '];
- return {who,opening:greeting[i%3]+question,choices:[[first,reply],[second,other]]};
+ return {who,opening:greeting[i%3]+question,choices:[[first,answer(s,reply)],[second,answer(s,other)]]};
 }
 export function afterDinner(s){
  return [
@@ -95,8 +98,8 @@ function toggle(list,i){
 export function invite(s,i){
  if(!s.home||s.trip||s.hours>=19||!companions[i])return;
  const {name}=companions[i];
- if(!toggle(s.crew,i))return name+' · “I’ll stay here and see you after the dive.”';
- return name+(i?' · “Count me in! I’ll bring my flippers.”':' · “Yes! Let’s look for a coral garden.”');
+ if(!toggle(s.crew,i))return name+' · “'+answer(s,'I’ll stay here and see you after the dive.')+'”';
+ return name+' · “'+answer(s,i?'Count me in! I’ll bring my flippers.':'Yes! Let’s look for a coral garden.')+'”';
 }
 export function crewAction(s,i,action){
  if(!s.crew.includes(i))return;
@@ -110,7 +113,7 @@ export function inviteToBBQ(s,i){
  for(const k of i===2?[0,1]:[i]){
   if(!companions[k]||s.guests.includes(k))continue;
   s.guests.push(k);
-  reply.push(k?'Kai · “I’ll bring plates to the dock!”':'Nia · “Yes! I’ll bring the lemons.”');
+  reply.push(companions[k].name+' · “'+answer(s,k?'I’ll bring plates to the dock!':'Yes! I’ll bring the lemons.')+'”');
  }
  return reply.join(' ');
 }

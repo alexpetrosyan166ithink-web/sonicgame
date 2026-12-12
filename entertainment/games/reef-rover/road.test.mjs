@@ -66,6 +66,7 @@ test('Friends take turns chatting, walk clear of furniture, and sleep in private
   const {opening,choices}=conversation(s,i%2);
   lines.add(opening);assert.match(opening,/Alex/);
   assert.equal(choices.length,2);assert.notEqual(choices[0][1],choices[1][1]);
+  for(const [,answer] of choices)assert.match(answer,/, Alex[.!?]/);
  }
  assert.equal(lines.size,16);assert.deepEqual(s.bonds,[8,8]);
  assert.notEqual(chatter(outing(8+19/60,1)),chatter(outing(8+24/60,1)));

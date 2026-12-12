@@ -55,7 +55,10 @@ function shoreline(scene){
  });
  const plane=mesh(scene,new T.PlaneGeometry(66,64,180,140),surface,0,-.83,0);
  plane.rotation.x=-PI/2;
- return light=>surface.uniforms.day.value=light;
+ return (light,ground)=>{
+  surface.uniforms.day.value=light;
+  plane.position.y=ground-.83;
+ };
 }
 
 function gull(scene){
@@ -89,8 +92,8 @@ export function coast(scene){
  const setDay=shoreline(scene);
  const birds=Array.from({length:4},()=>gull(scene));
  // Wide, banked circuits over the water, with long glides between wing beats.
- return (t,day)=>{
-  setDay(day);
+ return (t,day,ground=0)=>{
+  setDay(day,ground);
   birds.forEach(({bird,wings},i)=>{
    bird.visible=day>.22;
    if(!bird.visible)return;

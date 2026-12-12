@@ -341,10 +341,30 @@ function staircase(){
  }
  for(let j=0;j<5;j++)box(g,oak,stairsX-.955,1.65,-2.78-j*.36,3.82,.2,.35);
  for(const x of [outerX-.9,stairsX+.9]){
-  rod(g,oak,[x,1.6,-4.33],[x,2.74,-4.33],.071);
+  rod(g,oak,[x,-.83,-4.33],[x,2.74,-4.33],.092);
+  rod(g,oak,[x,-.83,-2.6],[x,1.75,-2.6],.092);
   rod(g,pale,[x,2.74,-4.33],[x,2.74,-2.6],.065);
  }
  rod(g,pale,[outerX-.9,2.74,-4.33],[stairsX+.9,2.74,-4.33],.065);
+ return g;
+}
+// The upper cutaway still needs a ground floor underneath it. Keep these
+// exterior walls below the walkable plan so they do not block the upstairs.
+function lowerStory(){
+ const g=new T.Group();
+ box(g,0x167570,0,1.13,0,21.02,3.04,11.41);
+ box(g,oak,0,-.49,0,21.25,.82,11.62);
+ for(let i=0;i<11;i++)box(g,0x115e5d,0,.065+i*.222,0,21.05,.02,11.43);
+ for(const x of [-10.44,-3.47,3.47,10.44])for(const z of [-5.7,5.7])box(g,oak,x,1.16,z,.22,3.04,.23);
+ for(const x of [-7.15,-1.7,1.7,7.15]){
+  box(g,ivory,x,1.33,5.731,2.24,1.62,.13);
+  box(g,0x1f6988,x,1.33,5.81,2.03,1.43,.074);
+  box(g,ivory,x,1.33,5.86,.074,1.5,.074);
+  box(g,ivory,x,1.33,5.86,2.12,.085,.074);
+  box(g,pale,x,.52,5.86,2.4,.121,.28);
+ }
+ for(const x of [-14.33,-10.57])rod(g,oak,[x,-.86,4.18],[x,floorHeight,4.18],.11);
+ for(let j=0;j<8;j++)box(g,oak,stairsX,-.14,1.35+j*.396,1.94,.282,.39);
  return g;
 }
 function balcony(root,side,floor){
@@ -484,6 +504,8 @@ export function house(renderer,state,onStep=()=>{}){
  const finish=houseFinish();
  const flights=put(scene,batch(staircase(),finish));
  flights.castShadow=flights.receiveShadow=true;
+ const exterior=put(scene,batch(lowerStory(),finish),0,-floorHeight,0);
+ exterior.castShadow=exterior.receiveShadow=true;
  const avatar=put(scene,human(sun,0x513125,0xe39a67)),shadow=orb(scene,0x77442f,0,.073,0,.447,.014,.341);
  const floors=rooms.map((_,f)=>{
   const {root,...plan}=floorPlan(f);
@@ -551,7 +573,6 @@ export function house(renderer,state,onStep=()=>{}){
   t+=dt;clock.value=t;
   let night=state.hours>=19;
   const daylight=1-T.MathUtils.smoothstep(state.hours,17,19);
-  coastStep(t,daylight);
   sky.color.set(0x8bb2f4).lerp(skyTint,daylight);
   sky.intensity=.71+.54*daylight;
   sunLamp.color.set(0x98bff6).lerp(sunTint,daylight);
@@ -598,7 +619,13 @@ export function house(renderer,state,onStep=()=>{}){
   }
   shadow.visible=!state.seated;
   avatar.scale.setScalar(1);
-  flights.position.y=-level*floorHeight;
+  // Both landings, the sand and the staircase use the same ground plane,
+  // even when the camera follows the player below the upstairs floor.
+  const ground=-level*floorHeight;
+  coastStep(t,daylight,ground);
+  sand.position.y=ground-.76;
+  flights.position.y=ground;
+  exterior.visible=!!level;
   floors.forEach((o,i)=>o.model.visible=level===i);
   steam.visible=!level;
   steam.children.forEach((o,i)=>{
