@@ -16,6 +16,7 @@ try{
  $('load').querySelector('p').textContent='This game needs WebGL 2. Enable hardware acceleration or try a newer browser.';throw e;
 }
 const home=house(renderer,s,footstep),sea=diving(renderer,s),ui=panels(s,show);
+let dockPlan=null,catchUntil=0;
 let current=null,selected=null,aim=null,hover=null,hoverStart=0,guide=null,autoCatch=false,stamp='',labelStamp='',tipTimer;
 let elapsed=0,lastSave=0,storageWarn=false,questReady=false,lastDay=-1,lastTime=0,prev=performance.now();
 const keys=new Set(),depthTouches=new Map(),joy={x:0,y:0,id:null};
@@ -92,6 +93,7 @@ function sleepPanel(){
 function help(){
  show('Reef Rover 3D','<p>Start in the lounge. Tap a room to visit, or steer with the joystick, WASD or arrows.</p>'+
  '<p>Walk through the aquarium to the left balcony for the stairs. Press E or tap Go upstairs. Tap a couch to sit. Walk to stand up.</p>'+
+ '<p>Walk through the workshop to the dock on the right. Beside the submarine, choose Sit in sub or press E to board.</p>'+
  '<p>In water, push the stick up or down to go forward or reverse. Steer left and right to turn. Hold Rise or Down to change depth.</p>'+
  '<p>Keyboard · W / S to move, A / D to turn, Space to rise and Shift to descend.</p>'+
  '<p>Tap a fish or coral, or press E to scan. Each new sighting pays dollars. Use Q to leave or board your sub. Watch the air gauge!</p>'+
@@ -110,11 +112,12 @@ function arrive(room='Lounge'){
   p.diving=false;s.air=P.maxAir(s);
   Object.values(soundFiles).forEach(a=>a.pause());
  }
- s.home=true;autoCatch=false;home.enter(room);home.tick(0,0,0);guide=aim=selected=hover=null;close();labelStamp='';
+ dockPlan=null;s.home=true;autoCatch=false;home.enter(room);home.tick(0,0,0);guide=aim=selected=hover=null;close();labelStamp='';
 }
 function travel(id,resume=false){
  if(s.hours>=19){toast('It’s nighttime. Sleep upstairs before diving.');return}
  if(!P.unlock(s,id)){toast('Scan more animals or claim quests to earn dollars.');return}
+ if(s.home&&!home.boarding){walkDock({id,resume});return}
  const continuing=resume&&s.zone===id&&(p.cave||Math.hypot(p.x,p.z)>75);
  s.home=false;autoCatch=false;s.zone=id;aim=selected=hover=guide=null;s.air=P.maxAir(s);
  if(continuing)sea.jump(p.x,p.y,p.cave,p.z,p.heading,p.piloting);
@@ -132,7 +135,8 @@ function warp(where){
  }else if(where==='enter'){
   p.from=p.x;p.fromY=p.y;p.fromZ=p.z;p.fromHeading=p.heading;p.fromPiloting=p.piloting;p.entrance=sea.landmark.id;
   sea.jump(0,4.37,true);P.count(s,'cave');toast('Crystal cave · Explore in every direction');
- }else sea.jump(where==='cave'?-18:11.25,3);
+ }else if(where==='cave')sea.jump(-17,3,false,1.86);
+ else sea.jump(11.25,3);
  autoCatch=false;guide=aim=selected=hover=null;close();
 }
 function usePlace(){
@@ -172,7 +176,7 @@ function interact(catching=false){
   if(s.sack.length>=P.capacity(s)){toast('Sack full. Cook or keep a fish at home.');return}
   const max=p.diving?3:P.reach(s);
   if(distance(s,f)>max){
-   close();guide=f;autoCatch=true;toast('Going closer · Steer to cancel',1.6);return;
+   close();guide=f;autoCatch=true;catchUntil=elapsed+12;toast('Going closer · Steer to cancel',1.6);return;
   }
  }else if(!p.diving)dive();
  close();guide=null;autoCatch=false;
@@ -187,6 +191,7 @@ function interact(catching=false){
  });
 }
 function visit(room,doIt=true){
+ if(room==='Dock')return launch();
  if(!activity[room])return;
  arrive(room);if(doIt)useRoom();
 }
@@ -209,7 +214,26 @@ function useRoom(){
  case 'Dock':return launch();
  }
 }
-function launch(){if(s.hours>=19)visit('Bedroom');else travel(s.zone,true)}
+function walkDock(plan=null){
+ if(!s.home||home.boarding)return;
+ if(s.hours>=19)return visit('Bedroom');
+ if(plan)dockPlan=plan;
+ close();resetPad();enableSound();
+ if(!home.atDock())home.walkToDock();
+ if(!home.walking&&!home.atDock())toast('Walk through the workshop to the dock on the right.');
+}
+function launch(){
+ if(!s.home||home.boarding)return;
+ if(s.hours>=19)return visit('Bedroom');
+ if(!home.atDock())return walkDock();
+ close();resetPad();home.board();
+}
+function setSail(){
+ const {id=s.zone,resume=true,after}=dockPlan||{};
+ dockPlan=null;
+ travel(id,resume);
+ if(!s.home&&after)dispatch(after);
+}
 function takeGear(id){
  if(id==='sack')return ui.bag('Sack');
  if(id==='bottle'){
@@ -221,7 +245,8 @@ function takeGear(id){
   return toast('Air refilled · '+Math.ceil(s.air)+' s left');
  }
  if(s.hours>=19)return toast('Sleep upstairs first. Your gear is ready for the morning.');
- if(s.home)travel(s.zone,true);else close();
+ if(s.home)return walkDock({after:'take:'+id});
+ close();
  guide=null;autoCatch=false;
  if(P.paths[0].includes(id)){
   if(p.diving)dive();
@@ -235,6 +260,7 @@ function takeGear(id){
 }
 function dispatch(key){
  const [name,value]=key.split(':'),i=Number(value);
+ if(s.home&&home.boarding)return;
  if(sea.busy&&!s.home&&!['sound','pause','close','sources','full'].includes(name))return;
  switch(name){
  case 'close':close();break;
@@ -290,6 +316,7 @@ function dispatch(key){
  case 'quests':ui.quests();break;
  case 'claim':if(P.claim(s,value)){tone([659,784,1047]);ui.quests()}break;
  case 'home':if(s.home)ui.roomGuide();else arrive();break;
+ case 'walkDock':walkDock();break;
  case 'launch':launch();break;
  case 'oceans':ui.oceans();break;
  case 'travel':travel(value);break;
@@ -320,7 +347,8 @@ function dispatch(key){
   }break;
  case 'hunt':
   if(s.hours>=19){visit('Bedroom');break}
-  if(s.home)travel(s.zone);close();autoCatch=false;guide=sea.nearbyFish();toast('Tap Catch to bring this fish into your sack.',1.8);break;
+  if(s.home)return walkDock({after:'hunt'});
+  close();autoCatch=false;guide=sea.nearbyFish();toast('Tap Catch to bring this fish into your sack.',1.8);break;
  }
  save();
 }
@@ -330,7 +358,8 @@ document.addEventListener('click',e=>{
 });
 function axis(e){
  const r=pad.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;
- const len=Math.max(.286,Math.hypot(x,y));joy.x=x/len;joy.y=-y/len;
+ const radius=Math.hypot(x,y),gain=radius<=.075?0:Math.min(1,(radius-.075)/.225)/radius;
+ joy.x=x*gain;joy.y=-y*gain;
  pad.lastElementChild.style.translate=joy.x*58+'% '+-joy.y*58+'%';
 }
 pad.onpointerdown=e=>{if(s.home)enableSound();joy.id=e.pointerId;pad.setPointerCapture(e.pointerId);axis(e)};
@@ -345,7 +374,7 @@ for(const [id,value] of [['rise',1],['sink',-1]]){
 }
 // Open on click so the same touch cannot also dismiss the newly opened card.
 canvas.onclick=e=>{
- if(current||sea.busy&&!s.home)return;
+ if(current||(s.home?home.boarding:sea.busy))return;
  if(s.home){
   const room=home.pick(e.clientX,e.clientY);
   if(room==='sub')launch();
@@ -391,7 +420,7 @@ addEventListener('resize',resize);
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();suspend()});
 canvas.addEventListener('webglcontextrestored',()=>location.reload());
 function updateHud(){
- const id=[s.home,s.floor,s.room,s.zone,s.muted,s.hours>=19,p.cave,p.diving,s.toy].join();
+ const id=[s.home,s.floor,s.room,s.zone,s.muted,s.home&&home.atDock(),s.home&&home.walking,s.home&&!!home.boarding,s.hours>=19,p.cave,p.diving,s.toy].join();
  if(stamp!==id){
   stamp=id;hud.classList.toggle('inside',s.home);
   $('region').dataset.go=s.home?'home':'oceans';
@@ -402,14 +431,18 @@ function updateHud(){
   go('dive').innerHTML=icon(p.diving?'sub':'mask')+(p.diving?'Board':'Dive')+'<kbd>Q</kbd>';
   go('dive').setAttribute('aria-label',p.diving?'Board':'Dive');
   go('play').hidden=!p.diving;go('play').innerHTML=icon(s.toy)+'Play<kbd>F</kbd>';
-  $('use').textContent=activity[s.room];$('launch').innerHTML=s.hours>=19?'Sleep upstairs':icon('sub')+'Dive in';
+  $('use').textContent=activity[s.room];
+  const near=home.atDock(),night=s.hours>=19;
+  $('launch').dataset.go=night||near?'launch':'walkDock';
+  $('launch').innerHTML=night?'Sleep upstairs':icon('sub')+(home.boarding?'Boarding…':near?'Sit in sub':home.walking?'Walking…':'Walk to dock');
+  $('launch').disabled=!night&&(!!home.boarding||!near&&home.walking);
  }
  put($('money'),'$'+s.money);put($('gems'),s.gems);
  let hour=Math.floor(s.hours),time=(hour%12||12)+':'+String(Math.floor(s.hours%1*60)).padStart(2,'0')+(hour>=12?' PM':' AM');
  if(time!==lastTime){$('time').innerHTML=(s.hours>=19?'☾':icon('sun'))+time;lastTime=time}
  if(s.home){
   $('sit').hidden=!home.canSit;put($('sit'),s.seated?'Stand up':'Sit on couch');
-  $('use').hidden=s.room==='Dock';
+  $('use').hidden=s.room==='Dock'||home.walking||s.hours>=19&&['Lounge','Dining room'].includes(s.room);
   let labels=s.floor+s.room+innerWidth+'-'+innerHeight;
   if(labels!==labelStamp){
    labelStamp=labels;
@@ -468,7 +501,10 @@ function loop(now){
   if(s.hours>=19&&before<19){
    arrive();toast('Nightfall · Sleep upstairs to dive again.',4);
   }
-  if(s.home)home.tick(dt,mx,my);
+  if(s.home){
+   home.tick(dt,mx,my);
+   if(home.boarding>1.32)setSail();
+  }
   else{
    const x=p.x,y=p.y,z=p.z;
    let rise=Number(keys.has(' '))-Number(keys.has('shift'));
@@ -476,6 +512,7 @@ function loop(now){
    rise=Math.sign(rise);
    $('rise').classList.toggle('held',rise>0);$('sink').classList.toggle('held',rise<0);
    if(mx||my||rise){hover=null;autoCatch=false}
+   if(autoCatch&&elapsed>catchUntil){autoCatch=false;toast('Path blocked. Try approaching from above.')}
    if(autoCatch&&guide){
     const range=p.diving?3:P.reach(s);
     if(distance(s,guide)<=range){
@@ -487,7 +524,7 @@ function loop(now){
      rise=T.MathUtils.clamp((guide.y-y)*.6,-1,1);
     }
    }
-   sea.tick(dt,mx,my,rise);
+   sea.tick(dt,mx,my,rise,autoCatch);
    let d=Math.hypot(x-p.x,y-p.y,z-p.z);
    if(d>.0001){P.count(s,'distance',d);if(p.diving)P.count(s,'swim',d)}
    if(p.y<=2.14&&!s.daily.counts.depth)P.count(s,'depth');

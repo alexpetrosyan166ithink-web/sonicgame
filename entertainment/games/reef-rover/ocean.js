@@ -15,14 +15,7 @@ export function turnTo(p,target){
  const angle=Math.atan2(target.z-p.z,target.x-p.x)-p.heading;
  return Math.atan2(Math.sin(angle),Math.cos(angle));
 }
-export function movePilot(p,dt,turn,forward,rise,speed){
- p.heading+=turn*dt*1.77;
- p.heading=Math.atan2(Math.sin(p.heading),Math.cos(p.heading));
- const travel=speed*dt/Math.max(1,Math.hypot(forward,rise));
- p.x+=travel*forward*Math.cos(p.heading);
- p.z+=travel*forward*Math.sin(p.heading);
- p.y=Math.max(1.66,Math.min(p.cave?8.8:11.4,p.y+travel*rise));
-}
+export {movePilot} from './reef.js';
 const sizes={angel:1.68,disk:1.33,small:.93,slim:1.3,catch:1.57,shark:3.62};
 function randomFor(key){
  let seed=2166136261;

@@ -108,7 +108,7 @@ function build(s){
  const geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
  geo.setIndex(idx);geo.computeVertexNormals();
- const body=new T.MeshPhongMaterial({map:scales(s),shininess:24,specular:0x303439,side:T.DoubleSide});
+ const body=sway(new T.MeshPhongMaterial({map:scales(s),shininess:32,specular:0x37444b,side:T.DoubleSide}));
  mesh(model,geo,body);
  // Thin, gently cambered fins with radial color bands.
  function fan(parent,start,points,color,edge){
@@ -210,6 +210,14 @@ export function coral(s){
     sprout([i*.048,0,0],.27+rnd()*.11,angle,fan?0:rnd()-.5,thin?.033:.072,fan?5:4);
    }
   }
+ }
+ // Root each colony in a limestone outcrop, even on a dip in the sand.
+ const base=mesh(g,pebble,0x537476,0,-.4,0);
+ base.scale.set(.52,.53,.43);
+ for(let i=0;i<6;i++){
+  const a=i*TAU/6;
+  const stone=mesh(g,pebble,i%2?0x416e72:0x618988,.36*cos(a),-.39,.27*sin(a));
+  stone.scale.set(.29,.32+.07*sin(i*3),.23);
  }
  const m=batch(g,sway(new T.MeshPhongMaterial({vertexColors:true,specular:0x1d1512}),
   'transformed.x+=sin(uTime*1.36+position.y*1.4+modelMatrix[3].x)*position.y*position.y*0.067;'));

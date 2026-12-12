@@ -23,25 +23,40 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
   });
   const wait=fn=>p.waitForFunction(fn);
   const state=()=>p.evaluate(()=>window.test.s);
+  const stopped=async()=>{
+   const xyz=async()=>{let s=await state();return s.home?[s.hx,s.hz]:[s.pos.x,s.pos.y,s.pos.z,s.pos.heading]};
+   const start=await xyz();
+   await p.waitForTimeout(550);
+   assert.deepEqual(await xyz(),start,'Movement continued after release');
+  };
   const tap=async key=>{
+   if(key==='launch'){
+    const snapshot=await state();
+    if(snapshot.home&&snapshot.hours<19){
+     if(!await p.evaluate(()=>test.home.atDock()))await tap('walkDock');
+     await wait(()=>test.home.atDock()&&document.querySelector('#launch').innerText.includes('Sit in sub'));
+    }
+   }
    const el=p.locator('button[data-go="'+key+'"]:visible').first();
    await el.tap();
+   if(key==='launch')await wait(()=>!test.s.home||test.s.hours>=19);
   };
   const close=()=>tap('close');
   const run=async (...keys)=>{for(const k of keys)await tap(k)};
   await p.goto(base);await wait(()=>!!window.test);
   assert.equal((await state()).room,'Lounge');
+  assert.equal(await p.locator('[data-go=launch]:visible').count(),0);
   await tap('sit');await wait(()=>test.s.seated);await p.reload();await wait(()=>window.test?.s.seated);
   await p.keyboard.down('ArrowUp');await wait(()=>!test.s.seated&&test.s.hz<2.6);
-  await p.keyboard.up('ArrowUp');assert.ok((await state()).hz>2.35);
+  await p.keyboard.up('ArrowUp');await stopped();assert.ok((await state()).hz>2.35);
   await run('visit:Lounge','close');
-  await p.keyboard.down('ArrowUp');await wait(()=>test.s.hz<.65);
-  await p.keyboard.up('ArrowUp');assert.ok((await state()).hz>.6);
+  await p.keyboard.down('ArrowUp');await wait(()=>test.s.hz<2.63);
+  await p.keyboard.up('ArrowUp');assert.ok((await state()).hz>=2.6);
   await p.evaluate(()=>{test.s.hx=0;test.s.hz=2.8});
   await p.keyboard.down('ArrowLeft');await wait(()=>test.s.room==='Stairs up');await p.keyboard.up('ArrowLeft');
   await p.keyboard.press('e');await wait(()=>test.s.room==='Stairs down');
   await p.keyboard.press('e');await wait(()=>document.querySelector('#location').innerText.includes('Stairs up'));
-  console.log('PASS sitting, safe standing, lounge wall, balcony and stairs');
+  console.log('PASS sitting, safe standing, seated friends, balcony and stairs');
   await run('visit:Stairs up','visit:Bedroom','sleep','visit:Stairs down','launch');
   await wait(()=>!test.s.home&&test.aim);
   assert.equal((await state()).zone,'A');
@@ -62,7 +77,7 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
   };
   await touchSpecies('queen');assert.ok(await p.evaluate(()=>audioLog.some(u=>u.endsWith('fish.mp3'))));
   await tap('toy');await wait(()=>test.sea.busy);await wait(()=>!test.sea.busy);await tap('dive');
-  await p.evaluate(()=>{test.s.pos.x=0;test.s.pos.y=5.1;test.sea.jump(0,5.1)});
+  await p.evaluate(()=>{test.sea.jump(0,5.1)});
   await wait(()=>test.sea.sights.some(f=>f.s.id==='elk'));
   await touchSpecies('elk');await close();assert.ok((await state()).seen.elk);
   console.log('PASS oxygen, proximity sound, toy, coral scan');
@@ -111,7 +126,8 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
   await p.evaluate(()=>test.s.air=.01);await wait(()=>test.s.home);
   assert.equal((await state()).room,'Lounge');
   await p.evaluate(()=>test.s.hours=18.999);await wait(()=>test.s.hours===19);
-  await run('home','oceans','travel:A');assert.equal((await state()).home,true);
+  await tap('visit:Lounge');assert.match(await p.locator('#heading').textContent(),/asleep/);
+  await run('close','home','oceans','travel:A');assert.equal((await state()).home,true);
   await run('close','launch','sleep');assert.ok((await state()).hours<8);
   await tap('launch');await wait(()=>!test.s.home);
   await p.reload();await wait(()=>window.test&&test.aim);
@@ -130,16 +146,30 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
   await wait(()=>test.s.pos.heading>1.03);
   await touch('touchEnd');
   await touch('touchStart',up,await center('#sink'));
-  await wait(()=>test.s.pos.z>2&&test.s.pos.y<4);
+  await wait(()=>test.s.pos.z>2&&test.s.pos.y<4.55);
   await touch('touchEnd');
+  await stopped();
   await touch('touchStart',await center('#rise'));
-  await wait(()=>test.s.pos.y>5);
+  await wait(()=>test.s.pos.y>7.4);
   await touch('touchEnd');
   await p.keyboard.down('w');await wait(()=>test.s.pos.z>15);await p.keyboard.up('w');
-  await p.keyboard.down('Shift');await wait(()=>test.s.pos.y<3.2);await p.keyboard.up('Shift');
-  await p.keyboard.down('Space');await wait(()=>test.s.pos.y>4.8);await p.keyboard.up('Space');
+  await stopped();
+  await p.keyboard.down('Shift');await wait(()=>test.s.pos.y<6.5);await p.keyboard.up('Shift');
+  await p.keyboard.down('Space');await wait(()=>test.s.pos.y>7.2);await p.keyboard.up('Space');
+  await stopped();
   await p.reload();await wait(()=>window.test?.s.pos.z>15&&test.sea.sights.length);
   console.log('PASS phone rotation, simultaneous touch controls, full 3D swimming and reload');
+  await p.evaluate(()=>{test.s.zone='A';test.sea.jump(0,5.09)});
+  await p.keyboard.down('Shift');await wait(()=>test.s.pos.y<4.2);
+  await p.waitForTimeout(550);await p.keyboard.up('Shift');
+  assert.ok((await state()).pos.y>=3.8);
+  await tap('dive');await wait(()=>test.s.pos.diving);
+  await p.keyboard.down('s');await p.waitForTimeout(520);await p.keyboard.up('s');await stopped();
+  await p.keyboard.down('Shift');await p.waitForTimeout(650);await p.keyboard.up('Shift');
+  await tap('dive');await wait(()=>!test.s.pos.diving);
+  await p.evaluate(()=>test.sea.jump(0,1.66));
+  assert.ok((await state()).pos.y>=3.8);
+  console.log('PASS coral descent stop, diving, boarding and old positions below coral');
   await p.evaluate(()=>test.sea.jump(-6381,4,true,9642,1.23,true));
   await wait(()=>test.s.pos.cave&&test.sea.sights.length);
   await p.evaluate(()=>test.sea.jump(0,5.09));

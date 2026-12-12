@@ -58,7 +58,7 @@ export function panels(state,show){
  function oceans(){
   show('Oceans & seas',`<div class="grid">${seas.map(z=>{
    const open=s.zones.includes(z.id),pool=localSpecies(z.id),n=pool.filter(q=>s.seen[q.id]).length;
-   return btn('travel:'+z.id,`<img src="art/${z.art}.webp" alt=""><b>${z.name}</b><small>${z.reef} · ${n}/${pool.length}</small>${amount(n,pool.length)}<span>${open?(z.id===s.zone&&!s.home?'Restart here':'Dive here'):'Unlock '+money(z.cost)}</span>`,'destination'+(s.zone===z.id?' active':''))
+   return btn('travel:'+z.id,`<img src="art/${z.art}.webp" alt=""><b>${z.name}</b><small>${z.reef} · ${n}/${pool.length}</small>${amount(n,pool.length)}<span>${open?(s.home?'Walk to dock':z.id===s.zone?'Restart here':'Dive here'):'Unlock '+money(z.cost)}</span>`,'destination'+(s.zone===z.id?' active':''))
   }).join('')}</div><p class="muted">A dive starts at the reef. Each site has caves, wrecks and treasure. The sun sets at 7 PM.</p>
   ${s.home?'':'<h3>'+region(s.zone).name+'</h3><div class="actions">'+(p.cave?btn('exit','Leave cave'):btn('warp:cave','Go to cave')+btn('warp:wreck','Go to wreck'))+'</div>'}`,'wide',true);
  }
@@ -130,6 +130,7 @@ export function panels(state,show){
   show('Cook '+species[s.sack[i].id].name,'<p>Choose a recipe to cook together.</p><div class="actions">'+recipes.map((v,k)=>btn('cook:'+i+','+k,v,'primary')).join('')+'</div>');
  }
  function friends(mode='chat',line=''){
+  if(s.hours>=19)return show('Nia & Kai are asleep','<p>They’re upstairs in their beds. In the morning, look for them on the lounge couch.</p>'+btn('visit:Bedroom','Go to bed','primary'),'narrow');
   let meal=s.meal;
   show(mode==='chat'?'Nia & Kai':'Dinner with friends','<img class="feature" src="art/home.webp" alt="Nia and Kai at the dinner table">'+
     '<div class="line"><b>Nia ♥ '+s.bonds[0]+'</b><b>Kai ♥ '+s.bonds[1]+'</b><small>Shared meals · '+s.meals+'</small></div>'+
@@ -141,7 +142,7 @@ export function panels(state,show){
  function roomGuide(){
   show('Island house','<p>Walk through the aquarium to reach the stairs on the left balcony. Sleep upstairs to start a new day.</p>'+
    rooms.map((floor,i)=>'<h3>Floor '+(i+1)+'</h3><div class="grid">'+floor.slice(0,6).filter(n=>!['Hall','Upper hall','Landing'].includes(n)).map(n=>btn('visit:'+n,'<strong>'+n+'</strong><small>'+activity[n]+'</small>','info'+(s.room===n?' accent':''))).join('')+'</div>').join('')+
-   '<div class="actions">'+btn('launch',s.hours>=19?'Sleep until morning':'Dive · '+region(s.zone).name,'primary')+btn('oceans','Oceans & seas')+'</div>');
+   '<div class="actions">'+btn('walkDock',s.hours>=19?'Sleep until morning':'Walk to dock','primary')+btn('oceans','Oceans & seas')+'</div>');
  }
  return {index,hint,record,oceans,quests,shop,bag,takeFish,aquarium,kitchen,recipe,friends,roomGuide};
 }

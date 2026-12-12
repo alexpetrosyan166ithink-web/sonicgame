@@ -30,8 +30,8 @@ test('walls stop the whole player and allow sliding even on large movements',()=
 
 test('room changes, restored positions and collisions use the same furniture footprints',()=>{
  const furniture=[
-  [[-1.82,4.42],[1.82,4.42],[-2,1.55],[1.95,1.16],[-9.34,1.2],[-7,-4.71],[7,-3.5],[7,4.51],[8.93,.77]],
-  [[-7,-2.7],[7,-4.81],[-8,1],[-7.5,4.12],[8.88,1.23],[5,1.54]]
+  [[-.2,2.37],[2.2,2.37],[-2,1.55],[1.95,1.16],[-9.34,1.2],[-7,-4.71],[7,-3.5],[7,4.51],[8.93,.77]],
+  [[-1.65,-4.24],[1.65,-4.24],[-7,-2.7],[7,-4.81],[-8,1],[-7.5,4.12],[8.88,1.23],[5,1.54]]
  ];
  floors.forEach((floor,i)=>{
   for(const point of furniture[i])assert.ok(!floor.clear(...point),'blocked '+point);
@@ -41,7 +41,7 @@ test('room changes, restored positions and collisions use the same furniture foo
  const [,table]=floor.move(-2,2.8,0,-4);
  const [,sofa]=floor.move(2,2.8,0,-4);
  assert.ok(table>2.2&&table<2.4);
- assert.ok(sofa>2.37&&sofa<2.6);
+ assert.ok(sofa>2.37&&sofa<2.65);
 });
 
 test('every rendered wall blocks approaches from either side, including its ends',()=>{
@@ -74,6 +74,22 @@ test('every rendered wall blocks approaches from either side, including its ends
    }
   });
   assert.ok(walls>=20);
+ }
+});
+
+test('walk to dock follows open doors and the balcony stairs from every room',()=>{
+ for(const [i,floor] of floors.entries()){
+  const target=i?'Stairs down':'Dock';
+  for(const room of rooms[i]){
+   let [x,z]=floor.spawn(room);
+   const path=floor.route(x,z,target);
+   for(const node of path){
+    [x,z]=floor.move(x,z,node.x-x,node.z-z);
+    assert.ok(Math.hypot(x-node.x,z-node.z)<.001,room);
+   }
+   const [tx,tz]=floor.spawn(target);
+   assert.ok(Math.hypot(x-tx,z-tz)<.15,room);
+  }
  }
 });
 

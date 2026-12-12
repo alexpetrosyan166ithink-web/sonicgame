@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {clock,put,cos,sin,PI,TAU,submarine,diver,treasure} from './models.js';
+import {clock,sway,put,cos,sin,PI,TAU,submarine,diver,treasure} from './models.js';
+import {reefBounds,clearReef} from './reef.js';
 import {fish,coral} from './fish.js';
 import {region,paints} from './catalog.js';
 import {sectionAt,sectionDepth,nearbySections,reefSection,distance3,movePilot,turnTo} from './ocean.js';
@@ -13,6 +14,7 @@ export function diving(renderer,state){
  put(scene,new T.DirectionalLight(0xa9eeff,1.66),-2,6,-7);
  scene.add(new T.HemisphereLight(0xe1fbff,0x98cce8,1.69));
  const sub=put(scene,submarine()),person=put(scene,diver());
+ sway(sub.userData.yellow);
  const particleStep=particles(scene);
  const rock=rocks(),rock2=rocks(),boat=wreck(),gate=arch(),school=shoal();
  const chest=treasure(),toys=toyModels();
@@ -22,8 +24,9 @@ export function diving(renderer,state){
  const line=put(scene,new T.Line(lineGeometry,new T.LineBasicMaterial({color:0xffeca9})));line.visible=false;line.frustumCulled=false;
  const p=state.pos;
  let t=0,throttle=0,lift=0,viewAngle=0,blend=0,midX=0,midY=0,w=0,h=0,firstFrame=true;
- let bg,swimmers=[],places=[],schools=[],reefs=[],sights=[],action,nearest,landmark;
- const sections=new Map(),floor=seabed(scene);
+ let bg,swimmers=[],places=[],schools=[],reefs=[],solids=[],sights=[],action,nearest,landmark;
+ const sections=new Map(),floor=seabed(scene),coralShapes=new Map();
+ const poseOffset=()=>p.piloting?0:(p.diving?.21:.34);
  let lastCenter,lastRow;
  // Accept saves made before the second horizontal axis was added.
  p.z??=.75;p.heading??=p.dir===-1?PI:0;
@@ -31,10 +34,20 @@ export function diving(renderer,state){
  state.reefSeed??=Math.floor(Math.random()*0x7fffffff);
  function loadSection(key,index,row){
   const data=reefSection(state,index,row),group=put(env,new T.Group());
-  for(const f of data.swimmers)f.group=group;
+  const blocks=[];
+  // Build collision data before visibility culling. Objects behind the camera
+  // and those on a neighbouring tile must be solid even before first render.
+  for(const f of data.swimmers){
+   f.group=group;
+   if(!f.plant)continue;
+   if(!coralShapes.has(f.s.id))coralShapes.set(f.s.id,coral(f.s).geometry);
+   const shape=coralShapes.get(f.s.id);
+   blocks.push(reefBounds(shape,f.x,f.y,f.z,f.size,f.size,0,'coral'));
+  }
   for(const l of data.places){
    const isBoat=l.type==='wreck',isGate=l.type==='cave';
    l.obj=put(group,(isBoat?boat:isGate?gate:chest).clone(),l.x,l.y,l.z);
+   if(isGate)blocks.push(reefBounds(gate.geometry,l.x,l.y,l.z));
    if(isBoat){
     l.obj.scale.setScalar(l.scale);
     if(l.flip)l.obj.scale.x*=-1;
@@ -46,9 +59,10 @@ export function diving(renderer,state){
    r.obj=put(group,(r.variant?rock:rock2).clone(),r.x,-.32,r.z);
    r.obj.scale.y=r.scale;
    if(Math.abs(r.z)>.2)r.obj.rotation.y=sin(r.x+r.z)*1.43;
+   blocks.push(reefBounds(r.obj.geometry,r.x,r.obj.position.y,r.z,1,r.scale,r.obj.rotation.y,.11));
   }
   for(const s of data.schools)s.obj=put(group,school.clone(),s.x,s.y,s.z);
-  sections.set(key,{...data,group});
+  sections.set(key,{...data,group,blocks});
  }
  function stream(){
   const center=sectionAt(p.x),row=sectionAt(p.z,sectionDepth);
@@ -65,6 +79,7 @@ export function diving(renderer,state){
   places=active.flatMap(v=>v.places);
   schools=active.flatMap(v=>v.schools);
   reefs=active.flatMap(v=>v.rocks);
+  solids=active.flatMap(v=>v.blocks);
  }
  function populate(){
   env.clear();sections.clear();lastCenter=undefined;
@@ -74,40 +89,55 @@ export function diving(renderer,state){
   stream();
   line.visible=false;firstFrame=true;throttle=lift=0;
   blend=p.piloting?1:0;viewAngle=p.heading;
+  clearReef(p,solids,poseOffset());
+  if(p.diving){
+   const parked={x:p.sx,y:p.sy,z:p.sz,heading:p.sh};
+   clearReef(parked,solids);p.sy=parked.y;
+  }
   Object.values(toys).forEach(o=>o.visible=false);
  }
  function dive(){
   if(action)return;
+  const previousHeading=p.heading+poseOffset();
   p.diving=!p.diving;
   if(p.diving){
-   p.sx=p.x;p.sy=p.y;p.sz=p.z;p.sh=p.heading;
+   p.sx=p.x;p.sy=p.y;p.sz=p.z;p.sh=previousHeading;
    p.x+=2.4*cos(p.heading);p.z+=2.4*sin(p.heading);
   }
+  stream();clearReef(p,solids,poseOffset());
   throttle=lift=0;
  }
  function trigger(toy,f,onDone){
   if(action||!f||f.plant)return false;
   if(!p.diving&&toy!=='net')dive();
-  action={f,toy,onDone,elapsed:0};
+  action={f,toy,onDone,elapsed:0,approach:0};
   return true;
  }
- function steer(dt,turn,forward,rise){
+ function steer(dt,turn,forward,rise,guided){
   const speed=p.diving?(state.gear.fins?6.53:4.35):6.15;
+  // If an animal is behind an impassable arch, always give control back.
+  if(action&&!action.elapsed&&action.toy!=='net'&&(turn||forward||rise||(action.approach+=dt)>10))action=null;
   if(action){
    const {f,toy}=action;
    // The diver swims up to the selected animal in all three axes.
    const gap=Math.hypot(f.x-p.x,f.z-p.z);
    if(toy!=='net'&&!action.elapsed&&distance3(p,f)>3){
-    p.heading+=clamp(turnTo(p,f),-dt*4,dt*4);
+    turn=clamp(turnTo(p,f)*2,-1,1);
     forward=clamp(gap-1.95,0,1)*Math.max(0,cos(turnTo(p,f)));
     rise=clamp(f.y-p.y,-1,1);
     if(Math.abs(f.z-p.z)>2.5||gap>6)p.piloting=true;
-   }else forward=rise=0;
-   turn=0;
+   }else forward=rise=turn=0;
   }else if(Math.abs(turn)+Math.abs(forward)+Math.abs(rise)>.045)p.piloting=true;
   const response=action?1:1-Math.exp(-dt*10);
-  throttle=lerp(throttle,forward,response);lift=lerp(lift,rise,response);
-  movePilot(p,dt,turn,throttle,lift,speed);stream();
+  // Accelerate smoothly but brake each axis immediately on release.
+  throttle=forward?lerp(throttle,forward,response):0;
+  lift=rise?lerp(lift,rise,response):0;
+  blend=Math.min(1,blend+(p.piloting?dt*1.32:0));
+  const {x,y,z}=p;
+  if(turn||throttle||lift)movePilot(p,dt,turn,throttle,lift,speed,solids,guided||!!action,poseOffset());
+  stream();
+  if(x===p.x&&z===p.z)throttle=0;
+  if(y===p.y)lift=0;
   particleStep(t,cam,p,throttle*speed,lift*speed);
  }
  function follow(dt){
@@ -115,7 +145,6 @@ export function diving(renderer,state){
   const cameraZ=view/(2*Math.tan(41*PI/360));
   // Start with the broadside view for the first scan, then swing behind the
   // pilot. Interpolate an angle instead of passing through the submarine.
-  blend=Math.min(1,blend+(p.piloting?dt*1.32:0));
   const k=blend*blend*(3-2*blend);
   const delta=p.heading-viewAngle;
   viewAngle+=Math.atan2(sin(delta),cos(delta))*(1-Math.exp(-dt*11));
@@ -133,21 +162,22 @@ export function diving(renderer,state){
   firstFrame=false;
   bg.repeat.set(.962,.938);
   bg.offset.set(.019+lerp((midX-3.62)*.013,viewAngle/PI+(p.x+p.z)*.006,k),clamp(.028+(p.y-5.09)*.008,0,.062));
-  floor(t,p,k);
+  floor(t,p,k,solids);
  }
- function tick(dt,mx,my,rise=0){
+ function tick(dt,mx,my,rise=0,guided=false){
   t+=dt;clock.value=t;
   w=innerWidth;h=innerHeight;
-  steer(dt,mx,my,rise);follow(dt);
-  sub.position.set(p.diving?p.sx:p.x,(p.diving?p.sy:p.y)+.077*sin(1.86*t),p.diving?p.sz:p.z);
-  sub.rotation.set(0,-(p.diving?p.sh:p.heading)-.34*(1-blend),p.diving?.03:lift*.21+sin(t*1.47)*.028,'YXZ');
+  steer(dt,mx,my,rise,guided);follow(dt);
+  sub.position.set(p.diving?p.sx:p.x,p.diving?p.sy:p.y,p.diving?p.sz:p.z);
+  sub.rotation.set(0,-(p.diving?p.sh:p.heading+poseOffset()),p.diving?0:lift*.21,'YXZ');
   sub.scale.setScalar(p.diving?.86:1.1);
   sub.visible=!p.diving||sub.position.distanceTo(cam.position)>4.7;
-  sub.userData.prop.rotation.x+=dt*(6+Math.abs(throttle)*13);
+  const motion=Math.min(1,Math.hypot(throttle,lift));
+  if(!p.diving)sub.userData.prop.rotation.x+=dt*motion*19;
   sub.userData.yellow.color.set(paints[state.paint][1]);
-  person.visible=p.diving;person.position.set(p.x,p.y+sin(t*3)*.033,p.z);
-  person.rotation.set(0,-p.heading-.21*(1-blend),lift*.46,'YXZ');
-  person.userData.legs.forEach((leg,i)=>leg.rotation.z=.24*sin(t*6+i*PI));
+  person.visible=p.diving;person.position.set(p.x,p.y,p.z);
+  person.rotation.set(0,-p.heading-poseOffset(),lift*.46,'YXZ');
+  person.userData.legs.forEach((leg,i)=>leg.rotation.z=.24*motion*sin(t*6+i*PI));
   for(let {obj,x} of schools){
    obj.position.x=x+sin(t*.27+x)*4;obj.visible=obj.position.distanceTo(cam.position)<23;
   }
@@ -238,7 +268,7 @@ export function diving(renderer,state){
    if(l.type==='chest')l.obj.userData.lid.rotation.x=opened?-1.38:0;
    if(opened)continue;
    const dist=Math.hypot(p.x-l.x,p.y-(wreck?2.52:2),p.z-l.z);
-   if(dist<best&&dist<(l.type==='chest'?3.48:wreck?6.38:4.15)){landmark=l;best=dist}
+   if(dist<best&&dist<(l.type==='chest'?3.48:wreck?6.38:4.9)){landmark=l;best=dist}
   }
   renderer.render(scene,cam);
  }
@@ -253,7 +283,7 @@ export function diving(renderer,state){
  function jump(x,y,cave=false,z=.75,heading=0,piloting=false){
   Object.assign(p,{x,y,z,heading,cave,diving:false,piloting});populate();
  }
- populate();
+ if(!state.home)populate();
  function sonar(){
   return places.filter(l=>l.type==='chest'&&!state.chests[l.id]).sort((a,b)=>distance3(a,p)-distance3(b,p))[0];
  }

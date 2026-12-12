@@ -53,12 +53,24 @@ export function batch(g,material=new T.MeshPhongMaterial({vertexColors:true,shin
  geo.setIndex(idx);return new T.Mesh(geo,material);
 }
 export const clock={value:0};
-export function sway(material,code){
+export function sway(material,code=''){
  material.onBeforeCompile=s=>{
   s.uniforms.uTime=clock;
-  s.vertexShader='uniform float uTime;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+code);
+  s.vertexShader='uniform float uTime; varying vec3 surfacePoint;\n'+s.vertexShader.replace(
+   '#include <begin_vertex>','#include <begin_vertex>\n'+code+'\nsurfacePoint=(modelMatrix*vec4(transformed,1.)).xyz;');
+  // Moving pools of refracted sunlight in world coordinates, shared by scales,
+  // reef and hull so the highlights travel continuously across silhouettes.
+  s.fragmentShader='uniform float uTime; varying vec3 surfacePoint;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   vec2 p=surfacePoint.xz+surfacePoint.y*vec2(.33,.44);
+   float a=p.x*2.+sin(p.y*1.85+uTime*.47);
+   float b=p.y*2.+sin(p.x*1.7+uTime*.4);
+   float light=abs(sin(a+.5*b+uTime*.5)+sin(b-.55*a)+.55*sin(2.*b+a));
+   float caustic=pow(max(1.-light*.93,0.),5.);
+   diffuseColor.rgb*=vec3(.94,.98,1.)+vec3(.24,.33,.36)*caustic;
+  `);
  };
- material.customProgramCacheKey=()=>code;return material;
+ material.customProgramCacheKey=()=>'reef:'+code;return material;
 }
 
 const steel=0x233649,chrome=0xa3bcc7,rubber=0x102436;

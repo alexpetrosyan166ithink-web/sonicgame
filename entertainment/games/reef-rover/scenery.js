@@ -102,7 +102,9 @@ export function particles(g){
  let bubbles=points(31,.179,puff,.92),foam=points(22,.064,puff,1),dust=points(680,.057,motes,.65);
  let seeds=Array.from({length:680},()=>[rand()*40,rand()*19,rand()*40]);
  return (t,cam,p,forward,rise)=>{
+  bubbles.visible=foam.visible=!!(forward||rise);
   for(let o of [dust,bubbles,foam]){
+   if(!o.visible)continue;
    let a=o.geometry.attributes.position;
    for(let i=0;i<a.count;i++){
     const [x,y,z]=seeds[i];
@@ -156,10 +158,46 @@ export function seabed(scene){
     #include <colorspace_fragment>
    }`
  });
+ // Draw the soft shadows at the base of nearby rocks in a single batch.
+ const shadows=put(scene,new T.InstancedMesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+  transparent:true,depthWrite:false,
+  uniforms:{amount:surface.uniforms.blend},
+  vertexShader:`
+   varying vec2 local;
+   varying float fade;
+   void main(){
+    vec4 w=instanceMatrix*vec4(position,1.);
+    w.y=.1;
+    local=position.xy;
+    fade=1.-smoothstep(13.,24.,distance(cameraPosition,w.xyz));
+    gl_Position=projectionMatrix*viewMatrix*w;
+   }`,
+  fragmentShader:`
+   varying vec2 local;
+   varying float fade;
+   uniform float amount;
+   void main(){
+    float strength=max(0.,1.-dot(local,local));
+    gl_FragColor=vec4(.006,.07,.086,.52*strength*strength*fade*amount);
+    #include <colorspace_fragment>
+   }`
+ }),512));
+ shadows.frustumCulled=false;shadows.renderOrder=-2;
+ const stamp=new T.Object3D();
  const floor=mesh(scene,new T.PlaneGeometry(94,94,156,156),surface);
  floor.rotation.x=-PI/2;floor.renderOrder=-3;
- return (t,p,blend)=>{
-  floor.visible=blend>0;
+ return (t,p,blend,solids)=>{
+  shadows.visible=floor.visible=blend>0;
+  if(!floor.visible)return;
+  let n=0;
+  for(const r of solids){
+   if(Math.abs(r.x-p.x)>30||Math.abs(r.z-p.z)>30||n>=shadows.instanceMatrix.count)continue;
+   stamp.position.set(r.x,0,r.z);
+   stamp.rotation.set(-PI/2,-Math.atan2(r.s,r.c),0,'YXZ');
+   stamp.scale.set(r.halfX*1.36+.54,r.halfZ*1.42+.65,1);
+   stamp.updateMatrix();shadows.setMatrixAt(n++,stamp.matrix);
+  }
+  shadows.count=n;shadows.instanceMatrix.needsUpdate=true;
   floor.position.set(p.x,-.12,p.z);
   const u=surface.uniforms;u.time.value=t;u.cave.value=p.cave?1:0;
   u.blend.value=blend;u.pilot.value.set(p.x,p.z);
