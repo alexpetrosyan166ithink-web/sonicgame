@@ -2,7 +2,9 @@
 
 [Play on Alex Games](https://alexgames.am/entertainment/games/sonic/).
 
-Run through 15 zones and four boss fights. Sonic changes between three lanes, jumps over hazards and curls into a ball to break through them. Each obstacle leaves two lanes open. The first zone has three hazards. Later courses have up to six, spaced 36 metres apart. Normal speed starts at 7 metres per second, and combined boosts are capped at 11.
+Run through 15 zones and four boss fights. Sonic changes between three lanes, jumps over hazards and curls into a ball to break through them. Each obstacle leaves two lanes open. The first zone has three hazards. Later courses have up to six, spaced 33 metres apart. Normal speed starts at 7.8 metres per second, and combined boosts are capped at 12. Boss health doubles each fight: 40, 80, 160 and 320.
+
+Rings appear in short trails of two or three, with three above each obstacle. Power-ups appear every other obstacle section, giving one to three per course. This is about half the previous rings and power-ups.
 
 | Action | Keyboard or pointer |
 | --- | --- |
@@ -16,14 +18,14 @@ Phones have dedicated buttons, including holding Shoot. Turning the phone keeps 
 
 The original `sonicCoins`, `sonicOwnedSkins`, `sonicEquippedSkin` and `sonicEquippedWeapon` browser saves carry over. Settings and purchases stay in this browser. If browser storage is disabled, play and purchases still work for the current session.
 
-The new 3D character uses a jointed model with independent running, jumping and rolling poses. The scene uses photographic grass and cliff materials, normal maps, a daylight HDR sky, physically based character materials, sunlight shadows and animated water. Water reflections approximate the sky and sun. Sonic and the flowers keep a stylized shape. Each zone uses a different route or lighting palette.
+The new 3D character uses a jointed model with independent running, jumping and rolling poses. The scene uses photographic grass and cliff materials, normal maps, a daylight HDR sky, physically based character materials, sunlight shadows, curved foliage and textured cliff tops. Displaced waves and broken shoreline foam animate the ocean; water reflections approximate the sky and sun. Background cliffs are placed using their full geometry bounds so they stay beyond the road edges. Sonic and the flowers keep a stylized shape. Each zone uses a different route or lighting palette.
 
 Rendering and gameplay are separate. `runner.js` advances movement and collisions in fixed steps at 60 Hz. `hero.js`, `world.js`, `terrain.js`, `geometry.js`, `surfaces.js` and `render.js` render the scene. `game.js` handles controls, menus, saves and the one animation loop. `sound.js` generates music and effects after interaction. Assets load from this repository.
 
 Run from the repository root with Node.js and a static server.
 
 ```powershell
-node --test entertainment/games/sonic/runner.test.mjs
+node --test entertainment/games/sonic/runner.test.mjs entertainment/games/sonic/terrain.test.mjs
 python -m http.server 8000
 ```
 

@@ -1,5 +1,5 @@
-import { act, newRun, tick, SKINS, SHOTS, ZONES, STEP } from './runner.js';
-import { createView } from './render.js';
+import { act, newRun, tick, SKINS, SHOTS, ZONES, STEP } from './runner.js?v=20261213b';
+import { createView } from './render.js?v=20261213b';
 import { audio } from './sound.js';
 
 const get = id => document.getElementById(id);

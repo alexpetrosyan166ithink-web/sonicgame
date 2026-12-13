@@ -23,16 +23,16 @@ export const ZONES = [
     { name: 'Boss Fight', theme: 'dusk', boss: 40 },
     { name: 'Spring Yard', theme: 'bloom' },
     { name: 'Labyrinth', theme: 'lagoon' },
-    { name: 'Mega Boss', theme: 'fire', boss: 60 },
+    { name: 'Mega Boss', theme: 'fire', boss: 80 },
     { name: 'Star Light', theme: 'dusk' },
     { name: 'Scrap Brain', theme: 'fire' },
     { name: 'Sky Sanctuary', theme: 'coast' },
-    { name: 'Ultra Boss', theme: 'lagoon', boss: 80 },
+    { name: 'Ultra Boss', theme: 'lagoon', boss: 160 },
     { name: 'Lava Reef', theme: 'fire' },
     { name: 'Ice Cap', theme: 'ice' },
     { name: 'Sandopolis', theme: 'sunset' },
     { name: 'Death Egg', theme: 'dusk' },
-    { name: 'Final Boss', theme: 'fire', boss: 100 }
+    { name: 'Final Boss', theme: 'fire', boss: 320 }
 ];
 export const HAZARDS = ['spikes', 'barrier', 'bug'];
 
@@ -41,23 +41,24 @@ export function course(zone) {
     const objects = [];
     const place = (kind, lane, d, y) => objects.push({ kind, x: lane * LANE, d, y });
     const trail = (lane, start, count) => {
-        for (let n = 0; n < count; n++) place('ring', lane, start + 2 * n, .83);
+        for (let n = 0; n < count; n++) place('ring', lane, start + 3 * n, .83);
     };
     const sections = 3 + Math.floor(zone / 4);
-    const spacing = 36;
+    const spacing = 33;
     const lanes = [0, 1, -1, 0, -1, 1, 0];
     const rewards = ['shield', 'spring', 'magnet', 'heart', 'boost', 'star'];
-    trail(0, 9, 6);
+    trail(0, 10, 3);
     for (let i = 0; i < sections; i++) {
         const d = 38 + spacing * i;
         const lane = lanes[(i + zone) % lanes.length];
         place(HAZARDS[(i + zone) % HAZARDS.length], lane, d, 0);
         // A ring arc marks the jump. The next trail points to a free lane.
-        for (let j = -2; j <= 2; j++) place('ring', lane, d + j * 1.35, 2.45 - .36 * j * j);
+        for (let j = -1; j <= 1; j++) place('ring', lane, d + j * 1.8, 2.25 - .42 * j * j);
         const reward = rewards[(zone + i) % rewards.length];
         const safe = lane === 0 ? (i % 2 ? -1 : 1) : 0;
-        place(reward, safe, d + 10, reward === 'spring' ? 0 : 1);
-        trail(safe, d + 16, 5);
+        // A bonus every other section makes each power-up worth seeking out.
+        if (i % 2 === 1) place(reward, safe, d + 10, reward === 'spring' ? 0 : 1);
+        trail(safe, d + 16, 2);
     }
     return { objects, length: 38 + (sections - 1) * spacing + 30 };
 }
@@ -129,9 +130,9 @@ export function act(s, action) {
 }
 
 export function pace(s) {
-    const base = 7 + s.zone * .15;
+    const base = 7.8 + s.zone * .15;
     const extra = (s.skin === 'speed' || s.skin === 'ultimate') ? .75 : 0;
-    return Math.min(11, base + extra + (s.player.roll > 0 ? .8 : 0) + (s.player.boost > 0 ? 1.5 : 0));
+    return Math.min(12, base + extra + (s.player.roll > 0 ? .8 : 0) + (s.player.boost > 0 ? 1.5 : 0));
 }
 
 function collect(s, obj) {

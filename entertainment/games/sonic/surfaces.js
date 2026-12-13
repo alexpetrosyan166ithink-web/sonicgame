@@ -50,7 +50,7 @@ const atmosphere = `
 export function ocean(scene, daylight) {
     const uniforms = {
         daylight: {value:daylight}, tint:{value:new T.Color()}, time:{value:0},
-        water:{value:new T.Color()}, mist:{value:scene.fog.color}
+        water:{value:new T.Color()}, mist:{value:scene.fog.color}, menu:{value:1}
     };
     const vertex = `
         varying vec3 point;
@@ -74,10 +74,18 @@ export function ocean(scene, daylight) {
     const dome = mesh(scene,new T.SphereGeometry(115,32,18),sky,0,0,0);
     dome.renderOrder = -4;
     const water = new T.ShaderMaterial({
-        uniforms,vertexShader:vertex,fragmentShader:atmosphere+`
+        uniforms,vertexShader:`
+            uniform float time;
+            varying vec3 point;
+            void main() {
+                point = (modelMatrix*vec4(position,1.)).xyz;
+                point.y += .085*sin(dot(point.xz,vec2(.42,.71))+time*.91)
+                         + .045*sin(dot(point.xz,vec2(-.83,.34))-time*1.23);
+                gl_Position = projectionMatrix*viewMatrix*vec4(point,1.);
+            }`,fragmentShader:atmosphere+`
             varying vec3 point;
             uniform vec3 mist, water;
-            uniform float time;
+            uniform float time, menu;
             // Directional wave slopes. Ripples break up the sky and the sun's reflection.
             vec2 swell(vec2 p, vec2 dir, float rate, float speed) {
                 return dir*cos(dot(dir,p)*rate + time*speed + sin(p.y*1.8-time)*.51);
@@ -89,6 +97,8 @@ export function ocean(scene, daylight) {
                            + .046*swell(p,vec2(.93,.27),6.48,-2.13)
                            + .05*swell(p,vec2(.09,.98),11.2,2.42)
                            + .021*swell(p,vec2(-.54,.87),26.,-3.1);
+                slope -= .085*vec2(.42,.71)*cos(dot(p,vec2(.42,.71))+time*.91)
+                       + .045*vec2(-.83,.34)*cos(dot(p,vec2(-.83,.34))-time*1.23);
                 vec3 normal = normalize(vec3(slope.x,1.,slope.y));
                 vec3 eye = normalize(cameraPosition-point);
                 vec3 reflected = reflect(-eye,normal);
@@ -100,11 +110,20 @@ export function ocean(scene, daylight) {
                 vec3 color = mix(sea,sky,fresnel);
                 float glint = max(dot(reflected,normalize(vec3(.22,.32,-1.))),0.);
                 color += vec3(1.,.89,.61)*(2.6*pow(glint,460.)+.16*pow(glint,24.));
+                // Thin broken foam follows the island or the running causeway.
+                float shore = mix(abs(p.x)-5.415,length(p)-2.17,menu);
+                float wash = .07*sin(p.x*3.1+p.y*2.6-time*1.4)+.035*sin(p.y*9.+time);
+                float edge = (shore-.13-wash)/.17;
+                float band = exp(-edge*edge);
+                float flecks = smoothstep(-.55,.8,sin(p.x*28.+time)*sin(p.y*23.-time*.6));
+                float crest = pow(max(0.,sin(shore*8.-time*1.5+wash*2.)),8.);
+                float foam = band*(.22+.5*flecks)+.2*crest*exp(-max(0.,shore)*2.8);
+                color = mix(color,vec3(.77,.92,.87),clamp(foam,0.,.78));
                 color = mix(color,mist,smoothstep(20.,86.,distance(cameraPosition,point)));
                 gl_FragColor=vec4(color,1.);
                 #include <colorspace_fragment>
             }`
     });
-    mesh(scene,new T.PlaneGeometry(200,200),water,0,-2.54,0).rotation.x = -Math.PI / 2;
+    mesh(scene,new T.PlaneGeometry(200,200,160,160),water,0,-2.54,0).rotation.x = -Math.PI / 2;
     return uniforms;
 }

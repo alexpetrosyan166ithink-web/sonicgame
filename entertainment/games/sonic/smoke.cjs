@@ -132,7 +132,7 @@ async function desktop(browser) {
     assert.equal(await p.evaluate(()=>localStorage.getItem('sonicMuted')),'true');
     await p.evaluate(()=>sonicTest.zone(0));
     await p.evaluate(()=>sonicTest.step(4));
-    assert.ok((await state(p)).run.rings>=6);
+    assert.equal((await state(p)).run.rings,3,'Opening rings are a short, sparse trail');
     await p.evaluate(()=>sonicTest.zone(2));
     await snapshot(p,'boss');
     await p.evaluate(()=>sonicTest.step(22));

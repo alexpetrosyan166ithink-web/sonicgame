@@ -1,8 +1,8 @@
 import { T, group, ball, tube, box, hoop, ring, shadow } from './geometry.js';
-import { createHero } from './hero.js';
-import { createWorld } from './world.js';
-import { loadSurfaces } from './surfaces.js';
-import { HAZARDS, SHOTS, ZONES } from './runner.js';
+import { createHero } from './hero.js?v=20261213b';
+import { createWorld } from './world.js?v=20261213b';
+import { loadSurfaces } from './surfaces.js?v=20261213b';
+import { HAZARDS, SHOTS, ZONES } from './runner.js?v=20261213b';
 
 export async function createView(canvas) {
     const renderer = new T.WebGLRenderer({canvas, antialias:true, alpha:false, powerPreference:'high-performance'});

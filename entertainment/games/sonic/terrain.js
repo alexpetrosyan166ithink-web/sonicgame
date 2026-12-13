@@ -7,6 +7,37 @@ export function randomSequence(seed) {
     };
 }
 
+// Curved leaves have a raised central vein and tapered tips, sharing one mesh.
+const leafGeometry = (() => {
+    const xyz = [], indices = [];
+    for (let i = 0; i <= 9; i++) {
+        const t = i / 9, width = Math.pow(Math.sin(t * Math.PI), .8) * .12;
+        const y = t * .91, bend = t * t * .44;
+        xyz.push(-width, y, bend, 0, y + width * .16, bend - width * .35, width, y, bend);
+        if (i < 9) {
+            const a = i * 3;
+            indices.push(a, a + 3, a + 1, a + 1, a + 3, a + 4,
+                a + 1, a + 4, a + 2, a + 2, a + 4, a + 5);
+        }
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(xyz, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+})();
+
+export function foliage(parent, x, y, z, size) {
+    const plant = group(parent, x, y, z);
+    plant.scale.setScalar(size);
+    plant.rotation.y = x * 3.7 + z;
+    for (let i = 0; i < 11; i++) {
+        const leaf = mesh(plant, leafGeometry, [0x287844, 0x4c982e, 0x71ad36, 0x358137][i % 4], 0, 0, 0);
+        leaf.rotation.set(.12 + (i % 4) * .19, i * 2.4, .18 * Math.sin(i * 2));
+        leaf.scale.set(.72 + (i % 3) * .21, .55 + (i % 5) * .12, 1);
+    }
+}
+
 // Folded, tapered leaflets follow each arched palm stem.
 export function palm(g,x,y,z,size,lean) {
     const tree = group(g,x,y,z);
@@ -58,22 +89,31 @@ export function landscape(parent,surfaces) {
             const angle = Math.atan2(v.getZ(i),v.getX(i));
             const ledge = 1+.17*Math.sin(angle*4+seed)+.071*Math.cos(angle*7-y*4)
                 +.07*Math.cos(y*18+4*angle+seed)+Math.max(0,.41-y)*.86;
-            const h = y*(1+.132*Math.sin(angle*3+seed)+.045*Math.cos(angle*9));
+            const radial = Math.min(1, Math.hypot(v.getX(i), v.getZ(i)) / .67);
+            const h = y*(1+radial*(.035*Math.sin(angle*3+seed)+.017*Math.cos(angle*9)));
             v.setXYZ(i,v.getX(i)*ledge+.23*y,h,v.getZ(i)*ledge);
         }
         geo.computeVertexNormals();
+        geo.computeBoundingBox();
+        // Size and erosion change each rock's silhouette. Keep its entire width
+        // beyond the 5.42 m road edge, with a visible strip of water between.
+        if (x > 0) x = Math.max(x, 6.9 - geo.boundingBox.min.x * radius);
+        else x = Math.min(x, -6.9 - geo.boundingBox.max.x * radius);
         const rock = mesh(parent,geo,surfaces.cliffs,x,-3.1,z);
+        // Cylinder material groups keep the cliff faces rocky and the actual cap grassy.
+        rock.material = [surfaces.cliffs, surfaces.grass, surfaces.cliffs];
         rock.scale.set(radius,height,radius);
+        rock.receiveShadow = true;
         const top = height-3.1;
-        ball(plants,0x41672d,x+radius*.2,top-.036*height,z,
-            radius*.714,.18*height,radius*.71,12).rotation.z = .16*Math.sin(seed);
         if (z>-35) {
-            for (let j=0;j<7;j++) {
-                const r = radius*.39;
-                ball(plants,j%2 ? 0x4e812c : 0x317239,x+.21*radius+(rnd()-.5)*radius,
-                    top+.093*height,z+(rnd()-.5)*radius,r*.7,r*rnd()*.78,r,8);
+            for (let j=0;j<12;j++) {
+                const a = rnd()*Math.PI*2, r = Math.sqrt(rnd())*radius*.47;
+                const dx = Math.sin(a)*r, dz = Math.cos(a)*r;
+                const angle = Math.atan2(dz,dx);
+                const rise = height * r / (radius*.67) * (.035*Math.sin(angle*3+seed)+.017*Math.cos(angle*9));
+                foliage(plants,x+radius*.23+dx,top+rise-.025,z+dz,.4+rnd()*.62);
             }
-            palm(plants,x+radius*.11,top+height*.097,z,.52+radius*.13,.59*Math.sin(x));
+            palm(plants,x+radius*.23,top-.025,z,.52+radius*.13,.59*Math.sin(x));
         }
     }
     for (let i=0;i<19;i++) {

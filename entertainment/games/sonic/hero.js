@@ -1,5 +1,5 @@
 import { T, group, mesh, ball, tube, box, stroke, hoop } from './geometry.js';
-import { SKINS, LANE } from './runner.js';
+import { SKINS, LANE } from './runner.js?v=20261213b';
 
 function detailMap() {
     const pixels = new Uint8Array(256*256*4);

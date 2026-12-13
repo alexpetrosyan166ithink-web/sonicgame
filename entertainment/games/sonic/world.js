@@ -1,5 +1,5 @@
-import { ocean } from './surfaces.js';
-import { randomSequence, palm, landscape, grasses } from './terrain.js';
+import { ocean } from './surfaces.js?v=20261213b';
+import { randomSequence, palm, landscape, grasses, foliage } from './terrain.js?v=20261213b';
 import { T, group, ball, box, tube, mesh, shadow, ring, batch } from './geometry.js';
 
 const themes = {
@@ -11,16 +11,6 @@ const themes = {
     lagoon: [0x176cd9, 0x9affd4, 0x00b9b9, 0x38dd9d, 0x15b989, 0x957083],
     ice:    [0x2666cb, 0xeeffff, 0x48bccb, 0xe1ffff, 0x97dfec, 0x5894c1]
 };
-
-function foliage(g, x, y, z, size) {
-    const bush = group(g, x, y, z);
-    bush.scale.setScalar(size);
-    for (let i = -2; i <= 2; i++) {
-        const leaf = ball(bush, [0x008a65,0x40cd39,0x97e924,0x11bc58,0x048e5d][i+2],
-            i*.23, .315 - .052*i*i, (i%2)*.035, .178, .55, .17, 7);
-        leaf.rotation.z = -i * .54;
-    }
-}
 
 function flower(g, x, y, z, size, color = 0xffdc21) {
     const plant = group(g, x, y, z);
@@ -124,6 +114,7 @@ export function createWorld(scene,surfaces) {
         horizon.position.set(0,menu ? -1.1 : 0,menu ? -20 : 0);
         horizon.scale.set(1,menu ? .6 : .85,1);
         sea.time.value = time;
+        sea.menu.value = menu ? 1 : 0;
         if (menu) {
             for (let i=0; i<coins.length; i++) {
                 const coin = coins[i];
