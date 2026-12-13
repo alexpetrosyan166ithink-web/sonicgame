@@ -3,6 +3,7 @@ import { heights } from './bay.js'
 import { highway,expressRoute } from './region.js'
 import {deliveryBays} from './garage.js'
 import {enginePower,shootEngine} from './engine.js'
+import {homeGarage} from './parking.js'
 
 export const strideLength = speed => clamp(1.1 + .33 * speed, 1.32, 3.02)
 export function updateInjuries(person, dt) {
@@ -190,7 +191,7 @@ function circuit(x, z, width, depth, clockwise, inset, r) {
 }
 export function populate(plan) {
   const rand = random(391), cars = [], people = []
-  const own = vehicle(-.55, -8.35, .58, 0, 0)
+  const own = vehicle(homeGarage.x, homeGarage.z, homeGarage.yaw, 0, 0)
   own.owned = true
   cars.push(own)
   for (const { x, z, i, j } of plan.blocks) {

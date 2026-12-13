@@ -21,8 +21,9 @@ test('front door is walkable and driveway clears the walls', () => {
   assert.equal(s.car, s.own)
   assert.equal(s.stars, 0)
   for (let d = 0; d < 11; d += .2) assert.ok(!occupied(s.plan, { ...s.own, ...offset(s.own, 0, d) }))
+  const heading = s.car.yaw
   run(s, .6, { forward: 1, side: 1 })
-  assert.ok(s.car.yaw > .84 && s.car.speed > 4)
+  assert.ok(s.car.yaw > heading + .26 && s.car.speed > 4)
   use(s)
   assert.ok(s.car, 'cannot bail at speed')
   run(s, .5, { brake: 1 })

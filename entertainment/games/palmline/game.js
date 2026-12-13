@@ -3,7 +3,7 @@ import { ambient, models, occupied, offset, populate, relative, touches, vehicle
 import { officerAction, updatePunch, updateThreat, clearFraction } from './action.js'
 import { moveVehicle, velocity, pushedTraffic,separateCars } from './collision.js'
 import {shopAction,updateHeist,businessAt} from './business.js'
-import {restoreGarage,garageAction,saveCar,atGarage} from './garage.js'
+import {restoreGarage,garageAction,saveCar,atGarage,garageRecord} from './garage.js'
 import {setTime,updateClock,sleepAction,startSleep,updateSleep} from './clockwork.js'
 import {createAirSupport,updateAirSupport} from './response.js'
 import {enginePower} from './engine.js'
@@ -21,7 +21,7 @@ export function newGame(save = {}) {
     collected: new Set(),
     bank:Math.max(0,Math.floor(Number(save.bank)||0)),
     stash:Math.max(0,Math.floor(Number(save.stash)||0)),stashOpen:false,jumpHeight:0,jumpSpeed:0,landing:0,
-    garage:Array.isArray(save.garage)?save.garage.filter(c=>Number.isInteger(c.type)&&c.type>=0&&c.type<10&&Number.isInteger(c.id)&&c.paint>=0&&c.paint<10).slice(0,8).map(c=>({...c})):[],
+    garage:Array.isArray(save.garage)?save.garage.filter(c=>Number.isInteger(c.type)&&c.type>=0&&c.type<10&&Number.isInteger(c.id)&&c.paint>=0&&c.paint<10).slice(0,8).map(garageRecord):[],
     aircraft:createAirSupport(),bankAlert:false,bankResponse:0,clock:17.7,clockNight:false,sleeping:0,
     robbed:new Set(),heist:null,store:null,ammo:save.ammo??36,armor:save.armor??0,hair:save.hair||'cap',
     shake: 0, hurt: 0, stride: 0, ending: '', cause: '', fee: 0, countdown: 0, takeover: null,

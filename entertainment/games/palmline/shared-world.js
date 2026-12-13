@@ -4,7 +4,7 @@ import {vehicle} from './traffic.js'
 import {playerCommand,playerPurchase} from './commands.js'
 
 const take=(o,keys)=>Object.fromEntries(keys.filter(k=>o[k]!==undefined).map(k=>[k,o[k]]))
-const carKeys='x z yaw type paint speed wheel steer fuel engine slip driver owned garageId homeSaved rental dents netOwner flooded responding unit swat disabled'.split(' ')
+const carKeys='x z yaw type paint speed wheel steer fuel engine slip driver owned garageId garageKey garageBay homeSaved rental dents netOwner flooded responding unit swat disabled'.split(' ')
 const humanKeys='x z yaw style phase speed pace fall fallBack idle dead bleed bruise flinch cheek handsUp threat looted employee aim swing guard exit cooldown'.split(' ')
 const selfKeys='health cash jobs bank stash stashOpen garage ammo armor hair time clock night clockNight started stars escape hold horn crimeDelay bankAlert bankResponse pitch shake hurt stride ending cause fee countdown forwardSpeed sideSpeed pace gaitForward gaitSide guard runMode swimming diving depth air hazardDelay pistol cooldown swing side draw hitMarker walking sprinting stumble hitAngle jumpHeight jumpSpeed landing message messageTime store saveVersion heist'.split(' ')
 const sharedKeys=['plan','cars','patrols','people','collected','robbed','impacts','wreckage','skids']

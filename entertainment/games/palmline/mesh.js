@@ -1,4 +1,8 @@
 import * as T from '../reef-rover/vendor/three.module.min.js'
+// The shared coupe's reflection texture belongs to Reef Rover, even when
+// the model is rendered on this game's page.
+T.DefaultLoadingManager.setURLModifier(url=>url==='art/surfaces/daylight.hdr'
+  ?new URL('../reef-rover/art/surfaces/daylight.hdr',import.meta.url).href:url)
 export { T }
 export const { PI, sin, cos } = Math
 export const put = (parent, child, x = 0, y = 0, z = 0) => {

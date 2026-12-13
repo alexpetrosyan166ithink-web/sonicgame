@@ -1,4 +1,5 @@
 import { T, PI, cos, sin, tile, lamp, group, box, mesh, orb, plane, floor, rod, shade, bake, put,label } from './mesh.js'
+import {homeBays,parkingSurfaces} from './parking.js'
 
 const leaf = new T.PlaneGeometry(1, 1, 6, 2)
 const pos = leaf.attributes.position
@@ -95,11 +96,19 @@ export function bungalow(scene, m) {
   }
   const hiddenCash=bake(bills)
   scene.add(hiddenCash)
-  box(g,0xe1cfac,0,3.15,-8.1,7.9,.17,6.3)
-  for(const x of [-3.8,3.8])for(const z of [-10.9,-5.3])box(g,0x6e4934,x,1.65,z,.12,3,.12)
-  plane(g,label('HOME GARAGE','#233e3b','#f7dfa3',512,96,'900'),0,2.77,-11.28,3.65,.6,PI)
-  plane(g,label('SAVE / COLLECT  [E]','#233e3b','#f7dfa3',512,96),3,1.35,-10.15,1.75,.33,PI)
-  for(const x of [-1.8,1.8])floor(g,0xffd68a,x,.169,-8.1,.065,4.8)
+  for(const surface of parkingSurfaces)tile(floor(g,m.road,surface.x,.158,surface.z,surface.w,surface.d),surface.w/4,surface.d/4,0xc4c7bf)
+  for(const bay of homeBays) {
+    for(const side of [-1,1])floor(g,0xffe2a2,bay.x+side*(bay.width/2-.035),.171,bay.z,.065,bay.depth)
+    floor(g,0xffe2a2,bay.x,.172,bay.z+(bay.id<3?1:-1)*bay.depth/2,bay.width,.065)
+    const number=label(String(bay.id+1),'#414b4c','#ffe7ad',128,128,'900')
+    const mark=floor(g,number,bay.x,.174,bay.z+(bay.id<3?1:-1)*(bay.depth/2-.45),.55,.55)
+    mark.rotation.z=bay.id<3?0:PI
+  }
+  box(g,0xe1cfac,0,3.15,-8.1,8.7,.17,6.9)
+  for(const x of [-4.1,4.1])for(const z of [-11.4,-4.8])box(g,0x6e4934,x,1.65,z,.12,3,.12)
+  plane(g,label('HOME PARKING  /  8 BAYS  /  [E]','#233e3b','#f7dfa3',1024,96,'900'),0,2.8,-11.58,6.4,.6,PI)
+  plane(g,label('GARAGE  /  COLLECT  [E]','#233e3b','#f7dfa3',768,128),0,1.6,4.19,2.6,.45)
+  for(const side of [-1,1])plane(g,label('REAR PARKING','#233e3b','#f7dfa3',512,96),side*4.815,1.9,1.3,2,.4,side*PI/2)
   // Contact shadows at the floor and wall seams.
   for (const k of [-1,1]) {
     shade(g,4.52*k,.176,0,1.42,13)

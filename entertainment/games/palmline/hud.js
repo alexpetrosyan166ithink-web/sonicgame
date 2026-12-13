@@ -4,6 +4,7 @@ import { models } from './traffic.js'
 import { loop, coast } from './bay.js'
 import { north,south,highway,highwayBends,bendPoint } from './region.js'
 import {rental} from './marina.js'
+import {homeBays,parkingSurfaces} from './parking.js'
 
 export const $ = sel => document.querySelector(sel)
 const stars = $('#stars')
@@ -50,6 +51,10 @@ function terrainFor(plan) {
   c.fillRect(-456,99,56,12)
   for (const x of [-440,-416]) c.fillRect(x-4,136,8,17)
   for (const b of plan.buildings) c.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
+  c.fillStyle='#707780'
+  for(const p of parkingSurfaces)c.fillRect(p.x-p.w/2,p.z-p.d/2,p.w,p.d)
+  c.strokeStyle='#d2c393';c.lineWidth=.2
+  for(const p of homeBays)c.strokeRect(p.x-p.width/2,p.z-p.depth/2,p.width,p.depth)
   for (const [color, width] of [['#171c25', 12], ['#989d9f', 9.5], ['#707780', 7.6]]) {
     c.strokeStyle = color; c.lineWidth = width
     c.beginPath()
@@ -122,6 +127,7 @@ export function map(s, large = false) {
   }
   if (large || distance(home, p) > 8) icon(home, '#71e5bd', 'H', 15)
   for (const f of stations) icon(f,'#55e1f0','G',16)
+  if(!large||scale>.6)icon({x:0,z:17},'#8ce4ca','P',13)
   icon(rental,'#79f2f0','J',14)
   for(const b of s.plan.businesses) {
     icon(b.door,b.color,b.symbol,large&&scale<.6?8:16)
