@@ -1,10 +1,11 @@
 import {T,PI,put,group,box,rod,orb,plane,floor,tile,shade,bake,label,lamp,mesh} from './mesh.js'
+import {buildCar,wheel} from './bodywork.js'
 
 export function storefronts(scene,m,plan) {
   const animated=[]
   for(const b of plan.businesses) {
     const g=new T.Group(),room=group(g,b.x,.15,b.z),front=b.d/2,half=b.w/2
-    const accent={bank:0xcba85a,arms:0xed835c,barber:0x44bcb6,market:0x89c662}[b.id]
+    const accent={bank:0xcba85a,arms:0xed835c,barber:0x44bcb6,market:0x89c662,dealer:0x729fca}[b.id]
     tile(floor(room,m.cement,0,.008,0,b.w,b.d),b.w/2,b.d/2,0xffecda)
     box(room,0xd9d2bd,0,3.62,0,b.w,.16,b.d)
     for(let z=-front+2;z<front;z+=3.2)box(room,0xece3d0,0,3.5,z,b.w,.18,.19)
@@ -38,6 +39,12 @@ export function storefronts(scene,m,plan) {
     box(room,lamp(0xa6ebdd),3.9,1.51,-2.37,.35,.22,.1).rotation.x=-.2
     const special=new T.Group()
     if(b.id==='bank') {
+      box(room,0x293b48,-5.5,.79,3.9,.84,1.58,.72)
+      box(room,0x9eb4bd,-5.5,1.35,4.29,.7,.54,.08)
+      plane(room,label('BANK ATM','#173744','#8df0d5',256,128,'bold'),-5.5,1.4,4.34,.58,.29)
+      box(room,0x101820,-5.5,.91,4.31,.36,.045,.04)
+      box(room,0xc6ccca,-5.5,1.04,4.32,.36,.06,.17)
+      plane(room,label('DEPOSIT  /  WITHDRAW','#213b4a','#f5dfad',512,96),-5.5,1.9,3.94,2.28,.45)
       for(const k of [-1,1])for(let j=0;j<3;j++) {
         const x=k*1.1,z=1.2+j*1.72
         rod(room,0xa59366,[x,.02,z],[x,.97,z],.055)
@@ -92,6 +99,16 @@ export function storefronts(scene,m,plan) {
         for(const k of [-1,1])box(room,0x393e47,x+k*.69,.98,-front+3.7,.16,.17,1.1)
       }
       for(let j=0;j<12;j++)box(room,j%2?0xd34e51:0xf8e3ce,half+.25,1.3+j*.105,front,.24,.11,.24)
+    } else if(b.id==='dealer') {
+      rod(room,0x3d4c54,[-4.6,0,-2],[-4.6,.12,-2],3.04,3.04,64)
+      const display=group(room,-4.6,.14,-2),car=buildCar(8)
+      display.add(car.body.clone())
+      for(const side of [-1,1])for(const end of [-1,1]){
+        const tire=put(display,wheel.clone(),side*.928,.36,end*1.43)
+        tire.scale.x=side
+      }
+      plane(room,label('COASTLINE MOTORS','#18364a','#e1efff',768,128,'900'),0,2.88,-front+.23,b.w-2,1.1)
+      plane(room,label('BUY HERE  •  COLLECT OUTSIDE','#18364a','#d5bb81',768,96),0,2.05,-front+.24,b.w-3,.65)
     } else {
       for(const k of [-1,1])for(let row=0;row<3;row++) {
         const x=k*(half-1.6),z=-front+2+row*3.5

@@ -17,7 +17,7 @@ async function smoke() {
     await p.route('**/palmline/main.js', async r => {
       const res = await r.fetch()
       await r.fulfill({ response: res, body: (await res.text()).replaceAll('requestAnimationFrame(frame)', 'if (view.renderer.info.render.frame < 3) requestAnimationFrame(frame)') + `
-        window.test = { state, reset, get orbit(){return orbit}, get paused(){return paused}, advance(seconds = 0) {
+        window.test = { state, reset, drawMap(large){map(state,large)}, get orbit(){return orbit}, get paused(){return paused}, advance(seconds = 0) {
           if (!paused) advance(seconds)
           hud(state, view.draw(state, .16, 0))
           sound(state)
@@ -125,6 +125,43 @@ async function smoke() {
     await fresh()
     await step(0)
     console.log('PASS  mouse movement looks around on foot and in cars, Escape and map release the cursor')
+    const headings=await p.evaluate(()=>{
+      const s=test.state,result=[],previousScale=s.mapScale
+      s.mapScale=1.2
+      for(const large of [false,true])for(const yaw of [0,Math.PI/2,Math.PI,Math.PI*1.5]) {
+        s.player.yaw=yaw
+        const el=document.querySelector(large?'#atlas canvas':'#map'),ctx=el.getContext('2d'),original=ctx.moveTo
+        let tip
+        ctx.moveTo=function(x,y){if(x===0&&y===-21)tip=new DOMPoint(x,y).matrixTransform(this.getTransform());return original.call(this,x,y)}
+        test.drawMap(large);ctx.moveTo=original
+        result.push({large,yaw,x:tip.x-el.width/2,y:tip.y-el.height/2})
+      }
+      s.mapScale=previousScale
+      return result
+    })
+    for(const h of headings) {
+      assert.ok(Math.abs(h.x-(h.large?21*Math.sin(h.yaw):0))<.01)
+      assert.ok(Math.abs(h.y+(h.large?21*Math.cos(h.yaw):21))<.01)
+    }
+    await fresh()
+    await p.evaluate(()=>{
+      const s=test.state
+      s.cars=[];s.patrols=[]
+      Object.assign(s.player,{x:36,z:-18,yaw:0})
+      Object.assign(s.people[0],{x:36,z:-22,yaw:Math.PI,style:3,path:null,speed:1.4,life:60})
+      s.people=[s.people[0]];s.thirdPerson=false;s.pitch=-.095
+    })
+    await press('g')
+    await step(.9)
+    assert.ok(await p.evaluate(()=>test.state.people[0].handsUp>.95&&test.state.people[0].idle&&!test.state.stars))
+    await snapshot('hands-up')
+    await press('g')
+    await step(1.1)
+    assert.ok(await p.evaluate(()=>test.state.people[0].handsUp===0))
+    await p.evaluate(()=>{test.state.thirdPerson=true})
+    await fresh()
+    await step(0)
+    console.log('PASS  forward minimap arrow, all full-map headings and visible hands-up reaction')
     await p.click('#camera')
     assert.ok(!(await step(0)).third)
     await press('v')
@@ -547,6 +584,100 @@ async function smoke() {
     await p.evaluate(()=>{test.state.plan.walls=test.state.plan.wallSource})
     await fresh()
     await step(0)
+
+    await p.evaluate(()=>{
+      const s=test.state,b=s.plan.businesses.find(b=>b.id==='dealer')
+      s.cash=5000;s.bank=0;s.garage=[]
+      Object.assign(s.player,{x:b.door.x,z:b.door.z+1.25,yaw:0})
+    })
+    await step(0)
+    await press('e')
+    await p.keyboard.down('w');await step(1.8);await p.keyboard.up('w')
+    assert.ok(await p.evaluate(()=>test.state.player.z<test.state.plan.businesses.find(b=>b.id==='dealer').door.z))
+    await snapshot('dealership')
+    await p.evaluate(()=>Object.assign(test.state.player,test.state.plan.businesses.find(b=>b.id==='dealer').counter))
+    await press('e')
+    await p.waitForSelector('#shop:visible')
+    await p.getByRole('button',{name:'Canto LX'}).click()
+    assert.ok(await p.evaluate(()=>test.state.cash===3800&&test.state.garage.length===1))
+    assert.ok(await p.getByRole('button',{name:'Tempest V12'}).isDisabled())
+    await snapshot('buy-car')
+    await p.click('#shop-close')
+    await p.evaluate(()=>{
+      const s=test.state,c=s.cars.find(c=>c.garageId)
+      Object.assign(s.player,{x:c.x,z:c.z-1.9,yaw:Math.PI})
+    })
+    await press('e')
+    assert.ok(await p.evaluate(()=>test.state.car?.garageId&&!test.state.stars))
+    await p.keyboard.down('w');const boughtDrive=await step(.6);await p.keyboard.up('w')
+    assert.ok(boughtDrive.speed>3)
+    await fresh()
+    await p.evaluate(()=>Object.assign(test.state.player,test.state.plan.businesses.find(b=>b.id==='bank').atm))
+    await step(0)
+    assert.match(await p.locator('#action').textContent(),/ATM/)
+    await press('e')
+    await p.getByRole('button',{name:'Deposit $500',exact:false}).click()
+    assert.ok(await p.evaluate(()=>test.state.cash===3300&&test.state.bank===500&&!test.state.stars))
+    await p.getByRole('button',{name:'Withdraw $100',exact:false}).click()
+    assert.ok(await p.evaluate(()=>test.state.cash===3400&&test.state.bank===400))
+    assert.match(await p.locator('#shop-balance').textContent(),/Savings \$400/)
+    const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('palmline-v1')))
+    assert.equal(saved.bank,400);assert.equal(saved.garage.length,1)
+    await snapshot('bank-savings')
+    await p.click('#shop-close')
+    await fresh()
+    assert.ok(await p.evaluate(()=>test.state.bank===400&&test.state.cars.some(c=>c.garageId&&c.owned)))
+    await p.evaluate(()=>{const s=test.state;s.night=true;s.health=36;Object.assign(s.player,{x:1.8,z:1.95,yaw:Math.PI})})
+    await step(.05)
+    assert.match(await p.locator('#action').textContent(),/Sleep until morning/)
+    await press('e');await step(.5)
+    assert.ok(await p.locator('#sleep-curtain').isVisible())
+    await snapshot('sleeping')
+    await step(2)
+    assert.ok(await p.evaluate(()=>!test.state.sleeping&&!test.state.night&&test.state.health===100&&test.state.bank===400))
+    assert.ok(await p.locator('#sleep-curtain').isHidden())
+    await snapshot('morning')
+    console.log('PASS  dealership entry, car purchase, owned-car driving, ATM deposits, withdrawals, saved collection and sleeping')
+    await fresh()
+    await p.evaluate(()=>{
+      const s=test.state,b=s.plan.businesses.find(b=>b.id==='bank')
+      s.robbed.delete('bank');s.cars=[];s.people=[];s.health=1000;b.door.open=true
+      Object.assign(s.player,b.counter)
+      window.responseStart={air:{...s.aircraft},swat:s.patrols.filter(c=>c.swat).map(c=>({x:c.x,z:c.z,unit:c.unit}))}
+    })
+    await press('e');await step(.05)
+    assert.ok(await p.evaluate(()=>{
+      const s=test.state,a=responseStart.air
+      return s.bankAlert&&s.stars===3&&s.police.some(c=>c.swat)&&s.aircraft.active&&Math.hypot(s.aircraft.x-a.x,s.aircraft.z-a.z)<2
+    }))
+    await step(31)
+    assert.ok(await p.evaluate(()=>test.state.police.filter(c=>c.swat&&c.officer?.style===14).length===2))
+    assert.ok(await p.evaluate(()=>Math.hypot(test.state.aircraft.x-test.state.player.x,test.state.aircraft.z-test.state.player.z)<70))
+    await snapshot('swat-response')
+    await fresh();await step(0)
+    console.log('PASS  bank alarm, SWAT road arrival, tactical officers and helicopter flight from its base')
+    for(const speed of [7,40]) {
+      await fresh()
+      await p.evaluate(speed=>{
+        const s=test.state;s.car=s.own;s.cars=[s.car];s.patrols=[];s.people=[]
+        Object.assign(s.car,{x:36,z:0,yaw:0,speed})
+        s.plan.walls=[{x:36,z:-5.4,w:8,d:.2,type:'wall'}]
+      },speed)
+      await step(speed===7?.7:.1)
+      const parts=await p.evaluate(()=>Object.keys(test.state.car.detached||{}))
+      if(speed===7)assert.deepEqual(parts,[])
+      else {
+        assert.deepEqual(parts.sort(),['frontBumper','hood'])
+        await step(.25);await snapshot('panels-airborne')
+        await step(2.2);await snapshot('panels-landed')
+        await p.evaluate(()=>{const s=test.state;Object.assign(s.car,{x:0,z:-43,speed:0});Object.assign(s.player,{x:0,z:-43})})
+        await press('e');await step(.1)
+        assert.ok(await p.evaluate(()=>!test.state.car.detached&&!test.state.car.dents))
+      }
+      await p.evaluate(()=>{test.state.plan.walls=test.state.plan.wallSource})
+    }
+    await fresh();await step(0)
+    console.log('PASS  light bump leaves panels attached, hard crash tears off bumper and hood, service restores parts')
 
     const session = await p.context().newCDPSession(p)
     await session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })

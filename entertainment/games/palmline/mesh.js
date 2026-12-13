@@ -7,7 +7,7 @@ export const put = (parent, child, x = 0, y = 0, z = 0) => {
   return child
 }
 export const group = (p, ...pos) => put(p, new T.Group(), ...pos)
-const plain = new T.MeshLambertMaterial(), cube = new T.BoxGeometry(), ball = new T.SphereGeometry(1, 12, 8)
+const plain = new T.MeshStandardMaterial({roughness:.82}), cube = new T.BoxGeometry(), ball = new T.SphereGeometry(1, 16, 12)
 const flat = new T.PlaneGeometry()
 export function mesh(g, geo, mat, ...pos) {
   const o = put(g, new T.Mesh(geo, mat.isMaterial ? mat : plain), ...pos)
@@ -83,12 +83,15 @@ export async function textures() {
     return canvas(w, h, c => c.drawImage(img, index % nx * w + 2, Math.floor(index / nx) * h + 2, w - 4, h - 4, 0, 0, w, h))
   }
   const mats = {}
-  const standard = (map, color = 0xffffff) => new T.MeshLambertMaterial({ map, color })
+  const standard = (map, color = 0xffffff) => new T.MeshStandardMaterial({ map, color, roughness:.84 })
   mats.night = { value: 0 }
   for (const [i, key] of ['bark','grass','sand','terracotta'].entries()) {
     const map = cut(a.coastal,i)
     map.wrapS = map.wrapT = T.MirroredRepeatWrapping
     mats[key] = standard(map)
+    mats[key].bumpMap=map
+    mats[key].bumpScale=[.065,.025,.018,.035][i]
+    mats[key].roughness=[.95,.98,.96,.86][i]
   }
   const foliage = new T.Texture(a.shrubs)
   foliage.colorSpace = T.SRGBColorSpace
@@ -100,14 +103,21 @@ export async function textures() {
     map.anisotropy = 4
     map.needsUpdate = true
     mats[key] = standard(map)
+    mats[key].roughness=key==='faces'?.72:.94
+    if(key==='cloth'){mats[key].bumpMap=map;mats[key].bumpScale=.003}
   }
-  for (const [i, key] of ['wood', 'stucco', 'asphalt', 'cement'].entries()) mats[key] = standard(cut(a.materials, i))
+  for (const [i, key] of ['wood', 'stucco', 'asphalt', 'cement'].entries()) {
+    mats[key] = standard(cut(a.materials, i))
+    mats[key].bumpMap=mats[key].map
+    mats[key].bumpScale=[.018,.032,.021,.017][i]
+    mats[key].roughness=[.72,.94,.9,.88][i]
+  }
   for (const [i, key] of ['poster', 'print', 'rug', 'linen'].entries()) mats[key] = standard(cut(a.decor, i))
   for (let i = 0; i < 4; i++) {
     const map = cut(a.facades, i)
-    mats['tower' + i] = new T.MeshLambertMaterial({ map, emissive: 0x1d2024, emissiveMap: map })
+    mats['tower' + i] = new T.MeshStandardMaterial({ map, roughness:.5,metalness:.14, emissive: 0x14171b, emissiveMap: map })
     const glass = cut(a.shops, i, 1, 4)
-    mats['shop' + i] = new T.MeshLambertMaterial({ map: glass, emissive: 0x777064, emissiveMap: glass })
+    mats['shop' + i] = new T.MeshStandardMaterial({ map: glass, roughness:.39,metalness:.11, emissive: 0x777064, emissiveMap: glass })
   }
   mats.frond = new T.MeshLambertMaterial({ map: cut(a.foliage, 0, 1, 1), side: T.DoubleSide, alphaTest: .37 })
   mats.sky = new T.Texture(a.horizon)
@@ -119,7 +129,7 @@ export async function textures() {
   mats.cement.map.wrapS = mats.cement.map.wrapT = T.MirroredRepeatWrapping
   mats.wood.map.repeat.set(2.35, 3.5)
   mats.linen.map.repeat.set(1.65, 1.65)
-  mats.road = new T.MeshLambertMaterial({ map: canvas(512, 512, (c, w, h) => {
+  mats.road = new T.MeshStandardMaterial({roughness:.88, map: canvas(512, 512, (c, w, h) => {
     c.drawImage(mats.cement.map.image, 0, 0, w, h)
     for (const i of [0, 256]) for (const j of [0, 256]) {
       c.fillStyle = 'rgba(53,46,42,' + (.014 + (i + j * 2) / 9000) + ')'
@@ -129,6 +139,8 @@ export async function textures() {
     }
   }) })
   mats.road.color.set(0xdddcdb)
+  mats.road.bumpMap=mats.road.map
+  mats.road.bumpScale=.012
   return mats
 }
 export const shadowMap = canvas(128, 128, (ctx, w, h) => {

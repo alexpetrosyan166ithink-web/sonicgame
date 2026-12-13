@@ -98,6 +98,10 @@ p{font-size:14px;line-height:1.5;color:#cad0d6;font-weight:normal}
 #message.warning{border-color:#ff5032;background:#8e261ee6}
 @keyframes impact{from{transform:scale(1.4);opacity:0}}
 .mobile{display:none}
+#sleep-curtain{position:fixed;inset:0;z-index:50;background:#070b13;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;pointer-events:none;color:#f4ddb4}
+#sleep-curtain strong{font-size:32px;letter-spacing:.25em}
+#sleep-curtain span{font-size:15px;color:#b3b8be}
+#sleep-curtain[hidden]{display:none}
 @media(pointer:coarse){
  .mouse-help{display:none}
  #touch,.mobile{display:block}

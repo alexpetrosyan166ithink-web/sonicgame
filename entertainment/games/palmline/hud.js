@@ -2,7 +2,7 @@ import { X, Z, district, street, home, distance, route, sites, fires, diveLine, 
 import { nearby, interaction } from './game.js'
 import { models } from './traffic.js'
 import { loop, coast } from './bay.js'
-import { north,south,highway } from './region.js'
+import { north,south,highway,highwayBends,bendPoint } from './region.js'
 
 export const $ = sel => document.querySelector(sel)
 const stars = $('#stars')
@@ -70,13 +70,18 @@ export function map(s, large = false) {
   }
   for(const [color,width] of [['#101c2b',36],['#929b9c',30],['#66747e',26]]) {
     c.beginPath();c.lineWidth=width;c.strokeStyle=color
-    c.moveTo(-180,highway.north);c.lineTo(highway.x,highway.north)
-    c.lineTo(highway.x,highway.south);c.lineTo(-180,highway.south)
+    c.moveTo(-180,highway.north)
+    for(let i=16;i>=0;i--){const p=bendPoint(highwayBends[0],i/16);c.lineTo(p.x,p.z)}
+    for(let i=0;i<=16;i++){const p=bendPoint(highwayBends[1],i/16);c.lineTo(p.x,p.z)}
+    c.lineTo(-180,highway.south)
     c.moveTo(highway.x,-18);c.lineTo(-476,-18)
     c.stroke()
   }
   c.strokeStyle='#edc66f';c.lineWidth=1.5
-  c.beginPath();c.moveTo(highway.x,highway.north);c.lineTo(highway.x,highway.south);c.stroke()
+  c.beginPath()
+  for(let i=16;i>=0;i--){const p=bendPoint(highwayBends[0],i/16);if(i===16)c.moveTo(p.x,p.z);else c.lineTo(p.x,p.z)}
+  for(let i=0;i<=16;i++){const p=bendPoint(highwayBends[1],i/16);c.lineTo(p.x,p.z)}
+  c.stroke()
   if (s.target) {
     c.strokeStyle = '#ffc054'; c.lineWidth = 3.76
     c.beginPath(); c.moveTo(p.x, p.z)
@@ -133,9 +138,10 @@ export function map(s, large = false) {
     if (cop.officer) icon(cop.officer, '#ff705c', '', 8)
     if (!cop.responding && !cop.disabled) icon(cop, '#719dff', '', 7)
   }
+  if(s.aircraft.active)icon(s.aircraft,'#8edaff','H',13)
   if (s.target) icon(s.target, '#ffba35', '•', 16)
   c.translate(p.x, p.z)
-  if (large) c.rotate(p.yaw)
+  c.rotate(p.yaw)
   c.scale(1 / scale, 1 / scale)
   c.lineWidth = 4; c.strokeStyle = '#10131b'; c.fillStyle = 'white'
   c.beginPath(); c.moveTo(0, -21); c.lineTo(15, 16); c.lineTo(0, 10); c.lineTo(-15, 16); c.closePath(); c.stroke(); c.fill()
@@ -150,6 +156,9 @@ let last = '', mode = null
 const text = (sel, value) => { if ($(sel).textContent !== value) $(sel).textContent = value }
 export function hud(s, point) {
   const car = s.car, p = s.player, dead = !!s.ending
+  $('#sleep-curtain').hidden=!s.sleeping
+  $('#sleep-curtain').style.opacity=String(Math.min(1,(2.4-s.sleeping)/.4,s.sleeping/.5))
+  $('#light').classList.toggle('active',s.night)
   $('#hud').hidden = dead
   $('#ending').hidden = !dead
   $('#view').style.filter = dead ? 'grayscale(1) contrast(1.22)' : ''
@@ -165,7 +174,8 @@ export function hud(s, point) {
   $('#health b').style.background = s.health > 32 ? '#67dfa6' : '#ff624a'
   text('#cash', '$' + s.cash.toLocaleString('en-US'))
   text('#street', street(p))
-  text('#district', district(p) + '  ·  ' + (s.night ? '9:18 PM' : '5:42 PM'))
+  const hour=Math.floor(s.clock),minute=Math.floor((s.clock-hour)*60)
+  text('#district', district(p) + '  ·  ' + (hour%12||12)+':'+String(minute).padStart(2,'0')+(hour>=12?' PM':' AM'))
   const air = s.swimming && (s.diving || s.air < 100)
   text('#message', air ? (s.air < 25 && s.diving ? 'Surface now  ·  ' : '') + 'Air  ' + Math.ceil(s.air) + '%' : s.messageTime > 0 ? s.message : '')
   $('#message').classList.toggle('warning', air && s.air < 25)
@@ -183,7 +193,7 @@ export function hud(s, point) {
   for (let i = 0; i < 5; i++) stars.children[i].classList.toggle('on', i < s.stars)
   text('#pursuit', !s.stars ? '' : s.hold > .1 ? 'Arrest  ' + Math.round(s.hold * 100 / 2.6) + '%' :
     s.escape > 0 ? 'Searching  ' + Math.ceil(7 + s.stars - s.escape) + 's' :
-    s.police.some(c => c.officer?.aim) ? 'Under fire' : 'In pursuit')
+    s.police.some(c => c.officer?.aim) ? 'Under fire' : s.aircraft.spotted?'Helicopter tracking':s.bankAlert?'SWAT responding':'In pursuit')
   $('#waypoint').hidden = !point || !!s.takeover
   if (point) {
     $('#waypoint').style.left = point.x + '%'

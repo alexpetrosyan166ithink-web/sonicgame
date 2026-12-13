@@ -124,7 +124,7 @@ export function buildCar(type) {
   const spec = models[type], l = spec.length / 2, h = spec.height
   const van = type === 4, truck = type === 6, suv = type === 2, sport = type === 0 || type === 5
   const b = sport ? .84 : van || truck ? 1.1 : suv ? 1.04 : .95
-  const g = new T.Group(), paint = new T.MeshStandardMaterial({ roughness: .205, metalness: .48 })
+  const g = new T.Group(), paint = new T.MeshPhysicalMaterial({ roughness: .27, metalness: .46, clearcoat:1,clearcoatRoughness:.15 })
   const glass = new T.MeshStandardMaterial({ color: 0x21333e, metalness: .54, roughness: .15, transparent: true, opacity: .76 })
   if (spec.exotic) {
     exoticBody(g, paint, glass, spec)

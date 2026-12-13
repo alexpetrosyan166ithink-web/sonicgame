@@ -1,11 +1,11 @@
-import { T, PI, sin, cos, put, group, mesh, orb, box, rod, plane, bake, canvas, shade } from './mesh.js'
+import { T, PI, sin, cos, put, group, mesh, orb, box, rod, plane, bake, canvas, shade,label } from './mesh.js'
 import { clamp } from './plan.js'
 import { strideLength } from './traffic.js'
 import { punchPose } from './action.js'
 import { badge } from './bodywork.js'
 
 const shirts = [0xdb5a39, 0x278a83, 0xfcb838, 0xedeade, 0x355583, 0xc76869, 0x272836,
-  0xffe3ae, 0x9b2735, 0x6d9498, 0xdf9930, 0x793561, 0x152c4c, 0x07525a]
+  0xffe3ae, 0x9b2735, 0x6d9498, 0xdf9930, 0x793561, 0x152c4c, 0x07525a,0x202b31]
 const skin = [0xb57250, 0xd49470, 0x75452e, 0xe0a786, 0xc48e6c, 0x82492f, 0xb87650, 0xe7ab88]
 const hair = [0x241715, 0x472310, 0x191417, 0x1f1311, 0x756459, 0x1a1210, 0x181216, 0x915134]
 const ink = 0x151921, cream = 0xf2ead4, gold = 0xe1b16c
@@ -68,7 +68,11 @@ function portrait(head, m, id, style, cut='cap') {
       orb(head,color,i*.017,.218-.0012*i*i,cut==='swept'?.018:-.029,.029,cut==='swept'?.049:.027,.084).rotation.x=cut==='swept'?-.34:.14
     return
   }
-  if (style === 13 || style === 12 || style === 8) {
+  if(style===14) {
+    orb(head,0x1b242b,0,.193,.012,.108,.087,.124)
+    box(head,0x27343b,0,.149,-.107,.184,.054,.017)
+    for(const side of [-1,1])rod(head,0x30363b,[side*.09,.13,.02],[side*.04,.014,-.043],.012)
+  } else if (style === 13 || style === 12 || style === 8) {
     const cap = style === 12 ? shirts[12] : ink
     orb(head, cap, 0, .196, .002, .103, .073, .117)
     orb(head, cap, 0, .184, -.104, .106, .012, .101).rotation.x = -.07
@@ -89,8 +93,8 @@ function portrait(head, m, id, style, cut='cap') {
 }
 
 function clothes(m, style) {
-  const id = style === 13 ? 0 : style === 12 ? 2 : style % 8
-  const tone = skin[id], player = style === 13, cop = style === 12
+  const id = style === 13 ? 0 : style === 12 || style===14 ? 2 : style % 8
+  const tone = skin[id], player = style === 13, cop = style === 12 || style===14
   const shirt = shirts[style], jacket = player || style === 4 || style === 8
   const width = player ? 1.06 : id % 2 ? .86 : 1
   const waist = id % 2 ? .135 : .168, sleeve = player ? gold : shirt
@@ -115,6 +119,11 @@ function clothes(m, style) {
     box(chest, gold, -.084, .398, -.137, .041, .057, .019)
     plane(chest, badge, 0, .376, .133, .224, .063)
     for (const s of [-1, 1]) box(chest, ink, s * .168, .071, 0, .073, .111, .081)
+  }
+  if(style===14) {
+    box(chest,0x101c23,0,.295,-.14,.34,.33,.048)
+    plane(chest,label('SWAT','#101c23','#edf1e7',256,96,'900'),0,.381,-.168,.25,.078,PI)
+    plane(chest,label('SWAT','#101c23','#edf1e7',256,96,'900'),0,.376,.139,.28,.084)
   }
   portrait(head, m, id, style)
   orb(hips, pants, 0, .012, .005, .177, .115, .123)
@@ -149,12 +158,19 @@ function clothes(m, style) {
     rod(fore, shirt, [0,-.267,0],[0,-.231,0], .044,.049)
     rod(fore, cream, [0,-.248,0],[0,-.24,0], .048)
   }
-  const hand = player ? 0x212431 : tone
-  orb(fore, hand, 0, -.303, -.004, .04,.064,.045)
-  orb(fore, hand, -.03, -.297, -.029,.02,.039,.021)
-  for (let i = 0; i < 4; i++) orb(fore, hand, 0, -.342, -.035 + i*.021, .032, .033 - i*.002, .013)
+  const hand = player ? 0x212431 : tone, closedHand = new T.Group(), openHand = new T.Group()
+  orb(closedHand, hand, 0, -.303, -.004, .04,.064,.045)
+  orb(closedHand, hand, -.03, -.297, -.029,.02,.039,.021)
+  for (let i = 0; i < 4; i++) orb(closedHand, hand, 0, -.342, -.035 + i*.021, .032, .033 - i*.002, .013)
+  orb(openHand,hand,0,-.303,-.004,.039,.05,.019)
+  for (let i=0;i<4;i++) {
+    const x=-.029+i*.019,end=[-.399,-.416,-.409,-.389][i]
+    rod(openHand,hand,[x,-.328,-.004],[x*1.28,end,-.009],.009,.007,8)
+    orb(openHand,hand,x*1.28,end,-.009,.007,.009,.008)
+  }
+  rod(openHand,hand,[-.032,-.29,-.003],[-.063,-.334,-.013],.012,.009,8)
   return { head: bake(head), chest: bake(chest), hips: bake(hips), thigh: bake(thigh), calf: bake(calf),
-    shoe: bake(shoe), upper: bake(upper), fore: bake(fore), shoulder: .197*width,
+    shoe: bake(shoe), upper: bake(upper), fore: bake(fore), hand:bake(closedHand), openHand:bake(openHand), shoulder: .197*width,
     height: player ? 1.055 : cop ? 1.037 : .969 + (id % 2 ? 0 : .042) + .036*sin(style*17) }
 }
 
@@ -268,7 +284,9 @@ export function walker(parts) {
     const arm = put(chest, parts.upper.clone(), sign * parts.shoulder, .444)
     const elbow = put(arm, parts.fore.clone(), 0, -.304)
     elbow.scale.x = sign
-    return { sign, leg, shin, foot, arm, elbow }
+    const closedHand = put(elbow,parts.hand.clone()), openHand = put(elbow,parts.openHand.clone())
+    openHand.visible=false
+    return { sign, leg, shin, foot, arm, elbow, closedHand, openHand }
   })
   root.rightArm = limbs[1].elbow
   root.animate = (p, time) => {
@@ -281,6 +299,8 @@ export function walker(parts) {
     const fall = unit(Math.min(p.fall, 3.4 - p.fall) * 2.55)
     const hit = (p.flinch || 0) / .68, recoil = sin(hit * PI) * hit * 1.6
     const guard = unit(Math.min((p.guard || 0) * 3.6, (1.32 - (p.guard || 0)) * 9))
+    const raised = p.dead || p.fall ? 0 : unit(p.handsUp || 0)
+    const surrender = raised*raised*(3-2*raised)
     const { extend, load } = punchPose(p.aim || p.dead ? 0 : p.swing || 0)
     const drive = extend - .47 * load
     const twist = (p.side || 1) * drive
@@ -300,7 +320,7 @@ export function walker(parts) {
       head.rotation.x = .47 + move*.57
     }
     for (const limb of limbs) {
-      const {sign, leg, shin, arm, elbow} = limb
+      const {sign, leg, shin, arm, elbow, closedHand, openHand} = limb
       stepPose(limb, cycle, pace, height, p.forward ?? 1, p.sideways || 0, guard, fall)
       const swing = -beat * sign * (p.forward ?? 1)
       const strike = p.side === sign
@@ -313,8 +333,13 @@ export function walker(parts) {
         bend = .166
         spread = .024
       }
-      arm.rotation.set(mix(lift, -.55, fall), -.44*twist + sign*.08*guard, mix(spread, sign*1.18, fall), 'YXZ')
-      elbow.rotation.set(mix(bend, .38, fall), 0, -.1*guard*sign)
+      lift=mix(lift,.08,surrender)
+      bend=mix(bend,.1,surrender)
+      spread=mix(spread,sign*1.3,surrender)
+      arm.rotation.set(mix(lift, -.55, fall), mix(-.44*twist + sign*.08*guard,sign*.08,surrender), mix(spread, sign*1.18, fall), 'YXZ')
+      elbow.rotation.set(mix(bend, .38, fall), 0, mix(-.1*guard*sign,sign*1.6,surrender))
+      openHand.visible=raised>.08
+      closedHand.visible=!openHand.visible
       if (p.swimming) {
         const stroke = time * 2.75 + sign*PI/2
         leg.rotation.x = -.16 + sign*.33*sin(time*6)

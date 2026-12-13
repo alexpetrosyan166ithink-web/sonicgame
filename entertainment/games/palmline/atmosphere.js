@@ -112,7 +112,7 @@ export function reflections(scene,renderer,m) {
           float puddle = smoothstep(-.3,1.,ripples+cos(streetPos.z*.87+streetPos.x*.44));
           coord.y += clamp((grit-.09)*.32,-.022,.024);
           vec3 reflected = texture2D(streetView,coord).rgb;
-          float wet = mix(.06,.2,puddle)+night*.16;
+          float wet = mix(.025,.17,puddle)+night*.08;
           outgoingLight = mix(outgoingLight,reflected,wet*fresnel*fresnel);
         }
         #include <opaque_fragment>`)

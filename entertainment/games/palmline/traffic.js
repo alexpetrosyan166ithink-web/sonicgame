@@ -1,6 +1,7 @@
 import { X, Z, angle, clamp, distance, nearest, random, blocked, bayRoad, islands } from './plan.js'
 import { heights } from './bay.js'
-import { highway } from './region.js'
+import { highway,expressRoute } from './region.js'
+import {deliveryBays} from './garage.js'
 
 export const strideLength = speed => clamp(1.1 + .33 * speed, 1.32, 3.02)
 export function updateInjuries(person, dt) {
@@ -22,7 +23,7 @@ export const models = [
 export const colors = [0xf54c0a, 0xefe9d9, 0xb41218, 0x1753aa, 0x282a31, 0x146b69, 0x708497, 0xeaa30b, 0x472a52, 0x353f4b]
 export function vehicle(x, z, yaw, type, paint) {
   return { x, z, yaw, type, paint: type === 3 ? 7 : paint, speed: 0, wheel: 0, steer: 0, impact: 0,
-    dents: null, fuel: 100, slip: 0, kickX:0, kickZ:0, spin:0, pushTime:0 }
+    dents: null, detached:null, fuel: 100, slip: 0, kickX:0, kickZ:0, spin:0, pushTime:0 }
 }
 
 function dent(car, other, strength, contact) {
@@ -274,11 +275,17 @@ export function populate(plan) {
   for(const side of [-1,1])for(const lane of [4,8,12])for(let k=0;k<8;k++) {
     const x=highway.x+side*lane,z=highway.north+85+k*192
     const c=vehicle(x,z,side>0?0:Math.PI,(k+lane)%7,1+k%8)
-    Object.assign(c,{driver:k%10+1,cruise:21+lane*.4,speed:21,express:true})
+    const path=expressRoute(side,lane),progress=side>0?highway.south-60-z:z-highway.north-60
+    Object.assign(c,{driver:k%10+1,cruise:21+lane*.4,speed:21,express:true,path,progress})
     cars.push(c)
   }
   for(const [i,b]of plan.businesses.entries())people.push({x:b.counter.x,z:b.counter.z-2.15,yaw:Math.PI,
-    style:[4,6,3,7][i],phase:0,fall:0,alert:0,idle:true,speed:0,employee:true})
+    style:[4,6,3,7,5][i],phase:0,fall:0,alert:0,idle:true,speed:0,employee:true})
+  for(const c of [patrols[10],patrols[11]])Object.assign(c,{type:4,paint:4,swat:true})
+  for(let i=cars.length-1;i>=0;i--) {
+    const c=cars[i]
+    if(!c.driver&&!c.owned&&deliveryBays.some(b=>overlaps(c,{...b,type:9})))cars.splice(i,1)
+  }
   // Keep junctions clear at startup so drivers can yield before entering.
   const placed = cars.filter(c => !c.path)
   for (const c of [...cars, ...patrols]) if (c.path) {
@@ -322,16 +329,6 @@ export function ambient(state, dt) {
   for (const c of cars) {
     c.impact = Math.max(0, c.impact - dt)
     if(c.pushTime || c.rejoin)continue
-    if(c.express&&!c.path&&!c.owned) {
-      const next=offset(c,0,c.speed*dt), ahead=offset(c,0,7+c.speed*.65)
-      const obstruction=cars.some(v=>v!==c&&touches(ahead,v,1.15))
-      c.speed+=clamp((obstruction?0:c.cruise)-c.speed,-15*dt,4*dt)
-      if(!vehicleHit(localFleet,c,{...c,...next})&&!occupied(state.plan,{...c,...next}))Object.assign(c,next)
-      else c.speed=0
-      if(Math.abs(c.z-(c.yaw?highway.south-35:highway.north+35))<15)c.cruise=0
-      c.wheel+=c.speed*dt
-      continue
-    }
     if (!c.path) continue
     const yieldAtLine = stopLine(c, time, cars)
     let stop = yieldAtLine || c.impact > 0
@@ -344,7 +341,8 @@ export function ambient(state, dt) {
     const look = c.path.point(c.progress + .55 + c.speed * c.speed / 40)
     look.type = c.type
     if (!stop) stop = cars.some(v => v !== c && overlaps(look, v))
-    c.speed += clamp((stop ? 0 : c.cruise) - c.speed, -14 * dt, 4 * dt)
+    const cruise=c.express&&c.x>-240?11:c.cruise
+    c.speed += clamp((stop ? 0 : cruise) - c.speed, -14 * dt, 4 * dt)
     if (!c.speed) continue
     const progress = (c.progress + c.speed * dt) % c.path.length
     const next = c.path.point(progress)
@@ -395,6 +393,7 @@ export function ambient(state, dt) {
       if (contact === car) state.crime('Pedestrian hit', 2)
       continue
     }
+    if (p.handsUp > .02) {p.pace=0;continue}
     if (p.flinch > 0) continue
     if (close && (state.horn > 0 || Math.abs(car.speed) > 6)) p.alert = 2.5
     p.alert = Math.max(0, p.alert - dt)

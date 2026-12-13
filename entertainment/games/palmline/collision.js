@@ -1,5 +1,6 @@
 import { angle, clamp, blocked,wallsNear } from './plan.js'
 import { models, offset, relative, crash } from './traffic.js'
+import {breakParts} from './wreckage.js'
 
 const dot=(a,b)=>a.x*b.x+a.z*b.z
 const axes=b=>[{x:Math.cos(b.yaw),z:Math.sin(b.yaw)},{x:Math.sin(b.yaw),z:-Math.cos(b.yaw)}]
@@ -107,6 +108,10 @@ function impulse(s,c,hit) {
     vb.x+=tangent.x*friction*invB;vb.z+=tangent.z*friction*invB
   }
   const impact=crash(c,other,hit,closing)
+  if(impact) {
+    breakParts(s,c,hit,closing,velocity(c),models[c.type].length)
+    if(other)breakParts(s,other,{...hit,n:{x:-n.x,z:-n.z}},closing,velocity(other),models[other.type].length)
+  }
   setVelocity(c,va)
   if(other) {
     setVelocity(other,vb)

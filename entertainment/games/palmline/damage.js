@@ -2,16 +2,29 @@ import { T } from './mesh.js'
 import { clamp, ground } from './plan.js'
 import { deformPoint } from './dents.js'
 import { colors as paintColors } from './traffic.js'
+import {panelAt,fragmentPose} from './wreckage.js'
 
 // Only damaged cars need private vertex buffers. Always deform the original
 // shape so repeated impacts, culling and a repair produce consistent results.
-export function crumple(shell, length) {
+export function crumple(shell, length, height=1.5) {
   const originals = shell.children.filter(o => o.isMesh && !(o.material.isMeshBasicMaterial && o.material.transparent))
     .map(o => ({o, geometry: o.geometry, material: o.material}))
-  let previous = null
-  return (dents = null) => {
-    if (dents === previous) return
-    previous = dents
+  let previous = null,previousParts=null
+  const partitions=new Map()
+  function partition(geometry,o) {
+    if(partitions.has(geometry))return partitions.get(geometry)
+    const pos=geometry.attributes.position,index=geometry.index,parts={base:[]}
+    for(let i=0;i<(index?.count||pos.count);i+=3) {
+      const triangle=[0,1,2].map(k=>index?index.getX(i+k):i+k)
+      const mean=axis=>triangle.reduce((sum,j)=>sum+pos['get'+axis](j),0)/3
+      const part=panelAt(mean('X')+o.position.x,mean('Y')+o.position.y,mean('Z')+o.position.z,length,height)||'base'
+      ;(parts[part]||=[]).push(...triangle)
+    }
+    partitions.set(geometry,parts);return parts
+  }
+  const update=(dents = null,detached=null) => {
+    if (dents === previous&&detached===previousParts) return
+    previous = dents;previousParts=detached
     for (const { o, geometry, material } of originals) {
       if (!dents) {
         if (o.geometry !== geometry) o.geometry.dispose()
@@ -59,6 +72,56 @@ export function crumple(shell, length) {
       geo.attributes.wear.needsUpdate=true
       geo.computeVertexNormals()
       geo.computeBoundingSphere()
+      if(detached) {
+        const parts=partition(geometry,o)
+        geo.setIndex(Object.entries(parts).filter(([part])=>!detached[part]).flatMap(([,indices])=>indices))
+      } else if(partitions.has(geometry))geo.setIndex(geometry.index?.clone()||null)
+    }
+  }
+  update.fragment=part=>{
+    const group=new T.Group()
+    for(const {o,geometry}of originals) {
+      const indices=partition(geometry,o)[part]
+      if(!indices?.length)continue
+      const selected=o.geometry.clone();selected.setIndex(indices)
+      // Drop unreferenced body vertices so the fragment's pivot and ground
+      // clearance use only this panel, not the bounds of the entire car.
+      const geo=selected.toNonIndexed();selected.dispose()
+      o.updateMatrix();geo.applyMatrix4(o.matrix)
+      const mesh=new T.Mesh(geo,o.material.clone());mesh.castShadow=true
+      mesh.material.side=T.DoubleSide;group.add(mesh)
+    }
+    return group
+  }
+  return update
+}
+
+export function brokenPanels(scene) {
+  const pieces=new Map(),bounds=new T.Box3()
+  return {
+    add(event,model) {
+      if(pieces.has(event))return
+      const center=new T.Box3().setFromObject(model).getCenter(new T.Vector3())
+      model.position.copy(center).multiplyScalar(-1)
+      const root=new T.Group();root.add(model);scene.add(root)
+      pieces.set(event,{root,center})
+    },
+    has:event=>pieces.has(event),
+    update(s) {
+      const active=new Set(s.wreckage)
+      for(const [e,{root,center}]of pieces) {
+        if(!active.has(e)) {
+          root.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}})
+          scene.remove(root);pieces.delete(e);continue
+        }
+        const pose=fragmentPose(e,center,s.time-e.time,ground(e.x,e.z))
+        root.position.set(pose.x,pose.y,pose.z)
+        root.rotation.set(pose.rx,pose.ry,pose.rz)
+        root.updateMatrixWorld(true);bounds.setFromObject(root)
+        const clearance=ground(pose.x,pose.z)+.025-bounds.min.y
+        root.position.y+=pose.settled?clearance:Math.max(0,clearance)
+        root.visible=Math.hypot(pose.x-s.player.x,pose.z-s.player.z)<95
+      }
     }
   }
 }

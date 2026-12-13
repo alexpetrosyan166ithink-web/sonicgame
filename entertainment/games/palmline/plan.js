@@ -1,5 +1,5 @@
 import { bayRoad, bridges, baySnap, bayRoute, ringDistance, westGround } from './bay.js'
-import { highway,north,south,cityRows,onHighway } from './region.js'
+import { highway,north,south,cityRows,onHighway,highwaySections,highwayBends,bendPoint } from './region.js'
 import { businesses } from './business.js'
 
 // World distances in metres. North is -Z, headings increase clockwise.
@@ -84,8 +84,11 @@ export function makePlan() {
       }
       solid(x,z-d/2,w,.22)
       solid(counter.x,counter.z-1.2,6,.6,'furniture')
+      if(business.id==='dealer')solid(x-4.6,z-2,2.4,5,'furniture')
       solid(x,z,w,d,'houseCar')
-      stores.push({...business,door,counter})
+      const atm=business.id==='bank'?{x:x-5.5,z:z+5}:null
+      if(atm)solid(atm.x,atm.z-1.1,.84,.72,'furniture')
+      stores.push({...business,door,counter,atm})
     }
     buildings.push({ x, z, w, d, h, style, shop, tint,business:business?.id })
     if(business)return
@@ -205,8 +208,18 @@ export function makePlan() {
   for (const station of stations) for (const side of [-1,1]) {
     solid(station.x+side*3.75, station.z, 1.32, 3.8, 'pump')
   }
-  for(const [a,b] of [[highway.north+22,-36],[0,highway.south-22]])
+  for(const [a,b,junction] of highwaySections) if(!junction) {
     solid(highway.x,(a+b)/2,1.25,b-a,'median')
+    for(const side of [-1,1])solid(highway.x+side*16.5,(a+b)/2,.19,b-a,'guardrail')
+  }
+  for(const bend of highwayBends)for(const offset of [0,-16.5,16.5]) {
+    const radius=bend.radius+offset,steps=Math.ceil(radius*Math.PI/2/(offset?.18:.8))
+    for(let i=0;i<=steps;i++) {
+      const p=bendPoint(bend,i/steps,radius),width=offset?.22:1.05
+      solid(p.x,p.z,width,width,offset?'guardrail':'median')
+    }
+  }
+  stores.sort((a,b)=>businesses.findIndex(v=>v.id===a.id)-businesses.findIndex(v=>v.id===b.id))
   const wallCells=new Map()
   for(const wall of walls) {
     for(let x=Math.floor((wall.x-wall.w)/24);x<=Math.floor((wall.x+wall.w)/24);x++)
@@ -267,6 +280,11 @@ export function route(from, to) {
   if (from.x < -192 || to.x < -192) {
     const path=bayRoute(from,to,route)
     return path.map((p,i)=>{
+      const bend=highwayBends.find(b=>p.x<=b.x+.01&&b.sign*(p.z-b.z)>=-.01&&Math.abs(Math.hypot(p.x-b.x,p.z-b.z)-b.radius)<.01)
+      if(bend) {
+        const a=path[i-1]||from,b=path[i+1]||to,dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1
+        return {...p,x:p.x-dz/len*4,z:p.z+dx/len*4}
+      }
       if(p.x!==highway.x)return p
       const next=path.slice(i+1).find(q=>q.z!==p.z)
       const previous=path.slice(0,i).reverse().find(q=>q.z!==p.z)

@@ -4,9 +4,12 @@ import { atmosphere, windows, reflections } from './atmosphere.js'
 import { city } from './city.js'
 import { actors } from './actors.js'
 import { footCamera } from './action.js'
+import {aircraft} from './aircraft.js'
 
 export async function createView(el, state) {
   const renderer = new T.WebGLRenderer({ canvas: el, antialias: true, powerPreference: 'high-performance' })
+  renderer.toneMapping = T.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.04
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(66, 1, .055, 890)
   const m = await textures()
@@ -18,15 +21,17 @@ export async function createView(el, state) {
   const skyLight = new T.HemisphereLight(0xfff6ed, 0xe0c0af, 1.63)
   const sun = new T.DirectionalLight(0xffdfb0, 3.4)
   sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
+  const shadowSize = Math.min(3072,renderer.capabilities.maxTextureSize)
+  sun.shadow.mapSize.set(shadowSize, shadowSize)
   Object.assign(sun.shadow.camera, { near: 2, far: 220, left: -39, bottom: -39, right: 39, top: 39 })
   sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.bias = -.00011
-  sun.shadow.normalBias = .036
+  sun.shadow.bias = -.000055
+  sun.shadow.normalBias = .024
   scene.add(skyLight, sun, sun.target)
   const animateCity = city(scene, m, state.plan)
   scene.add(camera)
   const animateActors = actors(scene, camera, m)
+  const animateAircraft=aircraft(scene)
   const reflect = reflections(scene,renderer,m)
   const marker = put(scene, new T.Mesh(new T.TorusGeometry(3.6, .11, 6, 48), new T.MeshBasicMaterial({ color: 0xffb52b })))
   marker.rotation.x = -PI / 2
@@ -46,19 +51,21 @@ export async function createView(el, state) {
       night = s.night
       m.night.value = Number(night)
       skyLight.color.set(night ? 0x91afff : 0xe4eeff)
-      skyLight.groundColor.set(night ? 0xffabbd : 0xffc29c)
-      skyLight.intensity = night ? .73 : 1.88
-      sun.intensity = night ? .54 : 3.84
-      sun.color.set(night ? 0x98bdff : 0xffd297)
-      scene.environmentIntensity = night ? .39 : 1.34
+      skyLight.groundColor.set(night ? 0x746c84 : 0xc3b3a0)
+      skyLight.intensity = night ? .62 : 1.17
+      sun.intensity = night ? .65 : 3.45
+      sun.color.set(night ? 0x98bdff : 0xffdebb)
+      scene.environmentIntensity = night ? .48 : .94
       for (let i=0;i<4;i++) m['shop'+i].emissive.set(night ? 0xe0bea5 : 0x777064)
     }
     animateCity(s)
     const foot = !c && footCamera(s)
     animateActors(s, !!foot?.third)
+    animateAircraft(s)
     marker.visible = !!s.target
     if (marker.visible) marker.position.set(s.target.x, .31 + .08 * sin(s.time * 4), s.target.z)
-    const sx = Math.round(p.x), sz = Math.round(p.z)
+    const texel = 78/sun.shadow.mapSize.x
+    const sx = Math.round(p.x/texel)*texel, sz = Math.round(p.z/texel)*texel
     sun.position.set(sx - 19, 44, sz - 86)
     sun.target.position.set(sx, 0, sz)
     let pitch = s.pitch
@@ -100,7 +107,7 @@ export async function createView(el, state) {
       camera.rotation.set(pitch, -p.yaw, 0, 'YXZ')
     }
     const underwater = camera.position.y < seaLevel
-    scene.fog.density = underwater ? .115 : .0052
+    scene.fog.density = underwater ? .115 : night ? .0048 : .0038
     scene.fog.color.set(underwater ? 0x186979 : night ? 0x433e70 : 0xffc2a0)
     sky.visible = !underwater
     scene.background = underwater ? scene.fog.color : null
@@ -119,5 +126,14 @@ export async function createView(el, state) {
     if (focus.z > 1 || focus.z < 0 || Math.abs(focus.x) > .97) return null
     return { x: (focus.x + 1) * 50, y: (1 - focus.y) * 50 }
   }
-  return { draw, renderer, adjust(scale) { density = scale; resize() } }
+  return { draw, renderer, adjust(scale) {
+    density = scale
+    if(scale<.85&&sun.shadow.mapSize.x>2048) {
+      sun.shadow.map?.dispose()
+      sun.shadow.map=null
+      sun.shadow.mapSize.set(2048,2048)
+      sun.shadow.needsUpdate=true
+    }
+    resize()
+  } }
 }

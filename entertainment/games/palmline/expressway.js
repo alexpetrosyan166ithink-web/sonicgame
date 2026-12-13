@@ -1,5 +1,5 @@
-import {T,PI,group,box,floor,rod,plane,bake,tile,label} from './mesh.js'
-import {highway} from './region.js'
+import {T,PI,group,box,floor,rod,plane,bake,tile,label,mesh} from './mesh.js'
+import {highway,highwaySections,highwayBends,bendPoint} from './region.js'
 
 export function expressway(scene,m) {
   const pieces=[]
@@ -32,17 +32,55 @@ export function expressway(scene,m) {
     scene.add(chunk)
     pieces.push({x,z,chunk,range:length/2+320})
   }
-  for(let z=highway.north;z<highway.south;z+=144) {
-    const len=Math.min(144,highway.south-z)
-    const split=z<=-18&&z+len>=-18
-    if(split) {
-      const before=-36-z,after=z+len
-      if(before>0)section(highway.x,z+before/2,before,false)
-      section(highway.x,-18,36,false,true)
-      if(after>0)section(highway.x,after/2,after,false)
-    } else section(highway.x,z+len/2,len,false)
+  for(const [start,end,junction] of highwaySections)for(let z=start;z<end;z+=144) {
+    const len=Math.min(144,end-z)
+    section(highway.x,z+len/2,len,false,junction)
   }
-  for(const z of [highway.north,highway.south])section((highway.x-180)/2,z,-180-highway.x,true,true)
+  for(const bend of highwayBends) {
+    const end=bendPoint(bend,1)
+    section((bend.x-180)/2,end.z,-180-bend.x,true,true)
+    const source=new T.Group()
+    function strip(material,radius,width,y,height=0,from=0,to=1) {
+      const positions=[],uv=[],indices=[],steps=Math.max(1,Math.ceil((to-from)*64))
+      const tri=(a,b,c)=>indices.push(a,...(bend.sign<0?[b,c]:[c,b]))
+      for(let i=0;i<=steps;i++) {
+        const t=from+(to-from)*i/steps,inner=bendPoint(bend,t,radius-width/2),outer=bendPoint(bend,t,radius+width/2)
+        for(const [p,h,v] of [[inner,y,0],[outer,y,width],[inner,y-height,0],[outer,y-height,width]]) {
+          positions.push(p.x,h,p.z);uv.push(t*radius*PI/12,v/6)
+        }
+        if(i<steps) {
+          const a=i*4
+          tri(a,a+4,a+1);tri(a+1,a+4,a+5)
+          if(height){tri(a+1,a+5,a+3);tri(a+3,a+5,a+7);tri(a+2,a+6,a);tri(a,a+6,a+4)}
+        }
+      }
+      const geo=new T.BufferGeometry()
+      geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+      geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+      geo.setIndex(indices);geo.computeVertexNormals()
+      mesh(source,geo,material)
+    }
+    strip(0x81878b,bend.radius,34,0,.65)
+    strip(asphalt,bend.radius,34,.007)
+    strip(0x9f9d91,bend.radius,1.25,.8,.8)
+    for(const sign of [-1,1]) {
+      strip(yellow,bend.radius+sign*1.37,.13,.024)
+      strip(white,bend.radius+sign*14.6,.16,.024)
+      strip(0x545c62,bend.radius+sign*16.5,.19,.76,.76)
+      for(const lane of [6,10]) {
+        const radius=bend.radius+sign*lane,length=radius*PI/2
+        for(let j=3;j<length;j+=12)strip(white,radius,.15,.027,0,j/length,Math.min(1,(j+5.1)/length))
+      }
+    }
+    for(const t of [.15,.5,.85]) {
+      const post=bendPoint(bend,t,bend.radius+16),head=bendPoint(bend,t,bend.radius+11.8)
+      rod(source,0x3a4856,[post.x,0,post.z],[post.x,10.4,post.z],.13,.09)
+      rod(source,0x3a4856,[post.x,10.4,post.z],[head.x,11,head.z],.09,.065)
+      box(source,m.tube,head.x,10.96,head.z,1.79,.14,.48)
+    }
+    const chunk=bake(source)
+    scene.add(chunk);pieces.push({x:bend.x,z:bend.z,chunk,range:420})
+  }
   section((highway.x-476)/2,-18,-476-highway.x,true,true)
   const props=new T.Group()
   const signs=[

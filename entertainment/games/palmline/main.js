@@ -4,6 +4,7 @@ import { $, map, hud } from './hud.js'
 import { createView } from './render.js'
 import { switchMode, attack } from './action.js'
 import {buy,items,businessAt} from './business.js'
+import {setTime} from './clockwork.js'
 
 const saveKey = 'palmline-v1'
 let progress = {}
@@ -42,7 +43,7 @@ function audioStart() {
   impact = contactSound(.245, 133, 1.91)
   shotSound = contactSound(.325, 164, 3.4)
   metalImpact=contactSound(.65,73,4.6)
-  voices = ['sawtooth', 'sine', 'triangle', 'triangle', 'sine', 'sine'].map(type => {
+  voices = ['sawtooth', 'sine', 'triangle', 'triangle', 'sine', 'sine','triangle'].map(type => {
     const tone = audio.createOscillator(), level = audio.createGain()
     level.gain.value = 0
     tone.type = type
@@ -76,9 +77,10 @@ function sound(s) {
   const v = Math.abs(s.car?.speed || 0)
   const siren = s.police.reduce((a, c) => Math.min(a, distance(c, s.player)), 90)
   const engine = 36 + (v % 13) * 4.5 + v
-  const freq = [engine, 610 + 248 * Math.sin(s.time * 4.3), 351, 438, engine * 2, 80 + 129 * s.swing]
+  const freq = [engine, 610 + 248 * Math.sin(s.time * 4.3), 351, 438, engine * 2, 80 + 129 * s.swing,29+7*s.aircraft.power]
   const volume = [s.car ? .026 : 0, .092 * (1 - siren / 90), s.horn ? .13 : 0, s.horn ? .09 : 0,
-    s.car ? .039 : 0, !s.pistol && s.swing > .31 ? .047 : 0]
+    s.car ? .039 : 0, !s.pistol && s.swing > .31 ? .047 : 0,
+    s.aircraft.active?.047*Math.max(0,1-distance(s.aircraft,s.player)/350)*(.68+.32*Math.sin(s.aircraft.rotor*.26)):0]
   voices.forEach(({ tone, level }, i) => {
     level.gain.setTargetAtTime(muted || paused || s.ending ? 0 : volume[i], audio.currentTime, .045)
     tone.frequency.setTargetAtTime(freq[i], audio.currentTime, .047)
@@ -92,7 +94,7 @@ function releaseMouse() {
   if (document.pointerLockElement === el) document.exitPointerLock()
 }
 function look(dx, dy) {
-  if (paused || state.store || state.takeover || state.ending) return
+  if (paused || state.store || state.takeover || state.ending || state.sleeping) return
   if (state.car) orbit += dx * .0053
   else state.player.yaw += dx * .0053
   state.pitch = clamp(state.pitch - dy * .004, -1.14, 1.15)
@@ -104,7 +106,7 @@ document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === el, released = mouseLocked && !locked
   mouseLocked = locked
   pointer = null
-  if (released && !paused && !state.store && !state.ending) menu('pause')
+  if (released && !paused && !state.store && !state.ending && !state.sleeping) menu('pause')
 })
 function menu(which) {
   paused = !!which
@@ -119,7 +121,7 @@ function menu(which) {
   if (which === 'map') map(state, true)
 }
 function command(key) {
-  if (state.ending) return
+  if (state.ending || state.sleeping) return
   if(state.store) {
     if(['Escape','KeyE','KeyP'].includes(key))$('#shop-close').click()
     return
@@ -129,12 +131,13 @@ function command(key) {
   if (paused) return
   if (key === 'KeyE') {
     use(state)
+    if(state.sleeping){clear();releaseMouse()}
     if(state.store)openShop()
   }
   if (key === 'KeyR' && !state.car && !state.takeover && !state.swimming) state.runMode = !state.runMode
   if (key === 'KeyH') state.horn = .52
   if (key === 'KeyJ') startJob(state)
-  if (key === 'KeyT') $('#light').classList.toggle('active', state.night = !state.night)
+  if (key === 'KeyT') {setTime(state,state.night?17.7:21.3);$('#light').classList.toggle('active',state.night)}
   if (key === 'KeyV') {
     if (state.car) state.hood = !state.hood
     else state.thirdPerson = !state.thirdPerson
@@ -157,7 +160,7 @@ addEventListener('keydown', e => {
 })
 addEventListener('keyup', e => keys.delete(e.code))
 addEventListener('blur', clear)
-document.addEventListener('visibilitychange', () => { if (document.hidden && !paused && !state.ending) menu('pause') })
+document.addEventListener('visibilitychange', () => { if (document.hidden && !paused && !state.ending && !state.sleeping) menu('pause') })
 document.addEventListener('pointerdown', audioStart)
 for (const [id, key] of Object.entries({ radar: 'KeyM', pause: 'KeyP', light: 'KeyT', sound: 'KeyF', interact: 'KeyE', run: 'KeyR', mode: 'KeyG', strike: 'Space', camera: 'KeyV' })) {
   $('#' + id).onclick = () => command(key)
@@ -171,13 +174,13 @@ function openShop() {
   releaseMouse()
   clear()
   $('#shop').hidden=false
-  $('#shop-title').textContent=b.name
-  $('#shop-balance').textContent='$'+state.cash.toLocaleString('en-US')
+  $('#shop-title').textContent=b.name+(b.id==='bank'?' ATM':'')
+  $('#shop-balance').textContent='Cash $'+state.cash.toLocaleString('en-US')+(b.id==='bank'?'  ·  Savings $'+state.bank.toLocaleString('en-US'):'')
   $('#shop-items').replaceChildren(...items[b.id].map(item=>{
     const button=document.createElement('button')
     const title=document.createElement('strong'),price=document.createElement('span')
     title.textContent=item.name
-    price.textContent=item.price?'$'+item.price:'Free'
+    price.textContent=item.transfer?'Transfer':item.price?'$'+item.price.toLocaleString('en-US'):'Free'
     button.append(title,price)
     button.disabled=state.cash<item.price
     button.onclick=()=>{
@@ -203,7 +206,7 @@ $('#atlas canvas').onclick = e => {
   menu(null)
 }
 el.onpointerdown = e => {
-  if (paused || state.store || state.ending || pointer) return
+  if (paused || state.store || state.ending || state.sleeping || pointer) return
   if (e.pointerType === 'mouse' && e.button === 0 && document.pointerLockElement === el) {
     attack(state)
     return
@@ -259,8 +262,9 @@ function advance(dt) {
 }
 function saveProgress() {
   lastMoney=state.cash
-  try{localStorage.setItem(saveKey,JSON.stringify({cash:state.cash,jobs:state.jobs,hair:state.hair,ammo:state.ammo,armor:state.armor}))}catch{}
+  try{localStorage.setItem(saveKey,JSON.stringify({cash:state.cash,jobs:state.jobs,hair:state.hair,ammo:state.ammo,armor:state.armor,bank:state.bank,garage:state.garage,clock:state.clock}))}catch{}
 }
+addEventListener('pagehide',saveProgress)
 let lastTime = 0, samples = []
 function frame(now) {
   const elapsed = (now - lastTime) / 1000

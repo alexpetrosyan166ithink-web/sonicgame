@@ -1,10 +1,43 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {newGame,tick} from './game.js'
-import {vehicle,touches,offset,ambient,pedestrianStep} from './traffic.js'
+import {vehicle,touches,offset,ambient,pedestrianStep,occupied} from './traffic.js'
 import {blocked,X,Z} from './plan.js'
+import {highway,highwayBends,bendPoint,expressRoute} from './region.js'
+import {moveVehicle} from './collision.js'
 
 const run=(s,t,keys={})=>{for(let i=0;i<Math.ceil(t*60);i++)tick(s,{forward:0,side:0,...keys},1/60)}
+
+test('all six Mirage entrance lanes stay drivable across the full visible road width',()=>{
+ const s=newGame()
+ for(const lane of [-12,-8,-4,4,8,12])for(let x=-552;x<=-476;x+=2)
+   assert.ok(!blocked(s.plan,x,-18+lane,1,true),JSON.stringify({x,lane}))
+})
+test('both highway ends have continuous paved bends for every lane',()=>{
+ const s=newGame()
+ s.cars=[s.own];s.patrols=[];s.people=[]
+ for(const bend of highwayBends)for(const lane of [-12,-8,-4,4,8,12]) {
+   const c=s.own,radius=bend.radius+lane,start=bendPoint(bend,0,radius)
+   Object.assign(c,start,{yaw:bend.sign<0?0:Math.PI,speed:20,kickX:0,kickZ:0,spin:0,impact:0,dents:null})
+   for(let i=1;i<=100;i++) {
+     const t=i/100,p=bendPoint(bend,t,radius),yaw=Math.atan2(Math.sin(t*Math.PI/2),-bend.sign*Math.cos(t*Math.PI/2))
+     assert.ok(!blocked(s.plan,p.x,p.z,1,true))
+     moveVehicle(s,c,{...c,...p,yaw},radius*Math.PI/200/20)
+     assert.ok(Math.hypot(c.x-p.x,c.z-p.z)<.01,JSON.stringify({bend:bend.sign,lane,t,car:c}))
+   }
+   assert.equal(c.dents,null)
+   for(let x=bend.x;x<-192;x+=3)assert.ok(!blocked(s.plan,x,bend.z+bend.sign*radius,1,true))
+ }
+})
+
+test('highway traffic follows both exits and returns through city streets without leaving the road',()=>{
+ const s=newGame()
+ for(const side of [-1,1])for(const lane of [4,8,12]) {
+   const path=expressRoute(side,lane)
+   for(let at=0;at<path.length;at+=.8)assert.ok(!occupied(s.plan,{...path.point(at),type:4}))
+   assert.ok(Math.hypot(path.point(0).x-path.point(path.length-.01).x,path.point(0).z-path.point(path.length-.01).z)<.02)
+ }
+})
 
 test('signal poles stop a sprinting player and a fast car at the visible pole',()=>{
  const s=newGame()

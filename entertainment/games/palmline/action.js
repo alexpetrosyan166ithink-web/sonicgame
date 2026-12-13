@@ -58,7 +58,7 @@ function flash(s, a, b, police) {
 }
 
 export function switchMode(s) {
-  if (s.car || s.takeover || s.ending || s.swimming) return
+  if (s.car || s.takeover || s.ending || s.swimming || s.sleeping) return
   s.pistol = !s.pistol
   s.draw = .34
   s.swing = 0
@@ -75,7 +75,7 @@ export function punchPose(remaining) {
   return { load, extend }
 }
 export function attack(s) {
-  if (s.car || s.takeover || s.ending || s.swimming || s.stumble || s.cooldown > 0) return
+  if (s.car || s.takeover || s.ending || s.swimming || s.stumble || s.sleeping || s.cooldown > 0) return
   if(s.pistol&&!s.ammo)return s.notice('Out of ammo  ·  Visit Coastline Arms')
   if(s.pistol)s.ammo--
   s.cooldown = s.pistol ? .34 : punchDuration
@@ -93,6 +93,40 @@ export function updatePunch(s, dt) {
   if (s.pistol || s.car || s.takeover || s.stumble || s.swimming) return
   const at = punchDuration - contactTime
   if (previous > at && s.swing <= at) resolveHit(s)
+}
+
+// A drawn pistol uses the same shoulder-camera direction as shooting. Only
+// the nearest visible civilian under the aim reacts, never someone behind cover.
+export function updateThreat(s, dt) {
+  const aiming = s.pistol && !s.car && !s.takeover && !s.ending && !s.swimming && !s.stumble && !s.store && s.draw < .12
+  let target, closest = 18.01
+  if (aiming) {
+    const cam = footCamera(s)
+    for (const p of s.people) {
+      if (p.dead || p.fall || p.style === 12 || p.style === 14) continue
+      const d = distance(s.player, p)
+      if (d > 18 || d >= closest) continue
+      const {side, ahead} = relative(p, cam)
+      if (ahead < .3 || Math.abs(side) > .48 + ahead * .025) continue
+      const height = cam.y + ahead * Math.tan(s.pitch) - ground(p.x, p.z)
+      if (height < .55 || height > 2.05 || clearFraction(s.plan, cam, p) < 1 || clearFraction(s.plan, s.player, p) < 1) continue
+      const hidden = [...s.cars, ...s.patrols].some(car => {
+        if (distance(car,p) > d+4) return false
+        const a = relative(cam,car), b = relative(p,car)
+        const t = entry(a.side,a.ahead,b.side-a.side,b.ahead-a.ahead,1.02,models[car.type].length/2)
+        const y = cam.y + distance(cam,p)*t*Math.tan(s.pitch)-ground(car.x,car.z)
+        return t < 1 && y > .1 && y < models[car.type].height
+      })
+      if (!hidden) {target=p;closest=d}
+    }
+  }
+  for (const p of s.people) {
+    if (p.dead || p.fall || p.style === 12 || p.style === 14) {p.handsUp=0;p.surrenderHold=0;continue}
+    p.surrenderHold = p === target ? 1.35 : aiming ? Math.max(0,(p.surrenderHold||0)-dt) : 0
+    const goal = p.surrenderHold > 0 ? 1 : 0
+    p.handsUp = clamp((p.handsUp||0) + (goal ? dt*2.8 : -dt*2),0,1)
+    if (goal) p.yaw += angle(Math.atan2(s.player.x-p.x,p.z-s.player.z)-p.yaw)*Math.min(1,dt*7)
+  }
 }
 
 function resolveHit(s) {
@@ -154,7 +188,8 @@ function resolveHit(s) {
     target.alert = target.dead ? 0 : 5
     end = target
     s.hitMarker = .22
-    s.crime(target.style === 12 ? 'Officer hit' : 'Assault', target.style === 12 ? 2 : 1)
+    const officer=target.style===12||target.style===14
+    s.crime(officer ? 'Officer hit' : 'Assault', officer ? 2 : 1)
   } else if (s.pistol) s.crime('Pistol fired')
   if (s.pistol) flash(s, p, end, false)
 }

@@ -1,11 +1,11 @@
-import { T, PI, sin, cos, group, mesh, box, orb, rod, lamp, bake, put, canvas } from './mesh.js'
+import { T, PI, sin, cos, group, mesh, box, orb, rod, lamp, bake, put, canvas,plane } from './mesh.js'
 import { clamp, ground, distance } from './plan.js'
 import { models, colors, relative } from './traffic.js'
 import { coupe } from '../reef-rover/coupe.js'
 import { buildCar, wheel, red, blue, plate } from './bodywork.js'
 import { walker, peopleModels, passenger } from './people.js'
 import { punchPose } from './action.js'
-import { crumple, tireTracks, crashEffects } from './damage.js'
+import { crumple, tireTracks, crashEffects,brokenPanels } from './damage.js'
 
 // Original stylized silhouette, shared by the two camera rigs and patrols.
 function pistolModel() {
@@ -56,10 +56,11 @@ export function actors(scene, camera, m) {
   const personal = coupe()
   const tracks = tireTracks(scene)
   const crashParticles=crashEffects(scene)
+  const loosePanels=brokenPanels(scene)
   const tag = plate.clone()
   tag.vertexColors = false
   personal.getObjectByName('plate').material = tag
-  personal.deform = crumple(personal.getObjectByName('bodywork'), models[0].length)
+  personal.deform = crumple(personal.getObjectByName('bodywork'), models[0].length,models[0].height)
   personal.traverse(o => {
     if (o.material?.isMeshPhysicalMaterial && !o.material.transparent) o.material.color.set(0xff4c06)
   })
@@ -92,8 +93,8 @@ export function actors(scene, camera, m) {
       paints.set(key, mat)
     }
     shell.children[paintIndex].material = paints.get(key)
-    node.deform = crumple(shell, models[c.type].length)
-    const driver = put(node, passenger(walkers[c.unit ? 12 : c.driver || 13]), -.39, models[c.type].height - .867, 0)
+    node.deform = crumple(shell, models[c.type].length,models[c.type].height)
+    const driver = put(node, passenger(walkers[c.swat?14:c.unit ? 12 : c.driver || 13]), -.39, models[c.type].height - .867, 0)
     const beacons = group(node)
     const covers = group(node)
     if (c.unit) for (const side of [-1, 1]) {
@@ -102,6 +103,16 @@ export function actors(scene, camera, m) {
       const lens = new T.Group()
       box(lens, side < 0 ? 0x6a1523 : 0x183765, .36 * side, 1.72, .08, .678, .152, .28)
       covers.add(bake(lens))
+    }
+    if(c.swat) {
+      beacons.position.y=covers.position.y=.73
+      const signs=new T.Group()
+      box(signs,0x18222b,0,2.33,.08,1.42,.14,.34)
+      for(const side of [-1,1])box(signs,side<0?red:blue,side*.36,2.45,.08,.67,.14,.28)
+      for(const side of [-1,1])plane(signs,new T.MeshBasicMaterial({map:canvas(512,128,ctx=>{
+        ctx.fillStyle='#18252c';ctx.fillRect(0,0,512,128);ctx.fillStyle='#f1f2ea';ctx.font='900 92px Arial';ctx.textAlign='center';ctx.fillText('S W A T',256,100)
+      })}),side*1.04,1.34,.25,2.46,.61,side*PI/2)
+      node.add(bake(signs))
     }
     const wheels = []
     for (const a of [-1, 1]) for (const b of [-1, 1]) {
@@ -192,7 +203,7 @@ export function actors(scene, camera, m) {
       visible.add(id)
       if (!items.has(id)) {
         const model = human ? walker(walkers[c.style]) : c === s.own ? personal : automobile(c)
-        if (human && c.style === 12) equip(model)
+        if (human && (c.style === 12||c.style===14)) equip(model)
         scene.add(model)
         items.set(id, model)
       }
@@ -202,7 +213,20 @@ export function actors(scene, camera, m) {
       if (model.pistol) model.pistol.visible = !!c.aim && !c.dead && !c.fall
       if (human) model.animate(c, s.time)
       else {
-        model.deform(c.dents)
+        model.deform(c.dents,c.detached)
+        if(c.detached?.hood&&!model.engine) {
+          const bay=new T.Group(),front=-models[c.type].length/2+.77
+          box(bay,0x171d24,0,.34,front,1.43,.12,.94)
+          box(bay,0x424a50,0,.49,front,.81,.28,.63)
+          for(const side of [-1,1]) {
+            box(bay,0x717d80,side*.37,.58,front,.18,.12,.69)
+            rod(bay,0x1b2026,[side*.51,.56,front-.31],[side*.51,.39,front+.35],.055)
+          }
+          for(let i=0;i<5;i++)box(bay,0x8a9494,0,.644,front-.24+i*.12,.55,.025,.04)
+          model.engine=bake(bay);model.add(model.engine)
+        }
+        if(model.engine)model.engine.visible=!!c.detached?.hood
+        for(const event of s.wreckage)if(event.car===c&&!loosePanels.has(event))loosePanels.add(event,model.deform.fragment(event.part))
         model.animate(s, d)
         if(c.jolt) {
           const age=s.time-c.jolt.time
@@ -220,6 +244,7 @@ export function actors(scene, camera, m) {
       }
     }
     personal.last = s.time
+    loosePanels.update(s)
     headlamp.intensity = s.night && s.car ? 180 : 0
     if (s.car) {
       const c = s.car

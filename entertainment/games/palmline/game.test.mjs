@@ -31,7 +31,7 @@ test('front door is walkable and driveway clears the walls', () => {
 })
 test('ambient traffic, junctions, walkers and buildings', () => {
   const s = newGame()
-  assert.equal(s.people.length, 640)
+  assert.equal(s.people.length, 641)
   assert.ok(s.cars.length>900 && s.cars.filter(c=>c.express).length===48)
   assert.ok(s.cars.filter(c => c.driver).length>450)
   assert.ok(s.people.some(p => p.x < -192) && s.cars.some(c => c.driver && c.x < -192))

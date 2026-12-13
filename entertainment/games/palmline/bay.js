@@ -1,6 +1,6 @@
 // One shoreline and road centerline for the world, radar and GPS.
 // Rounded corners keep the outside road continuous around both headlands.
-import {highway} from './region.js'
+import {highway,highwayBends,bendPoint} from './region.js'
 export const bayRoad = -274
 export const heights = {x:-428,z:-18,w:48,d:144,r:36}
 export const bridges = [-162,126]
@@ -39,9 +39,12 @@ for (const [i,z] of bridges.entries()) {
   lines.push([loop.find(p=>p.x===-416 && p.z===z),junctions[i]],[junctions[i],ports[i]])
 }
 lines.push(junctions,[{x:bayRoad,z:-206},junctions[0]],[junctions[1],{x:bayRoad,z:170}])
-const northGate={x:highway.x,z:highway.north},southGate={x:highway.x,z:highway.south},midGate={x:highway.x,z:-18}
+const turns=highwayBends.map(b=>Array.from({length:9},(_,i)=>bendPoint(b,i/8)))
+const [northGate,southGate]=turns.map(points=>points[0]),midGate={x:highway.x,z:-18}
 lines.push([northGate,midGate],[midGate,southGate],[midGate,loop.find(p=>p.x===-476&&p.z===-18)])
-for(const node of [northGate,southGate]) {
+for(const points of turns) {
+  for(let i=1;i<points.length;i++)lines.push([points[i-1],points[i]])
+  const node=points.at(-1)
   const port={x:-180,z:node.z}
   ports.push(port)
   lines.push([node,port])

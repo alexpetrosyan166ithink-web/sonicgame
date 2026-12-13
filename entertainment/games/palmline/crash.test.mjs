@@ -80,7 +80,7 @@ test('shots hit vehicle panels, spend ammo and are blocked by concrete',()=>{
 test('bank, gun shop, barber and market have walkable entrances and working services',()=>{
  const s=newGame()
  s.cars=[];s.patrols=[];s.people=[]
- assert.equal(s.plan.businesses.length,4)
+ assert.equal(s.plan.businesses.length,5)
  for(const b of s.plan.businesses) {
    Object.assign(s.player,{x:b.door.x,z:b.door.z+1,yaw:0})
    assert.equal(interaction(s).kind,'businessDoor')
@@ -160,7 +160,7 @@ test('the expanded city and all six highway lanes remain traversable',()=>{
  const s=newGame()
  assert.equal(s.plan.blocks.length,150)
  assert.ok(s.plan.buildings.some(b=>b.h>150))
- for(const side of [-1,1])for(const lane of [4,8,12])for(let z=highway.north+30;z<highway.south-30;z+=12)
+ for(const side of [-1,1])for(const lane of [4,8,12])for(let z=highway.north+65;z<highway.south-65;z+=12)
    assert.ok(!blocked(s.plan,highway.x+side*lane,z,1,true))
  for(const target of [{x:-566,z:520},{x:36,z:-1000},{x:108,z:980}]) {
    const points=route(home,target)
