@@ -18,6 +18,7 @@ export const nearDoor=t=>t.mode==='foot'&&t.x-baseX(t)<-6.15&&Math.abs(t.z)<(atH
 export const nearHouse=t=>atHouse(t)&&nearDoor(t);
 export const nearMarket=t=>atMarket(t)&&nearDoor(t);
 export const target=t=>t.destination||byId[t.shopStop?'coral':t.dir===-1?'house':'marina'];
+export const pedalInput=(axis,accelerator,reverse)=>reverse?-1:axis<0?axis:accelerator?1:axis;
 export function navigation(t){
  const goal=target(t),leg=t.route?.[t.leg];
  const turn=nextTurn(t);
@@ -94,7 +95,6 @@ export function drive(t,dt,steer,gas,hours,brake=false){
  if(hours>=19){
   if(atHouse(t)){park(t,0);return 'house'}
   if(t.destination?.id!=='house')setRoute(t,byId.house);
-  gas=Math.max(0,gas);
  }
  const road=currentRoad(t);
  const previous=t.d,top=t.limited===false?200:limit(road,t.d);

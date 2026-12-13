@@ -429,7 +429,9 @@ function setSail(){
 }
 function tripTick(dt,mx,my){
  if(s.trip.watch&&(mx||my))s.trip.watch=false;
- const event=scene().tick(dt,mx,pedal?1:my,braking||keys.has('b')||keys.has(' '));
+ const reverse=carKeys.has('s')||keys.has('s')||keys.has('arrowdown');
+ const gas=s.trip.mode==='drive'?R.pedalInput(my,pedal,reverse):my;
+ const event=scene().tick(dt,mx,gas,braking||keys.has('b')||keys.has(' '));
  if(s.trip.mode==='drive')s.bestSpeed=Math.max(s.bestSpeed||0,mph(s.trip.speed));
  const police=patrol(s,dt);
  if(police?.type==='arrest'){
