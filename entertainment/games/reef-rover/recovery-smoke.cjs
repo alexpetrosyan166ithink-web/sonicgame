@@ -1,0 +1,93 @@
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const assert=require('node:assert/strict');
+const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef-rover/';
+const out=process.env.REEF_ARTIFACTS;
+(async()=>{
+ const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
+ const p=await browser.newPage({viewport:{width:1280,height:800},hasTouch:true,isMobile:true});
+ const errors=[];p.setDefaultTimeout(60000);
+ p.on('pageerror',e=>errors.push(e.message));
+ p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
+ p.on('response',r=>{if(r.status()>=400)errors.push(r.url()+' '+r.status())});
+ await p.route('**/game.js',async route=>{
+  const r=await route.fetch();
+  await route.fulfill({contentType:'text/javascript',body:await r.text()+'\nwindow.test={s,R,save,renderer,get scene(){return scene()}};'});
+ });
+ await p.route('**/town.js',async route=>{
+  const r=await route.fetch();
+  await route.fulfill({contentType:'text/javascript',body:(await r.text()).replace('return {tick,project,pick};','return {tick,project,pick,rawScene:scene,companionCars:otherCars};')});
+ });
+ const go=k=>p.locator('button[data-go="'+k+'"]:visible').first().tap();
+ const shot=async name=>{if(out)await p.screenshot({path:out+'/'+name+'.png'})};
+ const fixture=async(road,d,yaw=0)=>p.evaluate(async ({road,d,yaw})=>{
+  const {ensureCar}=await import('./vehicle.js');
+  test.s.hours=10;test.s.crew=[0,1];test.s.riding=[0,1];
+  const t=test.s.trip=test.R.startTrip();
+  Object.assign(t,{mode:'drive',street:road,d,lane:1.75,dir:1,parkYaw:null,car:null,speed:0,grace:1000});
+  ensureCar(t);t.car.yaw=yaw;test.R.setRoute(t,(await import('./city.js')).byId.marina);
+  test.scene.tick(0);
+ },{road,d,yaw});
+ try{
+  await p.goto(base);await p.waitForFunction(()=>window.test);
+  await shot('recovery-house');
+  await fixture('coast',45);
+  const niaCar=await p.evaluate(()=>test.scene.companionCars[0].position.toArray());
+  await p.evaluate(()=>{test.s.crew=[];test.s.riding=[]});
+  await p.keyboard.down('w');
+  await p.waitForFunction(()=>test.s.trip.d>47);
+  await p.keyboard.up('w');
+  assert.deepEqual(await p.evaluate(()=>test.scene.companionCars[0].position.toArray()),niaCar,'Nia does not follow the moving car');
+  await p.evaluate(()=>{test.s.crew=[0];test.s.riding=[0];test.save()});
+  await p.reload();await p.waitForFunction(()=>window.test);
+  assert.deepEqual(await p.evaluate(()=>test.scene.companionCars[0].position.toArray()),niaCar,'Her own car stays home after inviting her as a passenger and reloading');
+  await fixture('garden',45,-Math.PI/2);
+  await p.keyboard.down('w');
+  await p.waitForFunction(()=>test.s.trip.car.x>83);
+  await p.keyboard.up('w');
+  const grass=await p.evaluate(()=>({...test.s.trip.car}));
+  await p.waitForTimeout(350);
+  assert.deepEqual(await p.evaluate(()=>test.s.trip.car),grass,'The car stops on grass without snapping onto the road');
+  await shot('recovery-open-ground');
+  await p.keyboard.down('s');
+  await p.waitForFunction(()=>test.s.trip.car.x<80);
+  await p.keyboard.up('s');
+  await fixture('palm',30);
+  await go('parkCar');
+  await p.waitForFunction(()=>test.s.trip.mode==='foot');
+  assert.ok(await p.evaluate(()=>test.R.clearFoot(test.s.trip,test.s.trip.x,test.s.trip.z)));
+  await go('car');await p.waitForSelector('#pedal:visible');
+  await fixture('palm',50,Math.PI/2);
+  await p.keyboard.down('w');
+  await p.waitForFunction(()=>document.querySelector('#toast').textContent.includes('Car freed')&&!document.querySelector('#toast').hidden);
+  await p.keyboard.up('w');
+  assert.ok(await p.evaluate(async()=>{const v=await import('./vehicle.js');return v.clearCar(test.s.trip.car,v.allObstacles(test.s.trip))}));
+  await p.evaluate(()=>{test.s.money=549;test.s.sack=[{id:'queen',weight:142}];test.s.trip.car.x=125;test.s.trip.car.z=-140;test.save()});
+  await p.reload();await p.waitForFunction(()=>window.test);
+  await p.waitForFunction(async()=>{const v=await import('./vehicle.js');return test.s.trip?.car&&v.clearCar(test.s.trip.car,v.allObstacles(test.s.trip))});
+  assert.equal(await p.evaluate(()=>test.s.money),549);
+  assert.deepEqual(await p.evaluate(()=>test.s.sack),[{id:'queen',weight:142}]);
+  await p.evaluate(()=>{test.s.trip.car.z+=25});
+  await go('freeCar');
+  assert.ok(await p.evaluate(async()=>{const v=await import('./vehicle.js');return v.clearCar(test.s.trip.car,v.allObstacles(test.s.trip))}));
+  assert.equal(await p.evaluate(()=>test.s.trip.speed),0);
+  await p.evaluate(()=>{test.s.trip.car.z+=25});
+  await p.keyboard.press('r');
+  assert.ok(await p.evaluate(async()=>{const v=await import('./vehicle.js');return v.clearCar(test.s.trip.car,v.allObstacles(test.s.trip))}),'R activates Free car');
+  await fixture('coast',57,0);
+  await p.waitForFunction(()=>test.scene.rawScene.environment?.image?.width>=1024);
+  const materials=await p.evaluate(()=>{
+   let mapped=0,normal=0;
+   test.scene.rawScene.traverse(o=>{if(o.material?.map?.image?.width)mapped++;if(o.material?.normalMap?.image?.width)normal++});
+   return {mapped,normal,gl:test.renderer.getContext().getError()};
+  });
+  assert.ok(materials.mapped>5&&materials.normal>3,JSON.stringify(materials));
+  assert.equal(materials.gl,0);
+  await shot('recovery-realistic-street');
+  await p.setViewportSize({width:844,height:390});await p.waitForTimeout(700);
+  const b=await p.locator('[data-go=freeCar]').boundingBox();assert.ok(b.x>=0&&b.y>=0&&b.x+b.width<=844&&b.y+b.height<=390);
+  await shot('recovery-phone');
+  assert.deepEqual(errors,[]);
+  console.log('PASS Nia stays parked, passenger invitation/reload, sidewalks and grass, reverse on grass, junction exit, reboarding, automatic barrier recovery, saved overlap repair, Free car/R, inventory, HDR reflections, PBR materials and landscape touch controls');
+ }catch(e){console.error(errors);await shot('recovery-error');throw e}
+ finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

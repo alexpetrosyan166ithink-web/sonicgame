@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {put,mesh,box,orb,rod,group,batch,sin,cos,PI} from './models.js';
+import {realisticBatch} from './visuals.js';
 
 
 function gull(scene){
@@ -62,7 +63,7 @@ function houseRoads(scene){
   rod(g,0x546679,[x,5.7,z],[x-2.4,5.7,z],.06);
   box(g,0xf7eed3,x-2.4,5.63,z,.77,.15,.28);
  }
- const surface=put(root,batch(g));surface.receiveShadow=true;
+ const surface=put(root,realisticBatch(g));
  return (_day,ground)=>{root.position.y=ground};
 }
 export function coast(scene){

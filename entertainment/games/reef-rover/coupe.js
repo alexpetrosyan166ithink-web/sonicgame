@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import {orb,box,mesh,rod,hoop,group,put,PI,TAU,cos,sin,batch,canvasTexture} from './models.js';
 import {human} from './house.js';
 import {companions} from './friends.js';
+import {realReflections} from './visuals.js';
 
 // A panoramic light probe. A bright sky, dark treeline and white buildings
 // produce distinct reflections on the curved glass and clear coat.
@@ -77,6 +78,7 @@ export function coupe(){
   transparent:true,opacity:.62,side:T.DoubleSide,depthWrite:false});
  const trim=new T.MeshStandardMaterial({color:0x0e161d,envMap:environment,metalness:.54,roughness:.27,side:T.DoubleSide});
  const silver=new T.MeshStandardMaterial({color:0xbac5d6,envMap:environment,metalness:.82,roughness:.19});
+ for(const material of [paint,glass,trim,silver])realReflections(material);
  const lamp=new T.MeshBasicMaterial({color:0xf0ffff}),led=new T.MeshBasicMaterial({color:0xff3420});
  const graphite=0x171c27,inside=0x292c31;
  const exterior=[
@@ -223,7 +225,9 @@ export function coupe(){
  // The friends' cars share the body geometry and light probe.
  const copy=f=>{
   const model=car.clone(),finish=paint.clone(),tires=[],axles=[];
+  model.userData.movingVehicle=true;
   finish.color.set(f.car);
+  realReflections(finish);
   const pilot=model.getObjectByName('pilot');
   const occupant=put(pilot.parent,human(f.shirt,f.hair,f.skin,'sit'),-.392,.42,.05);
   occupant.scale.setScalar(.518);occupant.rotation.y=PI;

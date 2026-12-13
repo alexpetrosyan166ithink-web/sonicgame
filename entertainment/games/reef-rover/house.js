@@ -6,6 +6,7 @@ import {fish} from './fish.js';
 import {coast,houseFinish} from './coast.js';
 import {houseParking,parkingBlocks,parkingDoor} from './parking.js';
 import {advanceHelpers} from './helpers.js';
+import {skyLighting,renderDaylight} from './visuals.js';
 
 export const rooms=[
  ['Kitchen','Hall','Dining room','Aquarium','Lounge','Workshop','Stairs up','Dock','Parking'],
@@ -517,6 +518,7 @@ export function floorPlan(floor){
 export function house(renderer,state,onStep=()=>{}){
  const scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,.1,100);
  const coastStep=coast(scene);
+ const lighting=skyLighting(scene,false);
  const parking=houseParking(scene,state);
  const sand=mesh(scene,new T.PlaneGeometry(40,25),new T.ShadowMaterial({opacity:.32}),0,-.76,0);
  sand.rotation.x=-PI/2;sand.receiveShadow=true;
@@ -677,6 +679,7 @@ export function house(renderer,state,onStep=()=>{}){
   // even when the camera follows the player below the upstairs floor.
   const ground=-level*floorHeight;
   coastStep(t,daylight,ground);
+  lighting(daylight);
   parking.root.position.y=ground;
   sand.position.y=ground-.76;
   flights.position.y=ground;
@@ -754,7 +757,7 @@ export function house(renderer,state,onStep=()=>{}){
   cam.position.lerp(new T.Vector3(-8.83,1.63,5.4),tankZoom);
   cam.lookAt(new T.Vector3(cx,cy,cz).lerp(new T.Vector3(-9,1.21,1.13),tankZoom));
   cam.updateProjectionMatrix();
-  renderer.render(scene,cam);
+  renderDaylight(renderer,scene,cam);
   return landed;
  }
  function pick(x,y){

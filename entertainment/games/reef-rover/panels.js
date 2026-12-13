@@ -220,9 +220,9 @@ export function panels(state,show){
    const f=companions[i],swim=s.swimming.includes(i),own=s.ownSubs.includes(i);
    return '<div class="tile"><div class="line"><h3>'+f.name+'</h3><small>'+f.paint+' sub · '+(swim?'Swimming':own?'Piloting':'Riding with you')+'</small></div>'+
     '<div class="actions">'+btn('own:'+i,own?'Ride with me':'Pilot own sub')+
-    (s.home?btn('ride:'+i,s.riding.includes(i)?'Take own car':'Ride in my car')+btn('invite:'+i,'Stay home'):btn('swim:'+i,swim?'Get back aboard':'Go swimming','primary'))+'</div></div>';
+    (s.home?btn('ride:'+i,s.riding.includes(i)?i===0?'Meet at the marina':'Take own car':'Ride in my car')+btn('invite:'+i,'Stay home'):btn('swim:'+i,swim?'Get back aboard':'Go swimming','primary'))+'</div></div>';
   }).join('');
-  show('Dive crew',list+'<p class="muted">Friends follow you when you dive or board. Use these controls to let each friend swim separately.</p>'+btn('close',s.home?'All set':'Back to the reef','primary'),'narrow');
+  show('Dive crew',list+'<p class="muted">'+(s.home?'Nia leaves her car at home. Invite her to ride with you, or meet her at the marina. ':'')+'Friends follow you when you dive or board. Use these controls to let each friend swim separately.</p>'+btn('close',s.home?'All set':'Back to the reef','primary'),'narrow');
  }
  function dialogue(chat,answer){
   const {who,opening,choices}=chat,npc=companions[who],selected=choices[answer];

@@ -8,7 +8,7 @@ const fixed={
 };
 const actions={home:'H',sound:'N',oceans:'M',paint:'G',pause:'P',shop:'O',index:'I',quests:'J',
  bag:'B',dive:'Q',play:'F',pack:'B',serve:'E',crew:'C',launch:'F',bbq:'C',
- camera:'V',horn:'H',limit:'L',lights:'J'};
+ camera:'V',horn:'H',limit:'L',lights:'J',freeCar:'R'};
 const roomKeys={Kitchen:'K',Hall:'L','Dining room':'T',Aquarium:'Q',Lounge:'R',Workshop:'U',
  'Stairs up':'X',Dock:'C',Parking:'F',Bedroom:'R','Upper hall':'L',Library:'Y','Music room':'T',
  'Upstairs kitchen':'U',Sunroom:'Q','Stairs down':'X','Nia’s room':'C','Kai’s room':'K'};

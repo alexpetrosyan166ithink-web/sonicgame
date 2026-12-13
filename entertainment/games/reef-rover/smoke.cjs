@@ -106,6 +106,15 @@ const base=process.env.REEF_URL||'http://127.0.0.1:8203/entertainment/games/reef
   await p.evaluate(()=>{test.s.pos.x=3;test.s.pos.y=5.2;test.sea.tick(0,0,0)});
   await wait(()=>test.sea.sights.some(x=>x.s.id==='queen'));
   const touchSpecies=async id=>{
+   // A camera move can shift projected fish positions between frames.
+   // Wait for a stable, unobstructed target before the real touch event.
+   await p.waitForFunction(id=>{
+    const f=test.sea.sights.find(v=>v.s.id===id);if(!f)return false;
+    const previous=window.fishTouchTarget;
+    const stable=previous?.id===id&&Math.hypot(previous.x-f.cx,previous.y-f.cy)<4;
+    window.fishTouchTarget={id,x:f.cx,y:f.cy,frames:stable?previous.frames+1:0};
+    return window.fishTouchTarget.frames>=3&&test.sea.pick(f.cx,f.cy)?.s.id===id;
+   },id);
    let [x,y]=await p.evaluate(id=>{let f=test.sea.sights.find(v=>v.s.id===id);return [f.cx,f.cy]},id);
    await p.touchscreen.tap(x,y);
    try{await p.waitForSelector('.photo',{timeout:11000})}

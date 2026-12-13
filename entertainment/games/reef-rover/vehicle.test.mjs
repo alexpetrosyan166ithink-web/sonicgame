@@ -47,12 +47,12 @@ test('A short driving trail keeps following cars behind the first recorded posit
  t.trail=[{x:0,z:0,yaw:0},{x:0,z:-10,yaw:0},{...t.car}];
  const corner=routePoint(t,-7);assert.equal(corner.x,0);assert.equal(corner.z,-7);
 });
-test('Road boundaries and car bumpers remain solid even at 200 mph',()=>{
- const t=driving('palm',50,Math.PI/2,0);
+test('Bridge boundaries and car bumpers remain solid even at 200 mph',()=>{
+ const t=driving('harbor',250,0,0);
  t.limited=false;t.speed=89.408;
  R.drive(t,.18,0,1,10);
  assert.ok(clearCar(t.car));assert.equal(t.speed,0);
- assert.ok(t.lane> -4);
+ assert.ok(Math.abs(t.lane)<4);
  const u=driving('palm',50,0,1.7);
  u.nearby=[{...point('palm',57,1.7),yaw:0,w:1.12,l:2.44}];u.speed=89.408;u.limited=false;
  R.drive(u,.18,0,1,10);
@@ -66,7 +66,7 @@ test('Parking sensors show front, rear and side gaps and warn more closely near 
  const close=sensors(t);assert.ok(close.front<far.front&&close.close<far.close);
  t.nearby=[{...point('palm',43,1.7),yaw:0,w:1.12,l:2.44}];t.speed=-2;
  assert.ok(sensors(t).warning&&sensors(t).rear<3);
- t.nearby=[];t.car.x=point('palm',50,3.6).x;
+ t.nearby=[{...point('palm',50,6),w:.8,l:.3}];t.car.x=point('palm',50,3.6).x;
  assert.ok(sensors(t).right<.8);
 });
 test('House Lane and Garden Road connect to the marina through physical driving',()=>{

@@ -24,6 +24,9 @@ let storage;
 try{storage=localStorage}catch{}
 const saves=profiles(storage);
 const hud=$('hud'),overlay=$('overlay'),canvas=$('sea'),pad=$('pad'),s=saves.s,p=s.pos;
+// Reopening starts at home. A refresh (including Safari's rotation recovery)
+// continues the current session without discarding the saved location.
+if(performance.getEntriesByType('navigation')[0]?.type!=='reload')P.startAtHouse(s);
 const shortcuts=keyboard(hud,overlay);
 labelHUD(hud);
 let renderer;
@@ -150,7 +153,9 @@ function help(){
  '<p>Start in the lounge. Tap a room to visit, or steer with the joystick, WASD or arrows.</p>'+
  '<p>Walk through the aquarium to the left balcony for the stairs. Press E or tap Go upstairs. Tap a couch to sit. Walk to stand up.</p>'+
  '<p>Choose Go to car, then Sit in car. Your driveway joins the roads around the house. Use the city map to find the marina, stores or the new House Road Loop.</p>'+
- '<p>Choose a destination on City map (M). Hold W or Drive to accelerate, A / D or the Left / Right buttons to steer, and S or Reverse to back up. Slow down before a turn. GPS gives directions while you choose the turns. Press E to park when stopped near a building.</p>'+
+ '<p>Drive across sidewalks and open grass as well as roads. Buildings, trees, fences and water still block the car. Nia keeps her car parked at home; invite her as a passenger if you want her to ride with you.</p>'+
+ '<p>Choose a destination on City map (M). Hold W or Drive to accelerate, A / D or the Left / Right buttons to steer, and S or Reverse to back up. Slow down before a turn. GPS gives directions while you choose the turns.</p>'+
+ '<p>Reverse works after sunset and takes priority over Drive. Press E to stop, pull over and get out, including at junctions. If the car is wedged, hold a pedal for a moment or choose Free car (R) to move to clear road space. Your progress and GPS are kept.</p>'+
  '<p>Hold B or Space to brake, H to honk, J for lights, L for the speed limiter and V for the camera. Parking sensors beep faster near obstacles. Stop at red lights and wait one second at STOP signs. Police can arrest you and take you to the station for a short stay. Your money, fish and gear are kept. Harbor Drive leads to the 200 mph mountain road.</p>'+
  '<p>Choose Groceries, park, then Enter store. Tap a shelf or open All groceries. Take a snack from Bag → Food or cook at home in the kitchen.</p>'+
  '<p>Invite Nia and Kai from the lounge. In Crew, choose who will ride with you and who will pilot their own sub. At sea, each friend can get out and swim.</p>'+
@@ -393,7 +398,11 @@ function onRoad(name,value){
   const parked=R.parkCar(t);
   if(parked){resetPad();save()}return;
  }
- if(name==='slowPark'){toast(t.police?'Pull over for the police.':'Stop beside a building, clear of the junction.');return}
+ if(name==='freeCar'){
+  if(R.recoverCar(t)){resetPad();toast('Car freed · Ready to drive.');save()}
+  return;
+ }
+ if(name==='slowPark'){resetPad();t.speed=0;toast('Stopped · The officer is approaching.');return}
  if(name==='marketGPS'&&s.hours<19){
   R.shopStop(t);save();return;
  }
@@ -446,6 +455,7 @@ function tripTick(dt,mx,my){
  if(!event)return;
  resetPad();
  if(event==='sail')setSail();
+ else if(event==='recovered'){toast('Car freed · You can keep driving.');save()}
  else if(event==='shopDoor'&&R.nearMarket(s.trip)&&s.hours<19)enterMarket();
  else if(event==='venue'&&s.hours<19)visitCity();
  else if(event==='house'&&R.nearHouse(s.trip))enterHouse();
@@ -779,6 +789,10 @@ function suspend(){
  resetPad();save();for(let a of Object.values(soundFiles))a.pause();prev=performance.now();
 }
 addEventListener('blur',suspend);addEventListener('pagehide',suspend);
+addEventListener('pageshow',event=>{
+ if(!event.persisted)return;
+ P.startAtHouse(s);resetPad();home.restore();close();scene().tick(0);updateHud();save();
+});
 document.addEventListener('visibilitychange',suspend);
 let viewWidth=innerWidth,resizeTimer;
 const safariTouch=matchMedia('(pointer:coarse)').matches&&/AppleWebKit/.test(navigator.userAgent)&&!/Chrome|Chromium|Edg|OPR/.test(navigator.userAgent);

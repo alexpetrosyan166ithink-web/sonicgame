@@ -11,16 +11,20 @@ import {point,currentRoad,routePoint,placeAt,clamp} from './city.js';
 import {district} from './district.js';
 import {followCar} from './drivers.js';
 import {nearShelf,sections} from './groceries.js';
+import {skyLighting,renderDaylight} from './visuals.js';
+import {setDriveScenery} from './city-ground.js';
 
 export function town(renderer,s,footstep){
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(53,1,.11,305);
  const sky=put(scene,new T.HemisphereLight(0xe5f5ff,0xffc69c,1.72));
  const sun=put(scene,new T.DirectionalLight(0xffeed3,2.17));
  scene.add(sun.target);
- sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+ sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.radius=2;
  Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:.1,far:72});
  sun.shadow.camera.updateProjectionMatrix();sun.shadow.bias=-.00026;sun.shadow.normalBias=.027;
  const street=neighborhood(scene);
+ const lighting=skyLighting(scene);
+ const scenery=[...scene.children];
  const car=put(scene,coupe()),avatar=put(scene,human(0xffaa19,0x513125,0xe39a67));
  avatar.scale.setScalar(.77);
  const otherCars=companions.map((_,i)=>put(scene,car.neighbor(i)));
@@ -30,7 +34,9 @@ export function town(renderer,s,footstep){
  });
  const headlamps=put(car,new T.SpotLight(0xfff6d8,0,28,.48,.72,1.35),0,.74,-2.41);
  headlamps.target=group(car,0,0,-9);
+ const existing=new Set(scene.children);
  const activity=district(scene,car);
+ setDriveScenery([...scenery,...scene.children.filter(o=>!existing.has(o))]);
  const officer=put(scene,human(0x1e3656,0x282c32,0xba8a68));officer.scale.setScalar(.78);
  const marker=new T.Vector3();
  let t=0,orientation,previous;
@@ -53,6 +59,7 @@ export function town(renderer,s,footstep){
   }
   const driving=trip.mode==='drive',pier=atPier(trip);
   if(!trip.escorts)trip.escorts=companions.map((_,i)=>{
+   if(i===0)return {mode:'foot',street:'coast',d:-5.86,lane:-5.88,dir:1,parkYaw:-PI/2,speed:0};
    if(driving&&!atHouse(trip)){
     const car=routePoint(trip,-7*(i+1)),r=nearest(car.x,car.z,currentRoad(trip),car.yaw);
     return {mode:'drive',street:r.road,d:r.d,lane:r.lane,dir:trip.dir||1,car,speed:0,trail:[]};
@@ -69,6 +76,13 @@ export function town(renderer,s,footstep){
   car.rotation.set(pose.pitch||0,orientation,0,'YXZ');
   car.drive(dt,trip.speed,trip.steer,driving,day<.5||trip.lights,s.crew.filter(i=>s.riding.includes(i)));
   otherCars.forEach((model,i)=>{
+   if(i===0){
+    const p=point('coast',-5.86,-5.88);
+    model.visible=Math.hypot(p.x-x,p.z-z)<120;
+    model.position.set(p.x,(p.y||0)+.071,p.z);model.rotation.set(0,-PI/2,0);
+    model.roll(dt,0,false,0);trip.escorts[i].speed=0;
+    return;
+   }
    const joins=s.hours<19&&!(s.crew.includes(i)&&s.riding.includes(i));
    model.visible=joins||atHouse(trip);if(!model.visible)return;
    const behind=trip.police?14:7;
@@ -110,8 +124,9 @@ export function town(renderer,s,footstep){
   if(driving)trip.sensor=sensors(trip);
   officer.visible=trip.mode==='custody';
   if(officer.visible){officer.position.copy(frame(trip,trip.x-.9,trip.z+1.2,.075));officer.rotation.y=PI}
-  sky.intensity=.63+day*.94;
-  sky.color.set(0x92aeff).lerp(new T.Color(0xe6f7ff),day);sun.intensity=.36+day*1.97;
+  lighting(day);
+  sky.intensity=.23+day*.5;
+  sky.color.set(0x92aeff).lerp(new T.Color(0xe6f7ff),day);sun.intensity=.23+day*2.65;
   sun.position.set(x+11,h+21,z+8);sun.target.position.set(x,h,z);
   cam.aspect=innerWidth/innerHeight;
   if(driving){
@@ -138,7 +153,7 @@ export function town(renderer,s,footstep){
    cam.position.copy(frame(trip,base+center+(atHouse(trip)?10.58:7.82),7.17,atHouse(trip)?6.44:4.26));
    cam.lookAt(frame(trip,base+center,1,1.45));cam.fov=56;
   }
-  cam.updateProjectionMatrix();renderer.render(scene,cam);
+  cam.updateProjectionMatrix();renderDaylight(renderer,scene,cam);
   return event;
  }
  function project(which){
@@ -166,7 +181,7 @@ export function roadActions(t,night){
   return ['browse',shelf<0?'All groceries':sections[shelf],'exitShop','Leave store'];
  }
  if(t.mode==='custody')return ['boarding','At the police station'];
- if(t.mode==='drive')return [canPark(t)?'parkCar':'slowPark',canPark(t)?'Park / Get out':t.police?'Pull over':Math.abs(t.speed)<4?'Clear the junction':'Slow down to park'];
+ if(t.mode==='drive')return [canPark(t)?'parkCar':'slowPark',canPark(t)?Math.abs(t.speed)>4?'Stop & get out':'Park / Get out':'Pull over'];
  if(t.mode==='board')return ['boarding','Boarding…'];
  if(t.police)return ['boarding','Traffic stop…'];
  if(t.walk)return ['cancelWalk','Walking…'];

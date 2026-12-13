@@ -1,5 +1,5 @@
-import {byId,clamp,coastBend,currentRoad,curve,destinations,junctions,legSign,limit,nextTurn,placeAt,routeTo,streets,traffic} from './city.js';
-import {ensureCar,moveCar,sensors} from './vehicle.js';
+import {byId,clamp,coastBend,currentRoad,curve,destinations,point,legSign,limit,nextTurn,placeAt,routeTo,streets,traffic} from './city.js';
+import {ensureCar,moveCar,sensors,relocateCar,safeRoadPose,clearCar,allObstacles} from './vehicle.js';
 export {clamp};
 export const length=132,market=59,subX=21.62;
 export const roadX=coastBend;
@@ -38,7 +38,7 @@ export function setRoute(t,dest){
 }
 function park(t,d){
  t.mode='foot';t.d=d;t.speed=0;t.steer=0;t.walk=null;
- t.car=null;t.trail=[];t.nearby=[];t.sensor=null;t.wheel=0;t.escorts=null;
+ t.car=null;t.trail=[];t.nearby=[];t.sensor=null;t.wheel=0;t.escorts=null;t.stuckFor=0;t.overlapTime=0;
  t.parked=placeAt(t)?.id||'pin';
  if(atHouse(t)||atPier(t))t.dir=atPier(t)?-1:1;
  if(atHouse(t))t.lane=-5.88;
@@ -47,15 +47,29 @@ function park(t,d){
  t.destination=null;t.route=null;t.leg=0;t.camera=0;
 }
 export function canPark(t){
- return t.mode==='drive'&&Math.abs(t.speed)<4&&!t.police&&!junctions.some(j=>Math.abs(j.at[currentRoad(t)]-t.d)<10);
+ return t.mode==='drive'&&!t.police;
 }
 export function parkCar(t){
  if(!canPark(t))return false;
  const venue=destinations.find(p=>p.road===currentRoad(t)&&Math.abs(p.d-t.d)<9);
- t.lane=venue?.id==='house'?-5.88:venue?.id==='marina'?1.52:-3.45;
- park(t,venue?.d??t.d);
+ let spot;
+ if(venue){
+  const lane=venue.id==='house'?-5.88:venue.id==='marina'?1.52:-3.45;
+  const p=point(venue.road,venue.d,lane);
+  p.yaw=venue.id==='house'?-Math.PI/2:p.yaw+(t.dir<0?Math.PI:0);
+  if(clearCar(p,allObstacles(t)))spot={road:venue.road,d:venue.d,lane,dir:t.dir};
+ }
+ spot??=safeRoadPose(t,true);
+ if(!spot)return false;
+ t.street=spot.road;t.lane=spot.lane;t.dir=spot.dir;
+ park(t,spot.d);
  if(atHouse(t)||atPier(t))t.returning=!atPier(t);
  return atHouse(t)?'house':atPier(t)?'marina':atMarket(t)?'market':'city';
+}
+export function recoverCar(t){
+ if(t.mode!=='drive'||!relocateCar(t))return false;
+ if(t.destination)setRoute(t,t.destination);
+ return true;
 }
 export function detain(t){
  t.street='civic';t.lane=-3.45;t.dir=1;
@@ -101,14 +115,17 @@ export function drive(t,dt,steer,gas,hours,brake=false){
  // Strong steering naturally slows the car for a corner. Straight roads
  // retain the full selected speed, including the 200 mph ridge road.
  const corner=Math.abs(steer)>.22?7.1/Math.abs(steer):Infinity;
- const goal=t.destination,arrival=goal?.road===road&&Math.abs(goal.d-t.d)<12&&!t.police;
+ const goal=t.destination,arrival=goal?.road===road&&Math.abs(goal.d-t.d)<12&&Math.abs(t.lane)<4.8&&!t.police;
  const desired=brake?0:gas>0?gas*Math.min(top*.44704,corner,arrival?4:Infinity):gas*6;
  if(!desired||t.speed*desired<0)t.speed=0;
  if(desired)t.speed+=clamp(desired-t.speed,-dt*38,dt*14);
  // Match the posted city limit on re-entry when the limiter is on.
  if(t.limited!==false)t.speed=Math.min(t.speed,top*.44704);
  t.bump=Math.max(0,(t.bump||0)-dt);
- moveCar(t,dt,steer);
+ const moved=moveCar(t,dt,steer);
+ t.stuckFor=gas&&!brake&&moved<.002?(t.stuckFor||0)+dt:0;
+ t.overlapTime=clearCar(t.car,allObstacles(t))?0:(t.overlapTime||0)+dt;
+ if((t.stuckFor>2.2||t.overlapTime>1.3)&&recoverCar(t))return 'recovered';
  traffic(t,dt,currentRoad(t)===road?previous:t.d,t.speed);
  t.sensor=sensors(t);
  t.navTick=(t.navTick||0)-dt;

@@ -2,11 +2,13 @@ import * as T from './vendor/three.module.min.js';
 import {box,rod,mesh,put,group,canvasTexture,batch,PI,TAU,sin,cos} from './models.js';
 import {streets,point,busStops,junctions,destinations,routePoint,signal,clamp,upcoming,hazards} from './city.js';
 import {driver,driveNPC} from './drivers.js';
+import {sweptClear} from './vehicle.js';
+import {realisticBatch} from './visuals.js';
 
 const white=0xfff6de,navy=0x123449,metal=0x435664,glass=0x266788,slate=0x525f6b,red=0xdc3632;
-const leaf=new T.IcosahedronGeometry(1,0);
+const leaf=new T.IcosahedronGeometry(1,1);
 function build(parent,g){
- const model=put(parent,batch(g));model.castShadow=model.receiveShadow=true;return model;
+ return put(parent,realisticBatch(g));
 }
 function sign(parent,text,x,y,z,width,height,color='#064b5d',yaw=0){
  const map=canvasTexture(512,128,(c,w,h)=>{
@@ -18,7 +20,10 @@ function sign(parent,text,x,y,z,width,height,color='#064b5d',yaw=0){
 }
 function tree(g,x,z,size=1){
  rod(g,0x795331,[x,0,z],[x,2.45*size,z],.16,.1,7);
- for(let i=0;i<3;i++)mesh(g,leaf,[0x318652,0x4fa653,0x82be45][i],x+.36*sin(i*8),size*(2.5+.68*i),z+.4*cos(i*4)).scale.setScalar(size*(1.57-i*.22));
+ for(let i=0;i<3;i++)for(let j=0;j<4;j++){
+  const a=j*1.57+i*.7;
+  mesh(g,leaf,[0x3a6540,0x507a43,0x6c8b4e][i],x+size*.7*cos(a),size*(2.4+.7*i+.17*sin(j*7)),z+size*.7*sin(a)).scale.set(size*(1.07-i*.12),size*.95,size*(1.03-i*.12));
+ }
 }
 function roadFrame(scene,road,d,side=0,reverse=false){
  const p=point(road,d,side),root=group(scene,p.x,p.y||0,p.z);
@@ -242,6 +247,7 @@ function intersection(scene,j){
 }
 function vehicle(type,color){
  const root=new T.Group(),g=new T.Group();
+ root.userData.movingVehicle=true;
  const bus=type==='bus',train=type==='train',police=type==='police',len=train?12:bus?7.6:4.05;
  const w=bus||train?2.45:1.89,h=bus||train?3.04:1.54;
  box(g,color,0,h*.39,0,w,h*.52,len);
@@ -287,14 +293,17 @@ function transit(scene){
  build(scene,g);
  const train=Array.from({length:4},(_,i)=>put(scene,vehicle('train',i%2?0x0989a5:0xf5c14a)));
  const buses=['palm','civic'].map((road,i)=>({road,obj:put(scene,vehicle('bus',i?0xffad1a:0x159c8f)),stops:busStops.filter(b=>b[0]===road).map(a=>a[1]).sort((a,b)=>a-b)}));
- const animate=time=>{
+ const animate=(time,dt,others)=>{
   const u=(time+4)%34,at=u<15?-68+186*(1-(1-u/15)**2):u<21?118:118+170*((u-21)/13)**2;
   train.forEach((train,i)=>train.position.set(-164,5.213,-at-i*12.25));
   for(const [i,b] of buses.entries()){
-   const p=(time+i*11)%42,k=Math.floor(p/10.5),v=clamp((p%10.5-3)/7.5,0,1);
+   const tick=(b.time??i*11)+dt,p=tick%42,k=Math.floor(p/10.5),v=clamp((p%10.5-3)/7.5,0,1);
    const seq=[0,1,2,1,0],start=b.stops[seq[k]],end=b.stops[seq[k+1]],dir=Math.sign(end-start);
    const d=start+(end-start)*v*v*(3-2*v);
-   b.obj.position.set(-streets[b.road].at+dir*3.5,.032,-d);b.obj.rotation.y=dir>0?0:PI;
+   const next={x:-streets[b.road].at+dir*3.5,z:-d,yaw:dir>0?0:PI,w:1.25,l:3.85};
+   if(b.pose&&!sweptClear(b.pose,next,others))continue;
+   b.time=tick;b.pose=next;
+   b.obj.position.set(next.x,.032,next.z);b.obj.rotation.y=next.yaw;
   }
  };
  animate.cars=()=>buses.map(b=>({x:b.obj.position.x,z:b.obj.position.z,yaw:b.obj.rotation.y,w:1.25,l:3.85,id:'bus'}));
@@ -323,10 +332,12 @@ export function district(scene,car){
  const firetruck=put(scene,vehicle('bus',0xd7372c),-78.2,.02,-86);
  firetruck.scale.setScalar(.82);
  return (t,time,dt,player)=>{
-  lights.forEach(fn=>fn(t.clock||0));moveTransit(time);
+  lights.forEach(fn=>fn(t.clock||0));
   const positions=drivers.map(a=>({...routePoint(a),w:1.12,l:2.44}));
+  const companions=(t.nearby||[]).filter(o=>o.id==='friend');
+  moveTransit(time,dt,[player,...positions,...companions]);
   for(const a of drivers){
-   const p=driveNPC(a,dt,t.clock||0,[player,...positions.filter((_,i)=>drivers[i]!==a),...moveTransit.cars()]);
+   const p=driveNPC(a,dt,t.clock||0,[player,...positions.filter((_,i)=>drivers[i]!==a),...moveTransit.cars(),...companions]);
    a.obj.position.set(p.x,.055,p.z);a.obj.rotation.y=p.yaw;a.obj.visible=Math.hypot(p.x-player.x,p.z-player.z)<120;
    a.obj.roll(dt,a.speed,true,p.steer);
   }

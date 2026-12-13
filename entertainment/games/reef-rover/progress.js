@@ -63,6 +63,11 @@ export function load(storage){
 }
 export const capacity=s=>s.gear.sack?24:8;
 export const maxAir=s=>s.gear.tank?90:s.gear.steel?75:60;
+export function startAtHouse(s){
+ Object.assign(s,{home:true,floor:0,room:'Lounge',trip:null,stairs:null,seated:false,grilling:null,swimming:[],air:maxAir(s)});
+ delete s.hx;delete s.hz;
+ s.pos.diving=false;s.pos.piloting=false;
+}
 export const rodLevel=s=>rods.findLastIndex(([id])=>s.gear[id]);
 export const reach=s=>rods[rodLevel(s)]?.[2]??0;
 export const paths=[rods.map(([id])=>id),['air','steel','tank']];

@@ -260,6 +260,7 @@ p{line-height:1.4}
 #traffic[data-rule="amber"]{background:#9a4e04}
 #carTools{position:absolute;right:var(--edge);top:calc(var(--tp) + 4em);display:grid;gap:.68em;grid-template-columns:repeat(2,1fr)}
 #carTools button{position:relative;padding:.68em .89em;font-size:.88em;min-height:36px}
+#carTools [data-go="freeCar"]{grid-column:1 / 3;border-color:#a5ffe2;color:#bdffe7}
 #brake{position:absolute;bottom:var(--bt);right:calc(var(--edge) + 8.08em);width:5.1em;height:5.1em;background:linear-gradient(#ff855e,#d62934);border-radius:50%;touch-action:none}
 #brake.held{background:#a21c25;scale:.93}
 #steering{position:absolute;left:var(--edge);bottom:calc(var(--bt) + 1.3em);display:grid;grid-template-columns:repeat(2,1fr);gap:.6em;width:13.2em}

@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import {box,mesh,put,hoop,group,orb,rod,canvasTexture,PI,TAU,cos,sin,batch,submarine} from './models.js';
 import {length,roadX,slope,subX,market} from './road.js';
 import {waterMaterial} from './water.js';
+import {realisticBatch,surfaceMaterial} from './visuals.js';
 
 function skyWater(scene,day,time){
  const sky=mesh(scene,new T.SphereGeometry(220,42,22),new T.ShaderMaterial({
@@ -30,40 +31,20 @@ function skyWater(scene,day,time){
    #include <colorspace_fragment>
   }`
  }));
- sky.frustumCulled=false;
+ sky.frustumCulled=false;sky.name='streetSky';
  const water=mesh(scene,new T.PlaneGeometry(180,380,90,190),waterMaterial(day,time),102,-.79,-66);
  water.rotation.x=-PI/2;
  const bay=put(scene,water.clone(),-865,-.79,-102);bay.scale.x=7.65;
 }
 
-function asphalt(){
- const tex=canvasTexture(768,768,(c,w,h)=>{
-  const pixels=c.createImageData(w,h),p=pixels.data;
-  for(let i=0;i<w*h;i++){
-   const x=i%w;
-   const tire=12*Math.exp(-(((x%192)-96)**2)/1600);
-   const v=102+Math.random()*26-tire+5*sin(x*.061);
-   p[4*i]=v-8;p[4*i+1]=v;p[4*i+2]=v+5;p[4*i+3]=255;
-  }
-  c.putImageData(pixels,0,0);
-  c.fillStyle='#e7e4d5';for(const x of [29,w-41])c.fillRect(x,0,12,h);
-  c.fillStyle='#ffcd55';
-  for(let i=0;i<2;i++)c.fillRect(w/2-6,46+i*384,12,221);
-  for(let i=0;i<2400;i++){
-   c.fillStyle=i%2?'#ffffff22':'#13161d38';
-   c.fillRect(Math.random()*w,Math.random()*h,Math.random()*3,Math.random()*4);
-  }
- });
- tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=4;return tex;
-}
 
-function ribbon(scene,left,right,y,material){
+function ribbon(scene,left,right,y,material,marking=false,dashed=false){
  const p=[],uv=[],ix=[];
  for(let d=-21;d<=length+21;d++){
   const n=p.length/3,x=roadX(d);
   p.push(x+left,y,-d,x+right,y,-d);
-  uv.push(0,d/11,1,d/11);
-  if(n)ix.push(n-2,n-1,n,n,n-1,n+1);
+  uv.push((x+left)/4,-d/4,(x+right)/4,-d/4);
+  if(n&&(!marking||![30,102,-12].some(j=>Math.abs(d-j)<6))&&(!dashed||(d%7+7)%7<4))ix.push(n-2,n-1,n,n,n-1,n+1);
  }
  const geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.Float32BufferAttribute(p,3));
@@ -133,7 +114,7 @@ function cottage(i){
   box(g,white,sign*(w-.01),h+1.077,0,.17,1.437,1.168);
   box(g,glass,sign*(w+.105),h+1.114,0,.083,1.127,.968);
  }
- const o=batch(g);o.castShadow=o.receiveShadow=true;return o;
+ return realisticBatch(g);
 }
 
 function palm(){
@@ -199,9 +180,11 @@ function harbor(scene){
 export function neighborhood(scene){
  const day={value:1},time={value:0};
  skyWater(scene,day,time);
- ribbon(scene,-5,5,0,new T.MeshStandardMaterial({map:asphalt(),roughness:.94}));
- ribbon(scene,-8.1,-5,.012,new T.MeshLambertMaterial({color:0xd2c3ac}));
- ribbon(scene,5,9.32,.012,new T.MeshLambertMaterial({color:0xe0d1b7}));
+ ribbon(scene,-5,5,0,surfaceMaterial('asphalt'));
+ for(const side of [-1,1])ribbon(scene,side*4.65-.055,side*4.65+.055,.02,new T.MeshStandardMaterial({color:0xe8e4cf,roughness:.72}),true);
+ ribbon(scene,-.06,.06,.021,new T.MeshStandardMaterial({color:0xe3b651,roughness:.8}),true,true);
+ ribbon(scene,-8.1,-5,.012,surfaceMaterial('concrete'));
+ ribbon(scene,5,9.32,.012,surfaceMaterial('concrete'));
  box(scene,0x87ae65,-106,-.312,-66,208,.46,376).receiveShadow=true;
  // Dry residential land links the house streets to the east city loop.
  // The sea begins beyond Harbor Drive and remains around the marina.
@@ -313,13 +296,13 @@ export function neighborhood(scene){
  }
  const o=put(scene,batch(rails));o.castShadow=o.receiveShadow=true;
  const fleet=harbor(scene);
- const haze=new T.Color(0xaeddf6);
+ const haze=new T.Color(0xb8c8d0);
  scene.fog=new T.FogExp2(haze,.0153);
  return (t,sun,paint,bridge=false)=>{
   time.value=t;day.value=sun;
   windows.visible=sun<.43;
   scene.fog.color.set(0x0a1c44).lerp(haze,sun);
-  scene.fog.density=bridge?.008:.013;
+  scene.fog.density=bridge?.0045:.0065;
   fleet[0].userData.yellow.color.set(paint);
   for(const [i,boat] of fleet.entries()){
    boat.position.y=.285+.097*sin(t*1.33+i*2);

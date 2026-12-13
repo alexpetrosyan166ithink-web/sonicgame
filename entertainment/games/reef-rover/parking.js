@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {box,mesh,put,group,batch,canvasTexture,PI} from './models.js';
 import {coupe} from './coupe.js';
+import {realisticBatch} from './visuals.js';
 
 export const bays=[{name:'Alex',x:-22.4},{name:'Nia',x:-18.9},{name:'Kai',x:-15.4}];
 export const parkingDoor=[-24,-.8];
@@ -23,7 +24,7 @@ export function houseParking(scene,state){
  for(const z of [-4.9,4.98])box(pavement,0xdbcfb5,-19.85,-.02,z,12.4,.23,.18);
  box(pavement,0x414d5a,-34,-.19,2.95,17,.26,4.05);
  for(let x=-40;x<-26;x+=2.6)box(pavement,0xeedbad,x,-.052,2.95,1.48,.022,.09);
- const ground=put(root,batch(pavement));ground.receiveShadow=true;
+ put(root,realisticBatch(pavement));
  const player=put(root,coupe(),bays[0].x,.031,-.7);
  player.drive(0,0,0,false,false,[]);
  const cars=[player,...bays.slice(1).map((slot,i)=>{

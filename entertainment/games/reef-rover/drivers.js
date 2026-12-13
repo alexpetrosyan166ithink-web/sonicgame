@@ -1,5 +1,5 @@
 import {routePoint,routeTo,legSign,upcoming,clamp} from './city.js';
-import {moveCar,ensureCar,nearest,angle} from './vehicle.js';
+import {moveCar,ensureCar,nearest,angle,sweptClear} from './vehicle.js';
 const circuits=[
  [['coast',30,102],['harbor',0,72],['palm',102,30],['bay',72,0]],
  [['palm',30,174],['lake',72,144],['civic',174,30],['bay',144,72]],
@@ -19,7 +19,7 @@ function frame(a){
  return routePoint(a);
 }
 export function driveNPC(a,dt,clock,others=[]){
- const prev=frame(a);a.clock=clock;
+ const prev=frame(a),oldD=a.d,oldK=a.k;a.clock=clock;
  const info=upcoming(a),stop=info&&info.gap<2.6&&
   (info.color==='red'||info.color==='amber'||info.color==='stop'&&a.pause<1);
  const blocked=others.some(o=>{
@@ -37,7 +37,9 @@ export function driveNPC(a,dt,clock,others=[]){
   const extra=Math.abs(a.d-leg.to);a.k=(a.k+1)%a.path.length;
   const next=a.path[a.k];a.d=next.from+legSign(next)*extra;
  }
- const p=frame(a),delta=Math.atan2(Math.sin(p.yaw-prev.yaw),Math.cos(p.yaw-prev.yaw));
+ let p=frame(a);
+ if(!sweptClear(prev,p,others)){a.d=oldD;a.k=oldK;a.speed=0;p=frame(a)}
+ const delta=Math.atan2(Math.sin(p.yaw-prev.yaw),Math.cos(p.yaw-prev.yaw));
  return {...p,steer:a.speed>0?clamp(delta/Math.max(.01,dt*a.speed)*2.77,-.6,.6):0};
 }
 export function followCar(a,trip,dt,gap,others){

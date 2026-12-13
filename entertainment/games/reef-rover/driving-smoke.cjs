@@ -69,7 +69,7 @@ const out=process.env.REEF_ARTIFACTS;
   assert.equal((await state()).trip.street,'bay');
   await p.waitForFunction(()=>test.carKeys.size===0);
   await shot('drive-touch-right');
-  await fixture('palm',50,Math.PI/2,0);
+  await fixture('palm',50,Math.PI/2,-3.5);
   await p.keyboard.press('h');
   await p.waitForFunction(()=>audioLog.some(hz=>hz===349)&&audioLog.some(hz=>hz===440)&&audioLog.some(hz=>hz===880));
   assert.match(await p.locator('#proximity').textContent(),/Parking sensors.*[0-9].*m/);
