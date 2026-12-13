@@ -3,14 +3,15 @@ import { clamp, roadPoint, distance, atlas, stations } from './plan.js'
 import { $, map, hud } from './hud.js'
 import { createView } from './render.js'
 import { switchMode, attack } from './action.js'
+import {buy,items,businessAt} from './business.js'
 
 const saveKey = 'palmline-v1'
 let progress = {}
 try { progress = JSON.parse(localStorage.getItem(saveKey)) || {} } catch {}
 const state = newGame(progress)
 const el = $('#view'), keys = new Set()
-let view, paused = false, pointer, orbit = 0, stickX = 0, stickY = 0, muted = false
-let audio, voices, footstep, impact, shotSound, lastStep = 0, lastHit = 0, lastMoney = state.cash
+let view, paused = false, pointer, orbit = 0, stickX = 0, stickY = 0, muted = false, mouseLocked = false
+let audio, voices, footstep, impact, shotSound, metalImpact, lastStep = 0, lastHit = 0, lastMoney = state.cash
 const heard = new WeakSet()
 
 function contactSound(duration, bass, noise) {
@@ -40,6 +41,7 @@ function audioStart() {
   footstep = contactSound(.17, 112, 1.43)
   impact = contactSound(.245, 133, 1.91)
   shotSound = contactSound(.325, 164, 3.4)
+  metalImpact=contactSound(.65,73,4.6)
   voices = ['sawtooth', 'sine', 'triangle', 'triangle', 'sine', 'sine'].map(type => {
     const tone = audio.createOscillator(), level = audio.createGain()
     level.gain.value = 0
@@ -52,6 +54,12 @@ function audioStart() {
 function sound(s) {
   if (!audio) return
   const step = Math.floor(s.stride / Math.PI)
+  for(const event of s.impacts) {
+    if(heard.has(event))continue
+    heard.add(event)
+    const near=clamp(1-distance(event.point,s.player)/55,0,1)
+    if(!muted&&!paused&&near)playContact(metalImpact,near*(.13+event.force*.54),1.16-event.force*.32)
+  }
   for (const shot of s.shots) {
     if (heard.has(shot)) continue
     heard.add(shot)
@@ -80,8 +88,27 @@ function clear() {
   keys.clear(); stickX = stickY = 0; pointer = null
   $('#stick i').style.transform = ''
 }
+function releaseMouse() {
+  if (document.pointerLockElement === el) document.exitPointerLock()
+}
+function look(dx, dy) {
+  if (paused || state.store || state.takeover || state.ending) return
+  if (state.car) orbit += dx * .0053
+  else state.player.yaw += dx * .0053
+  state.pitch = clamp(state.pitch - dy * .004, -1.14, 1.15)
+}
+document.addEventListener('mousemove', e => {
+  if (document.pointerLockElement === el) look(e.movementX, e.movementY)
+})
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === el, released = mouseLocked && !locked
+  mouseLocked = locked
+  pointer = null
+  if (released && !paused && !state.store && !state.ending) menu('pause')
+})
 function menu(which) {
   paused = !!which
+  if (paused) releaseMouse()
   clear()
   sound(state)
   $('#menu').hidden = !paused
@@ -93,10 +120,17 @@ function menu(which) {
 }
 function command(key) {
   if (state.ending) return
+  if(state.store) {
+    if(['Escape','KeyE','KeyP'].includes(key))$('#shop-close').click()
+    return
+  }
   if (key === 'Escape' || key === 'KeyP') return menu(paused ? null : 'pause')
   if (key === 'KeyM') return menu(paused ? null : 'map')
   if (paused) return
-  if (key === 'KeyE') use(state)
+  if (key === 'KeyE') {
+    use(state)
+    if(state.store)openShop()
+  }
   if (key === 'KeyR' && !state.car && !state.takeover && !state.swimming) state.runMode = !state.runMode
   if (key === 'KeyH') state.horn = .52
   if (key === 'KeyJ') startJob(state)
@@ -131,31 +165,65 @@ for (const [id, key] of Object.entries({ radar: 'KeyM', pause: 'KeyP', light: 'K
 $('#resume').onclick = () => menu(null)
 $('#return').onclick = () => { if (!state.stars) reset(state); menu(null) }
 $('#job').onclick = () => { startJob(state); menu(null) }
+function openShop() {
+  const b=businessAt(state)
+  if(!b||!items[b.id])return
+  releaseMouse()
+  clear()
+  $('#shop').hidden=false
+  $('#shop-title').textContent=b.name
+  $('#shop-balance').textContent='$'+state.cash.toLocaleString('en-US')
+  $('#shop-items').replaceChildren(...items[b.id].map(item=>{
+    const button=document.createElement('button')
+    const title=document.createElement('strong'),price=document.createElement('span')
+    title.textContent=item.name
+    price.textContent=item.price?'$'+item.price:'Free'
+    button.append(title,price)
+    button.disabled=state.cash<item.price
+    button.onclick=()=>{
+      if(buy(state,item.id))saveProgress()
+      openShop()
+      hud(state,view.draw(state,0,orbit))
+    }
+    return button
+  }))
+}
+$('#shop-close').onclick=()=>{state.store=null;$('#shop').hidden=true;clear()}
+for(const [id,multiplier]of [['zoom-in',1.6],['zoom-out',1/1.6]])$('#'+id).onclick=()=>{
+  state.mapScale=clamp((state.mapScale||atlas.scale)*multiplier,atlas.scale,2.4)
+  map(state,true)
+}
 $('#atlas canvas').onclick = e => {
   const r = e.target.getBoundingClientRect()
-  const x = ((e.clientX - r.left) / r.width - .5) * e.currentTarget.width / atlas.scale + atlas.x
-  const z = ((e.clientY - r.top) / r.height - .5) * e.currentTarget.height / atlas.scale + atlas.z
+  const scale=state.mapScale||atlas.scale,center=scale>atlas.scale?state.player:atlas
+  const x = ((e.clientX - r.left) / r.width - .5) * e.currentTarget.width / scale + center.x
+  const z = ((e.clientY - r.top) / r.height - .5) * e.currentTarget.height / scale + center.z
   const gas = stations.find(f => distance({x,z},f)<12)
   state.target = gas ? { ...gas, name: 'Tide Gas' } : { ...roadPoint({ x, z }), name: 'Waypoint' }
   menu(null)
 }
 el.onpointerdown = e => {
-  if (paused || pointer) return
+  if (paused || state.store || state.ending || pointer) return
+  if (e.pointerType === 'mouse' && e.button === 0 && document.pointerLockElement === el) {
+    attack(state)
+    return
+  }
   el.setPointerCapture(e.pointerId)
   pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 }
+  if (e.pointerType === 'mouse' && e.button === 0 && el.requestPointerLock) {
+    pointer.locking = true
+    try { el.requestPointerLock()?.catch(() => {}) } catch {}
+  }
 }
 el.onpointermove = e => {
-  if (e.pointerId !== pointer?.id || paused || state.takeover) return
-  const dx = (e.clientX - pointer.x) * .0053
+  if (document.pointerLockElement === el || e.pointerId !== pointer?.id || paused || state.takeover) return
   pointer.moved += Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y)
-  if (state.car) orbit += dx
-  else state.player.yaw += dx
-  state.pitch = clamp(state.pitch - (e.clientY - pointer.y) * .004, -1.14, 1.15)
+  look(e.clientX - pointer.x, e.clientY - pointer.y)
   pointer.x = e.clientX; pointer.y = e.clientY
 }
 el.onlostpointercapture = () => { pointer = null }
 el.onpointerup = e => {
-  if (pointer?.id === e.pointerId && pointer.moved < 6 && e.button === 0 && !paused && state.pistol) attack(state)
+  if (pointer?.id === e.pointerId && !pointer.locking && pointer.moved < 6 && e.button === 0 && !paused && state.pistol) attack(state)
 }
 for (const b of document.querySelectorAll('[data-key]')) {
   b.onpointerdown = e => {
@@ -178,17 +246,20 @@ stick.onlostpointercapture = () => { stickX = stickY = 0; stick.firstElementChil
 
 const down = (...codes) => Number(codes.some(k => keys.has(k)))
 function advance(dt) {
+  if(state.store) {state.store=businessAt(state)?.id===state.store?state.store:null;$('#shop').hidden=!state.store}
   const turn = down('ArrowRight') - down('ArrowLeft')
   const input = {
     forward: clamp(down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown') + (state.car ? 0 : stickY), -1, 1),
     side: clamp(down('KeyD') - down('KeyA') + stickX + (state.car ? turn : 0), -1, 1),
     brake: down('Space'), sprint: down('ShiftLeft', 'ShiftRight'), turn
   }
+  if(state.store){input.forward=0;input.side=0;input.turn=0}
   advanceFrame(state, input, dt)
-  if (state.cash !== lastMoney) {
-    lastMoney = state.cash
-    try { localStorage.setItem(saveKey, JSON.stringify({ cash: state.cash, jobs: state.jobs })) } catch {}
-  }
+  if(state.cash!==lastMoney)saveProgress()
+}
+function saveProgress() {
+  lastMoney=state.cash
+  try{localStorage.setItem(saveKey,JSON.stringify({cash:state.cash,jobs:state.jobs,hair:state.hair,ammo:state.ammo,armor:state.armor}))}catch{}
 }
 let lastTime = 0, samples = []
 function frame(now) {
@@ -196,9 +267,11 @@ function frame(now) {
   lastTime = now
   if (!paused) {
     const dt = clamp(elapsed, 0, .1)
-    if (!pointer) orbit *= Math.exp(-5 * dt)
+    if (!pointer && !mouseLocked) orbit *= Math.exp(-5 * dt)
     advance(dt)
     hud(state, view.draw(state, dt, orbit))
+    $('#shop').hidden=!state.store||!!state.ending
+    if (state.ending) releaseMouse()
     sound(state)
     if (samples.length < 36 && elapsed > 0) {
       samples.push(elapsed)

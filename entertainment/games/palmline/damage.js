@@ -1,5 +1,7 @@
 import { T } from './mesh.js'
 import { clamp, ground } from './plan.js'
+import { deformPoint } from './dents.js'
+import { colors as paintColors } from './traffic.js'
 
 // Only damaged cars need private vertex buffers. Always deform the original
 // shape so repeated impacts, culling and a repair produce consistent results.
@@ -20,42 +22,76 @@ export function crumple(shell, length) {
       }
       if (o.geometry === geometry) {
         o.geometry = geometry.clone()
-        if (!material.vertexColors) {
-          o.material = material.clone()
-          o.material.vertexColors = true
+        o.material = material.clone()
+        o.material.vertexColors = true
+        o.material.onBeforeCompile=shader=>{
+          shader.vertexShader='attribute float wear; varying float panelWear; varying vec3 panelPosition;\n'+shader.vertexShader.replace(
+            '#include <begin_vertex>','#include <begin_vertex>\n panelWear=wear; panelPosition=position;')
+          shader.fragmentShader='varying float panelWear; varying vec3 panelPosition;\n'+shader.fragmentShader.replace(
+            '#include <color_fragment>',`
+            #include <color_fragment>
+            float cut=sin(panelPosition.y*117.+sin(panelPosition.z*7.)*2.+sin(panelPosition.x*9.)*1.8);
+            float chips=fract(sin(dot(floor(panelPosition.xz*57.+panelPosition.y*vec2(17.,29.)),vec2(73.21,42.7)))*43758.5453);
+            float scuff=smoothstep(.17,.54,panelWear)*smoothstep(.973,.998,cut)*step(.41,chips);
+            float flake=smoothstep(.37,.72,panelWear)*smoothstep(.89,.98,chips);
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.205,.22),max(scuff,flake)*.76);
+            diffuseColor.rgb*=1.-panelWear*.23;
+            `).replace('#include <roughnessmap_fragment>',`
+            #include <roughnessmap_fragment>
+            roughnessFactor=mix(roughnessFactor,.86,clamp(panelWear*1.5,0.,1.));
+            `)
         }
       }
       const src = geometry.attributes.position, base = geometry.attributes.color
       const geo = o.geometry, pos = geo.attributes.position
       if (!geo.attributes.color) geo.setAttribute('color', new T.BufferAttribute(new Float32Array(src.count * 3), 3))
       const colors = geo.attributes.color
-      const panels = Object.entries(dents)
+      if(!geo.attributes.wear)geo.setAttribute('wear',new T.BufferAttribute(new Float32Array(src.count),1))
       for (let i = 0; i < src.count; i++) {
         const x = src.getX(i) + o.position.x, y = src.getY(i) + o.position.y, z = src.getZ(i) + o.position.z
-        let dx = 0, dy = 0, dz = 0, tint = 1
-        for (const [panel, {center, amount}] of panels) {
-          const end = panel === 'front' || panel === 'rear'
-          const sign = panel === 'front' || panel === 'left' ? -1 : 1
-          const depth = end ? length/2 - z*sign : 1 - x*sign
-          const edge = clamp(1 - depth / (end ? 1.28 : .58), 0, 1)
-          if (!edge) continue
-          const along = (end ? x : z) - center
-          const crease = Math.sin(13*along + 8*y + 5*depth)
-          const local = Math.exp(-along*along * (end ? 1.08 : .85))
-          const force = amount * edge * (end ? .54 + .46*local : local) * clamp((1.74-y)*1.45, 0, 1)
-          if (end) dz -= sign * (.62 + .066*crease) * force
-          else dx -= sign * (.29 + .037*crease) * force
-          dy += force * (y < .52 ? -.077 : .09 + .228*Math.sin(8*depth) + .05*crease)
-          const scrape = .56 + .44*Math.cos(53*y + 8*along)
-          tint *= 1 - force * (material.isMeshBasicMaterial ? .98 : .39 + .47*scrape)
-        }
-        pos.setXYZ(i, src.getX(i)+dx, src.getY(i)+dy, src.getZ(i)+dz)
+        const bent=deformPoint(x,y,z,dents,length)
+        const tint=material.isMeshBasicMaterial?1-clamp(bent.wear*2.5,0,.98):1
+        pos.setXYZ(i, bent.x-o.position.x,bent.y-o.position.y,bent.z-o.position.z)
+        geo.attributes.wear.setX(i,bent.wear)
         colors.setXYZ(i, tint*(base?.getX(i) ?? 1), tint*(base?.getY(i) ?? 1), tint*(base?.getZ(i) ?? 1))
       }
       pos.needsUpdate = colors.needsUpdate = true
+      geo.attributes.wear.needsUpdate=true
       geo.computeVertexNormals()
       geo.computeBoundingSphere()
     }
+  }
+}
+
+export function crashEffects(scene) {
+  const debris=new T.InstancedMesh(new T.BoxGeometry(1,1,1),
+    new T.MeshStandardMaterial({color:0xffffff,roughness:.7,metalness:.35}),120)
+  debris.frustumCulled=false
+  scene.add(debris)
+  const stamp=new T.Object3D(),color=new T.Color()
+  return s=>{
+    debris.count=0
+    for(const e of s.impacts) {
+      const age=s.time-e.time
+      if(age>1.7||Math.hypot(e.point.x-s.player.x,e.point.z-s.player.z)>65)continue
+      for(let i=0;i<12;i++) {
+        const a=i*2.399,scatter=.5+e.force*3.6
+        const vx=e.n.x*scatter+Math.sin(a)*scatter*.7,vz=e.n.z*scatter+Math.cos(a)*scatter*.7
+        const x=e.point.x+vx*age,z=e.point.z+vz*age
+        const y=Math.max(ground(x,z)+.035,.64+age*(.8+Math.sin(i*7)**2*2.6)-4.9*age*age)
+        const scale=(1-Math.max(0,age-1.2)*2)*(.025+.035*Math.abs(Math.sin(i*11)))
+        stamp.position.set(x,y,z)
+        stamp.rotation.set(age*8+i,age*4+i,age*6)
+        stamp.scale.set(scale,scale*.35,scale*1.8)
+        stamp.updateMatrix()
+        debris.setMatrixAt(debris.count,stamp.matrix)
+        color.set(i%3===0?paintColors[e.paint]:i%2?0x17202a:0x8b9297)
+        debris.setColorAt(debris.count++,color)
+        if(debris.count===120)break
+      }
+      if(debris.count===120)break
+    }
+    if(debris.count){debris.instanceMatrix.needsUpdate=true;debris.instanceColor.needsUpdate=true}
   }
 }
 

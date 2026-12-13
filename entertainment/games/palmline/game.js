@@ -1,6 +1,8 @@
 import { angle, clamp, distance, home, makePlan, route, sites, blocked, fires, swimLine, diveLine, stations } from './plan.js'
-import { ambient, models, occupied, offset, populate, relative, touches, vehicleHit, updateInjuries, strideLength, crash } from './traffic.js'
+import { ambient, models, occupied, offset, populate, relative, touches, vehicleHit, updateInjuries, strideLength, crash, pedestrianStep } from './traffic.js'
 import { officerAction, updatePunch, clearFraction } from './action.js'
+import { moveVehicle, velocity, pushedTraffic } from './collision.js'
+import {shopAction,updateHeist,businessAt} from './business.js'
 
 const approach = (a, b, k) => a + clamp(b - a, -k, k)
 export function newGame(save = {}) {
@@ -10,11 +12,12 @@ export function newGame(save = {}) {
     time: 0, health: 100, cash: save.cash ?? 1250, jobs: save.jobs || 0, target: null,
     car: null, police: [], nextUnit: 0, stars: 0, escape: 0, hold: 0, horn: 0, crimeDelay: 0,
     collected: new Set(),
+    robbed:new Set(),heist:null,store:null,ammo:save.ammo??36,armor:save.armor??0,hair:save.hair||'cap',
     shake: 0, hurt: 0, stride: 0, ending: '', cause: '', fee: 0, countdown: 0, takeover: null,
     forwardSpeed: 0, sideSpeed: 0, pace: 0, gaitForward: 0, gaitSide: 0, guard: 0, runMode: false,
     swimming: false, diving: false, depth: 0, air: 100, hazardDelay: 0,
     thirdPerson: true, pistol: false, cooldown: 0, swing: 0, side: 1, draw: 0, hitMarker: 0,
-    shots: [], skids: [], walking: false, sprinting: false, stumble: 0, hitAngle: null,
+    shots: [], skids: [], impacts: [], walking: false, sprinting: false, stumble: 0, hitAngle: null,
     message: '', messageTime: 0, night: false, hood: false, started: false,
     notice(message, duration = 2.8) { this.message = message; this.messageTime = duration },
     crime(name, level = 1) {
@@ -29,6 +32,11 @@ export function newGame(save = {}) {
     },
     damage(amount, cause) {
       if (this.ending || this.car) return
+      if(cause==='Police fire'&&this.armor) {
+        const absorbed=Math.min(this.armor,amount*.8)
+        this.armor-=absorbed
+        amount-=absorbed
+      }
       this.hitAngle = null
       this.health = Math.max(0, this.health - amount)
       this.hurt = .6
@@ -50,9 +58,10 @@ function end(s, title) {
   s.cash -= s.fee
 }
 export function reset(s) {
-  const { night, cash, jobs, plan, time, thirdPerson, collected } = s
+  const { night, cash, jobs, plan, time, thirdPerson, collected,robbed,hair,ammo } = s
   for (const h of plan.houses) h.door.open = false
-  Object.assign(s, newGame({ cash, jobs }), { night, plan, time, thirdPerson, collected })
+  for (const b of plan.businesses)b.door.open=false
+  Object.assign(s, newGame({ cash, jobs, hair,ammo }), { night, plan, time, thirdPerson, collected,robbed })
 }
 export function nearby(s) {
   let choice = null, best = Infinity
@@ -84,6 +93,7 @@ function enter(s, c) {
   s.pitch = -.09
   s.takeover = null
   c.driver = 0
+  c.express=false;c.rejoin=null;c.pushTime=0
   c.owned = true
   Object.assign(s.player, { x: c.x, z: c.z, yaw: c.yaw })
   if (!s.stars) s.notice(models[c.type].name + '  /  M opens the city map')
@@ -98,6 +108,12 @@ export function interaction(s) {
     }
     return null
   }
+  for(const [id,f] of stations.entries()) {
+    const till={x:f.x+6.35,z:f.z+5.1}
+    if(distance(p,till)<2.1)return {kind:'gasRob',id,label:s.robbed.has('gas'+id)?'Gas-station till emptied':'Rob gas station  ·  $420',button:'Rob'}
+  }
+  const business=shopAction(s)
+  if(business)return business
   for (const person of s.people) {
     if (!person.looted && person.fall > .25 && distance(p,person)<2.15 && clearFraction(s.plan,p,person)===1) {
       return {kind:'wallet', label:'Loot wallet', button:'Loot', person, cash:15+person.style*4}
@@ -115,11 +131,30 @@ export function interaction(s) {
 }
 
 function interact(s, action) {
-  if (action.kind === 'service') {
+  if(action.kind==='businessDoor') {
+    action.business.door.open=!action.business.door.open
+    s.notice(action.business.door.open?'Welcome to '+action.business.name:'Door closed')
+  }else if(action.kind==='shop') {
+    s.store=action.business.id
+  }else if(action.kind==='bank') {
+    if(s.robbed.has(action.business.id))return s.notice('This vault is empty')
+    if(s.heist)return
+    s.heist={id:action.business.id,left:5}
+    s.crime('Bank robbery',3)
+    s.notice('Alarm triggered  ·  Stay at the vault for 5 seconds',5)
+  }else if(action.kind==='gasRob') {
+    const id='gas'+action.id
+    if(s.robbed.has(id))return s.notice('This till is empty')
+    s.robbed.add(id)
+    s.cash+=420
+    s.crime('Gas station robbery',2)
+    s.notice('Till emptied  +$420  ·  Police dispatched',4)
+  }else if (action.kind === 'service') {
     s.cash -= action.fee
     s.car.dents = null
     s.car.fuel = 100
     s.car.speed = 0
+    s.car.kickX=s.car.kickZ=s.car.spin=0
     s.notice('Service complete  ·  −$' + action.fee)
   } else if (action.kind === 'door') {
     action.house.door.open = true
@@ -129,8 +164,8 @@ function interact(s, action) {
     if (action.person) action.person.looted = true
     else s.collected.add(action.house.id)
     s.cash += action.cash
-    s.crime('Theft')
-    s.notice('Cash  +$' + action.cash + '  ·  Police alerted')
+    if(action.kind!=='wallet')s.crime('Theft')
+    s.notice('Cash  +$' + action.cash + (action.kind==='wallet'?'':'  ·  Police alerted'))
   }
 }
 
@@ -284,29 +319,24 @@ function drive(s, keys, dt) {
   c.speed = approach(c.speed, keys.brake ? 0 : keys.forward * top,
     dt * (slide ? 5.2 : keys.brake ? 28 : !keys.forward ? 3.5 + v * .085 : c.speed * keys.forward < 0 ? 21 : spec.accel * (1 - .47 * v / spec.top)))
   const turn = c.steer * Math.sign(c.speed) * Math.min(v * .32, 2.12) * dt * (spec.grip || 1) * (slide ? 1.5 : 1) / (1 + v * .023)
-  const yaw = c.yaw + turn
+  const yaw = c.yaw + turn + (c.spin||0)*dt
+  c.kickX=(c.kickX||0)*Math.exp(-4*dt)
+  c.kickZ=(c.kickZ||0)*Math.exp(-4*dt)
+  c.spin=(c.spin||0)*Math.exp(-6*dt)
   // Handbrake lets the body turn ahead of the direction of travel. Releasing
   // it gradually restores rear grip without snapping the car to its heading.
   c.slip = clamp((c.slip + (slide ? turn : 0)) * Math.exp(-dt * (slide ? 1.23 : 6)), -.96, .96)
   const q = { ...c, yaw }
-  Object.assign(q, offset({ ...c, yaw: yaw - c.slip }, 0, c.speed * dt))
-  const hit = vehicleHit(s, c, q)
-  const side = occupied(s.plan, q)
-  if (side || hit) {
-    if (v > 5 && !c.impact) {
-      s.shake = .24
-      crash(c, hit)
-      if (hit) { hit.impact = 1.45; hit.speed = 0 }
-    }
-    c.slip = 0
-    c.speed *= -.19
-  } else {
+  const motion=velocity(q)
+  q.x+=motion.x*dt
+  q.z+=motion.z*dt
+  moveVehicle(s,c,q,dt)
+  {
     if (Math.abs(c.slip) > .14 && v > 4) {
       const rear = spec.length / 2 - .9
       for (const side of [-.86, .86]) s.skids.push({a: offset(c, side, -rear), b: offset(q, side, -rear), time: s.time})
       if (s.skids.length > 440) s.skids.splice(0, s.skids.length - 440)
     }
-    c.x = q.x; c.z = q.z; c.yaw = yaw
     c.fuel = Math.max(0, c.fuel - v * dt * (slide ? .08 : .025))
     c.wheel += c.speed * dt
   }
@@ -341,6 +371,7 @@ function pursue(s, dt) {
   let closest = Infinity, contact = false
   const stopped = !s.car || Math.abs(s.car.speed) < 3.2
   for (const c of s.police) {
+    if(c.pushTime || c.rejoin)continue
     const d = distance(c, p)
     closest = Math.min(closest, d)
     if (d < (s.car ? 10 : 16) && stopped && !s.takeover && !c.officer) {
@@ -362,7 +393,7 @@ function pursue(s, dt) {
       if (officer.fall > 0) { officer.fall = Math.max(0, officer.fall - dt); continue }
       if (officer.flinch > 0) continue
       const back = !stopped || d > 23
-      const target = back ? c : p
+      const target = back ? offset(c, -1.7, 0) : p
       officer.yaw = Math.atan2(target.x - officer.x, officer.z - target.z)
       const arrest = !back && !!s.car && gap < 2.85
       const firing = !back && !s.car && !s.takeover && officerAction(s, officer, dt)
@@ -372,16 +403,17 @@ function pursue(s, dt) {
         officer.alert = 0
       } else {
         const next = offset(officer, 0, dt * 5.4)
+        const from = {...officer}, fleet = [...s.cars, ...s.patrols]
         for (const k of ['x', 'z']) {
           const q = { ...officer, [k]: next[k] }
-          if (!blocked(s.plan, q.x, q.z, .23, false)) officer[k] = q[k]
+          if (pedestrianStep(s.plan, officer, q, fleet, .23)) officer[k] = q[k]
         }
-        officer.idle = false
-        officer.pace = 5.4
-        officer.phase += dt * 2 * Math.PI * 5.4 / strideLength(5.4)
+        officer.pace = distance(from, officer) / dt
+        officer.idle = officer.pace < .05
+        officer.phase += dt * 2 * Math.PI * officer.pace / strideLength(officer.pace)
         officer.alert = 1
       }
-      if (back && (distance(officer, c) < 1 || d > 30)) c.officer = null
+      if (back && (distance(officer, target) < .38 || d > 30)) c.officer = null
       continue
     }
     if (c.repath <= 0) {
@@ -448,6 +480,9 @@ export function tick(s, keys, dt) {
     return
   }
   s.time += dt
+  updateHeist(s,dt)
+  if(s.store&&businessAt(s)?.id!==s.store)s.store=null
+  s.impacts=s.impacts.filter(e=>s.time-e.time<1.8)
   while (s.skids.length && s.time - s.skids[0].time > 8) s.skids.shift()
   for (const k of ['horn', 'messageTime', 'crimeDelay', 'shake', 'hurt', 'cooldown', 'draw', 'hitMarker', 'stumble', 'guard', 'hazardDelay']) s[k] = Math.max(0, s[k] - dt)
   for (const fx of s.shots) fx.age += dt
@@ -458,6 +493,7 @@ export function tick(s, keys, dt) {
   beachHazards(s, dt)
   if (s.ending) return
   updatePunch(s, dt)
+  pushedTraffic(s,dt)
   ambient(s, dt)
   pursue(s, dt)
   roadImpact(s)

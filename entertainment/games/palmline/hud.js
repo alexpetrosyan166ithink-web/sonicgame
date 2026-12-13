@@ -2,6 +2,7 @@ import { X, Z, district, street, home, distance, route, sites, fires, diveLine, 
 import { nearby, interaction } from './game.js'
 import { models } from './traffic.js'
 import { loop, coast } from './bay.js'
+import { north,south,highway } from './region.js'
 
 export const $ = sel => document.querySelector(sel)
 const stars = $('#stars')
@@ -9,15 +10,16 @@ stars.innerHTML = '<svg viewBox="0 0 24 24"><path d="m12 2 3 6.4 7 1-5 5 .99 7L1
 export function map(s, large = false) {
   const el = $(large ? '#atlas canvas' : '#map')
   const c = el.getContext('2d'), w = el.width, h = el.height
-  const p = s.player, scale = large ? atlas.scale : s.car ? 2.16 : 3.42
-  const dx = large ? atlas.x : p.x, dz = large ? atlas.z : p.z
+  const p = s.player, scale = large ? s.mapScale||atlas.scale : s.car ? 2.16 : 3.42
+  const centered=large&&scale<=atlas.scale
+  const dx = centered ? atlas.x : p.x, dz = centered ? atlas.z : p.z
   c.fillStyle = '#182530'; c.fillRect(0, 0, w, h)
   c.save()
   c.translate(w / 2, h / 2)
   c.scale(scale, scale)
   if (!large) c.rotate(-p.yaw)
   c.translate(-dx, -dz)
-  c.fillStyle = '#144b60'; c.fillRect(-850, -600, 1500, 1200)
+  c.fillStyle = '#144b60'; c.fillRect(-2200, -2200, 4400, 4400)
   function outline() {
     c.beginPath()
     c.moveTo(coast[0].x,coast[0].z)
@@ -34,13 +36,13 @@ export function map(s, large = false) {
       c.roundRect(i.x-47,i.z-85,94,170,12)
       c.stroke()
     }
-    c.strokeRect(-192,-246,399,456)
+    c.strokeRect(-192,north-12,399,south-north+24)
   }
   outline()
   c.fillStyle = '#2d554d'
   c.fill()
-  c.fillStyle = '#252934'; c.fillRect(-193, -246, 401, 456)
-  c.fillStyle = '#73665a'; c.fillRect(191, -241, 16, 447)
+  c.fillStyle = '#252934'; c.fillRect(-193, north-12, 401, south-north+24)
+  c.fillStyle = '#73665a'; c.fillRect(191, north-7, 16, south-north+14)
   for (const island of islands) {
     c.fillStyle = '#2d554d'
     c.beginPath(); c.roundRect(island.x-47,island.z-85,94,170,12); c.fill()
@@ -57,7 +59,7 @@ export function map(s, large = false) {
     c.strokeStyle = color; c.lineWidth = width
     c.beginPath()
     for (const z of Z) { c.moveTo(-185, z); c.lineTo(185, z) }
-    for (const x of X) { c.moveTo(x, -239); c.lineTo(x, 203) }
+    for (const x of X) { c.moveTo(x, north-5); c.lineTo(x, south+5) }
     for (const i of islands) { c.moveTo(-180,i.bridge); c.lineTo(-416,i.bridge) }
     c.moveTo(bayRoad,-206); c.lineTo(bayRoad,170)
     c.moveTo(-476,-18); c.lineTo(-380,-18)
@@ -66,6 +68,15 @@ export function map(s, large = false) {
     c.closePath()
     c.stroke()
   }
+  for(const [color,width] of [['#101c2b',36],['#929b9c',30],['#66747e',26]]) {
+    c.beginPath();c.lineWidth=width;c.strokeStyle=color
+    c.moveTo(-180,highway.north);c.lineTo(highway.x,highway.north)
+    c.lineTo(highway.x,highway.south);c.lineTo(-180,highway.south)
+    c.moveTo(highway.x,-18);c.lineTo(-476,-18)
+    c.stroke()
+  }
+  c.strokeStyle='#edc66f';c.lineWidth=1.5
+  c.beginPath();c.moveTo(highway.x,highway.north);c.lineTo(highway.x,highway.south);c.stroke()
   if (s.target) {
     c.strokeStyle = '#ffc054'; c.lineWidth = 3.76
     c.beginPath(); c.moveTo(p.x, p.z)
@@ -93,11 +104,18 @@ export function map(s, large = false) {
   }
   if (large || distance(home, p) > 8) icon(home, '#71e5bd', 'H', 15)
   for (const f of stations) icon(f,'#55e1f0','G',16)
+  for(const b of s.plan.businesses) {
+    icon(b.door,b.color,b.symbol,large&&scale<.6?8:16)
+    if(large&&scale>.65) {
+      c.font='bold '+15/scale+'px Arial';c.textAlign='center';c.fillStyle='#ffe5b8'
+      c.fillText(b.name,b.x,b.z-10/scale)
+    }
+  }
   for (const h of s.plan.houses) if (!s.collected.has(h.id)) icon(h.door, '#f4c694','',large ? 4 : 7)
   for (const f of fires) icon(f, '#ff7546', '', 7)
   for (const place of sites) {
     icon(place, '#ffbb49', '$', 13)
-    if (large) {
+    if (large && scale>.65) {
       c.font = 'bold 15px Arial'; c.textAlign = place.x > 140 ? 'right' : place.x === -180 ? 'left' : 'center'
       c.lineWidth = 4; c.strokeStyle = '#161c27'
       c.strokeText(place.name, place.x, place.z - 14)
@@ -142,6 +160,7 @@ export function hud(s, point) {
     return
   }
   map(s)
+  text('#equipment', !car?(s.pistol?'PISTOL  '+s.ammo+' rounds':'')+(s.armor?'  ·  Armor '+Math.ceil(s.armor):''):'')
   $('#health b').style.width = s.health + '%'
   $('#health b').style.background = s.health > 32 ? '#67dfa6' : '#ff624a'
   text('#cash', '$' + s.cash.toLocaleString('en-US'))
@@ -171,11 +190,12 @@ export function hud(s, point) {
     $('#waypoint').style.top = point.y + '%'
     text('#waypoint span', (s.target ? s.target.name + ' · ' : '') + Math.round(distance(p, s.target || s.own)) + ' m')
   }
-  const current = car ? 'car' : s.swimming ? 'swim' : 'foot'
+  const locked = document.pointerLockElement === $('#view')
+  const current = (car ? 'car' : s.swimming ? 'swim' : 'foot') + (locked ? '-mouse' : '')
   if (mode !== current) {
     mode = current
     const list = car ? [['WASD', 'Drive'], ['Space', 'Brake / drift'], ['V', 'View'], ['E', 'Exit'], ['M', 'Map']]
-      : [['WASD', s.swimming ? 'Swim' : 'Walk'], ['Drag', 'Look'], ['Shift', s.swimming ? 'Fast' : 'Run'], ['M', 'Map']]
+      : [['WASD', s.swimming ? 'Swim' : 'Walk'], [locked ? 'Mouse' : 'Click', locked ? 'Look' : 'Mouse look'], ['Shift', s.swimming ? 'Fast' : 'Run'], ['M', 'Map']]
     $('#hints').innerHTML = list.map(([key, action]) => '<span><kbd>' + key + '</kbd>' + action + '</span>').join('')
     for (const id of ['#reverse', '#brake']) $(id).hidden = !car
     $('#throttle').hidden = !car && !s.swimming

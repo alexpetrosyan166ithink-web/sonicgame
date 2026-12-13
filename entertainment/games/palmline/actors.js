@@ -5,7 +5,7 @@ import { coupe } from '../reef-rover/coupe.js'
 import { buildCar, wheel, red, blue, plate } from './bodywork.js'
 import { walker, peopleModels, passenger } from './people.js'
 import { punchPose } from './action.js'
-import { crumple, tireTracks } from './damage.js'
+import { crumple, tireTracks, crashEffects } from './damage.js'
 
 // Original stylized silhouette, shared by the two camera rigs and patrols.
 function pistolModel() {
@@ -55,10 +55,11 @@ export function actors(scene, camera, m) {
   // The personal coupe uses the detailed curved body and running gear shared with Reef Rover.
   const personal = coupe()
   const tracks = tireTracks(scene)
-  personal.deform = crumple(personal.getObjectByName('bodywork'), models[0].length)
+  const crashParticles=crashEffects(scene)
   const tag = plate.clone()
   tag.vertexColors = false
   personal.getObjectByName('plate').material = tag
+  personal.deform = crumple(personal.getObjectByName('bodywork'), models[0].length)
   personal.traverse(o => {
     if (o.material?.isMeshPhysicalMaterial && !o.material.transparent) o.material.color.set(0xff4c06)
   })
@@ -138,8 +139,10 @@ export function actors(scene, camera, m) {
   }
   return (s, third) => {
     tracks(s)
+    crashParticles(s)
     const p = s.player
     avatar.visible = third
+    avatar.setHair(s.hair)
     if (third) {
       avatar.position.set(p.x, ground(p.x, p.z) + .018 - 2.18*s.depth, p.z)
       avatar.rotation.y = -p.yaw
@@ -201,6 +204,13 @@ export function actors(scene, camera, m) {
       else {
         model.deform(c.dents)
         model.animate(s, d)
+        if(c.jolt) {
+          const age=s.time-c.jolt.time
+          const kick=Math.sin(age*24)*Math.exp(-age*7)*c.jolt.force
+          model.rotation.x=kick*.057*c.jolt.front
+          model.rotation.z=kick*.054*c.jolt.side
+          model.position.y+=Math.abs(kick)*.035
+        }
       }
       if (c.responding && d < closest) {
         closest = d

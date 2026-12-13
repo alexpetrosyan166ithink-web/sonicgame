@@ -1,5 +1,5 @@
-import { angle, clamp, distance, ground, seaLevel } from './plan.js'
-import { models, offset, relative } from './traffic.js'
+import { angle, clamp, distance, ground, seaLevel,wallsNear } from './plan.js'
+import { models, offset, relative, bulletDent } from './traffic.js'
 
 // Return the first point at which a segment enters a rectangle, in [0, 1].
 // This also keeps the shoulder camera on the player's side of a wall.
@@ -23,7 +23,7 @@ function entry(x, z, dx, dz, w, d) {
 }
 export function clearFraction(plan, a, b, padding = 0) {
   let t = 1
-  for (const wall of plan.walls) {
+  for (const wall of wallsNear(plan,(a.x+b.x)/2,(a.z+b.z)/2,Math.max(Math.abs(a.x-b.x),Math.abs(a.z-b.z))*.5+padding)) {
     if (wall.open || wall.type === 'houseCar' || wall.type === 'furniture' || wall.type === 'fence') continue
     t = Math.min(t, entry(a.x - wall.x, a.z - wall.z, b.x - a.x, b.z - a.z, wall.w + padding, wall.d + padding))
   }
@@ -45,7 +45,8 @@ export function footCamera(s) {
   let y = eye + clamp((.28 - back * Math.sin(s.pitch)) * t, -.93, 2.7)
   if (s.swimming) y = Math.max(ground(dest.x, dest.z) + .25 - 2.18 * s.depth, seaLevel + 1.25 - 2.45 * s.depth)
   const inside = Math.abs(p.x) < 4.9 && Math.abs(p.z) < 4.4 ||
-    s.plan.houses.some(h => Math.abs(h.x-p.x)<6.1 && Math.abs(h.z-p.z)<5.15)
+    s.plan.houses.some(h => Math.abs(h.x-p.x)<6.1 && Math.abs(h.z-p.z)<5.15) ||
+    s.plan.businesses.some(h=>Math.abs(h.x-p.x)<h.w/2&&Math.abs(h.z-p.z)<h.d/2)
   return { x: p.x + (dest.x - p.x) * t, z: p.z + (dest.z - p.z) * t,
     y: inside ? Math.min(2.81, y) : y, yaw: p.yaw, third: true }
 }
@@ -75,6 +76,8 @@ export function punchPose(remaining) {
 }
 export function attack(s) {
   if (s.car || s.takeover || s.ending || s.swimming || s.stumble || s.cooldown > 0) return
+  if(s.pistol&&!s.ammo)return s.notice('Out of ammo  ·  Visit Coastline Arms')
+  if(s.pistol)s.ammo--
   s.cooldown = s.pistol ? .34 : punchDuration
   s.swing = s.cooldown
   if (s.pistol) resolveHit(s)
@@ -111,7 +114,28 @@ function resolveHit(s) {
     closest = d
     target = person
   }
-  if (target) {
+  let carHit,hitDistance=target?distance(cam,target)-.25:Infinity
+  if(s.pistol)for(const car of [...s.cars,...s.patrols]) {
+    if(distance(p,car)>range+3)continue
+    const a=relative(cam,car),b=relative(direction,car),half=models[car.type].length/2
+    const fraction=entry(a.side,a.ahead,b.side-a.side,b.ahead-a.ahead,1.02,half)
+    if(fraction>=t||fraction>=1)continue
+    const reach=distance(cam,direction)*fraction
+    const height=cam.y+reach*Math.tan(s.pitch)-ground(car.x,car.z)
+    if(height<.12||height>models[car.type].height||reach>=hitDistance)continue
+    const at={x:cam.x+(direction.x-cam.x)*fraction,z:cam.z+(direction.z-cam.z)*fraction}
+    const local=relative(at,car),side=Math.abs(local.side)>.99&&Math.abs(local.ahead)<half-.02
+    const normal=offset({x:0,z:0,yaw:car.yaw},side?Math.sign(local.side):0,side?0:Math.sign(local.ahead))
+    carHit={car,point:at,normal,height};hitDistance=reach
+  }
+  if(carHit) {
+    const {car,point,normal,height}=carHit
+    bulletDent(car,point,normal,height)
+    end={...point,y:ground(point.x,point.z)+height}
+    s.hitMarker=.22
+    s.impacts.push({point,n:normal,force:.13,time:s.time,paint:car.paint})
+    s.crime(car.unit?'Police vehicle hit':'Vehicle shot',car.unit?2:1)
+  } else if (target) {
     if (!target.fall) target.fallBack = !s.pistol || relative(p, target).ahead > 0
     if (s.pistol) {
       target.dead = true

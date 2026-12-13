@@ -1,5 +1,6 @@
 import { X, Z, angle, clamp, distance, nearest, random, blocked, bayRoad, islands } from './plan.js'
 import { heights } from './bay.js'
+import { highway } from './region.js'
 
 export const strideLength = speed => clamp(1.1 + .33 * speed, 1.32, 3.02)
 export function updateInjuries(person, dt) {
@@ -21,12 +22,22 @@ export const models = [
 export const colors = [0xf54c0a, 0xefe9d9, 0xb41218, 0x1753aa, 0x282a31, 0x146b69, 0x708497, 0xeaa30b, 0x472a52, 0x353f4b]
 export function vehicle(x, z, yaw, type, paint) {
   return { x, z, yaw, type, paint: type === 3 ? 7 : paint, speed: 0, wheel: 0, steer: 0, impact: 0,
-    dents: null, fuel: 100, slip: 0 }
+    dents: null, fuel: 100, slip: 0, kickX:0, kickZ:0, spin:0, pushTime:0 }
 }
 
-function dent(car, other, strength) {
+function dent(car, other, strength, contact) {
   let panel = car.speed >= 0 ? 'front' : 'rear', center = 0
-  if (other) {
+  if (contact) {
+    const local=relative(contact.point,car)
+    const normal=relative({x:car.x+contact.n.x,z:car.z+contact.n.z},car)
+    if(Math.abs(normal.ahead)>.68) {
+      panel=local.ahead>0?'front':'rear'
+      center=clamp(local.side,-1,1)
+    } else {
+      panel=local.side>0?'right':'left'
+      center=clamp(-local.ahead,-models[car.type].length/2,models[car.type].length/2)
+    }
+  } else if (other) {
     // Project the closest point on the other vehicle into this car's frame.
     const q = relative(car, other), half = models[other.type].length / 2
     const point = offset(other, clamp(q.side,-1,1), clamp(q.ahead,-half,half))
@@ -41,23 +52,36 @@ function dent(car, other, strength) {
   }
   const old = car.dents?.[panel]
   const total = (old?.amount || 0) + strength
-  if (old) center = (center * strength + old.center * old.amount) / total
-  car.dents = { ...car.dents, [panel]: { amount: Math.min(1, total), center } }
+  const radius=contact?.bullet ? .19 : clamp((contact?.width||.8)*.52+.27,.43,1.28)
+  const marks=(old?.marks||[]).map(m=>({...m}))
+  const nearby=marks.find(m=>m.bullet===contact?.bullet&&Math.abs(m.center-center)<(contact?.bullet ? .09 : .29)&&(!m.bullet||Math.abs(m.y-contact.height)<.1))
+  if(nearby) {
+    nearby.amount=Math.min(1,nearby.amount+strength*.67)
+    nearby.radius=Math.max(nearby.radius,radius)
+  } else marks.push({center,amount:strength,radius,bullet:contact?.bullet,y:contact?.height})
+  if(marks.length>8)marks.shift()
+  car.dents = { ...car.dents, [panel]: { amount: Math.min(1, total), center, marks } }
+}
+export function bulletDent(car,point,normal,height) {
+  dent(car,null,.2,{point,n:normal,height,bullet:true})
 }
 
-export function crash(car, other) {
-  if (car.impact || Math.abs(car.speed) <= 5) return
-  const closing = car.speed - (other ? other.speed * Math.cos(other.yaw - car.yaw) : 0)
-  const amount = clamp((Math.abs(closing) - 2) / 32, .16, 1)
-  dent(car, other, amount)
-  if (other) dent(other, car, amount)
-  car.impact = .55
+export function crash(car, other, contact, speed) {
+  const closing=speed ?? Math.abs(car.speed-(other?other.speed*Math.cos(other.yaw-car.yaw):0))
+  if(closing<1.8 || car.impact>.3 && closing<5)return false
+  const amount=clamp((closing-1.5)/30,.045,1)
+  dent(car,other,amount,contact)
+  if(other)dent(other,car,amount,contact)
+  car.impact=.26
+  return true
 }
 export function relative(p, v) {
   const x = p.x - v.x, z = p.z - v.z, c = Math.cos(v.yaw), s = Math.sin(v.yaw)
   return { side: x * c + z * s, ahead: x * s - z * c }
 }
 export function touches(p, car, r) {
+  const reach = models[car.type].length / 2 + .94 + r * 2
+  if (Math.abs(p.x-car.x) > reach || Math.abs(p.z-car.z) > reach) return false
   const { side, ahead } = relative(p, car)
   return Math.abs(side) < .94 + r && Math.abs(ahead) < models[car.type].length / 2 + r
 }
@@ -66,10 +90,33 @@ export function offset(v, side, ahead) {
   return { x: v.x + c * side + s * ahead, z: v.z + s * side - c * ahead }
 }
 
+// Check the whole footstep, including lateral avoidance, before moving a person.
+// All pedestrian routes use this check, not only the player-avoidance branch.
+export function pedestrianStep(plan, from, to, cars, radius = .3) {
+  const steps = Math.max(1, Math.ceil(distance(from, to) / .12))
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps, q = {x:from.x+(to.x-from.x)*t,z:from.z+(to.z-from.z)*t}
+    if (blocked(plan, q.x, q.z, radius, false) || cars.some(c => touches(q, c, radius))) return false
+  }
+  return true
+}
+
+// Traffic may move into someone who is standing still. Push the person to the
+// nearest free edge so a stopped car cannot leave them standing inside its body.
+function separatePedestrian(plan, p, car, cars) {
+  const {side, ahead} = relative(p, car), half = models[car.type].length / 2
+  const candidates = [
+    offset(car, -1.25, clamp(ahead, -half, half)), offset(car, 1.25, clamp(ahead, -half, half)),
+    offset(car, clamp(side, -.94, .94), -half-.31), offset(car, clamp(side, -.94, .94), half+.31)
+  ].sort((a,b)=>distance(p,a)-distance(p,b))
+  const free = candidates.find(q => !cars.some(c=>touches(q,c,.3)) && pedestrianStep(plan,p,q,[]))
+  if (free) Object.assign(p, free)
+}
+
 // The full footprint includes the mirrors, bumpers and exhaust tips. A separating
 // axis can belong to either car, particularly when their paths cross at an angle.
-const halfWidth = 1.23
-const halfLength = type => models[type].length / 2 + .18
+const halfWidth = 1.035
+const halfLength = type => models[type].length / 2 + .045
 export function overlaps(a, b) {
   const dx = b.x - a.x, dz = b.z - a.z
   if (dx * dx + dz * dz > 40) return false
@@ -142,10 +189,10 @@ export function populate(plan) {
   cars.push(own)
   for (const { x, z, i, j } of plan.blocks) {
     for (const s of [-1, 1]) {
-      const t = (i + 3 * j + (s === 1 ? 3 : 0)) % 7
+      const t = ((i + 3 * j + (s === 1 ? 3 : 0)) % 7+7)%7
       // Keep driveways and crossings clear.
       cars.push(vehicle(x + s * (11 + rand() * 8), z + s * 31.08, -s * Math.PI / 2, t, 1 + Math.floor(rand() * 9)))
-      if ((i + j) % 2 === 0) cars.push(vehicle(x + s * 31.08, z - s * 15, s > 0 ? 0 : Math.PI, (t + 1) % 7, (i + j + t) % 10))
+      if ((i + j) % 2 === 0) cars.push(vehicle(x + s * 31.08, z - s * 15, s > 0 ? 0 : Math.PI, (t + 1) % 7, ((i + j + t) % 10+10)%10))
     }
     for (let k = 0; k < 4; k++) {
       const cross = k === 3 && i < 4
@@ -157,7 +204,7 @@ export function populate(plan) {
     for (let k = 0; k < 3; k++) {
       const cw = k === 0 || (k === 2 && i % 2 === 0)
       const w = k === 0 ? 72 : 72 * Math.min(5 - i, 2 + Math.floor(rand() * 3))
-      const depth = k === 1 ? 72 : 72 * Math.min(6 - j, 2)
+      const depth = k === 1 ? 72 : 72 * Math.min(18 - j, 2)
       const path = circuit(x - 36, z - 36, w, depth, cw, cw ? 2.32 : -2.32, cw ? 4.3 : 8.9)
       const progress = x === 0 && z === 18 && k === 0 ? 17 : path.length * rand()
       const { x: cx, z: cz, yaw } = path.point(progress)
@@ -180,7 +227,7 @@ export function populate(plan) {
   for (const [i, j, direction] of [[2,3,-1], [0,3,1], [1,1,1], [3,2,1], [4,4,-1],
     [3,5,1], [1,4,-1], [0,0,1], [2,1,-1], [4,0,1], [0,5,1], [4,3,1]]) {
     const cw = direction > 0
-    const path = circuit(X[i], Z[j], 72, 72, cw, cw ? 2.32 : -2.32, cw ? 4.3 : 8.9)
+    const path = circuit(X[i], -234+j*72, 72, 72, cw, cw ? 2.32 : -2.32, cw ? 4.3 : 8.9)
     const progress = cw ? 20 : path.length - 52
     const { x, z, yaw } = path.point(progress)
     patrols.push(Object.assign(vehicle(x, z, yaw, 7, 4), {
@@ -224,6 +271,14 @@ export function populate(plan) {
         speed:1.24+rand()*.46,phase:rand()*6,fall:0,alert:0})
     }
   }
+  for(const side of [-1,1])for(const lane of [4,8,12])for(let k=0;k<8;k++) {
+    const x=highway.x+side*lane,z=highway.north+85+k*192
+    const c=vehicle(x,z,side>0?0:Math.PI,(k+lane)%7,1+k%8)
+    Object.assign(c,{driver:k%10+1,cruise:21+lane*.4,speed:21,express:true})
+    cars.push(c)
+  }
+  for(const [i,b]of plan.businesses.entries())people.push({x:b.counter.x,z:b.counter.z-2.15,yaw:Math.PI,
+    style:[4,6,3,7][i],phase:0,fall:0,alert:0,idle:true,speed:0,employee:true})
   // Keep junctions clear at startup so drivers can yield before entering.
   const placed = cars.filter(c => !c.path)
   for (const c of [...cars, ...patrols]) if (c.path) {
@@ -233,6 +288,14 @@ export function populate(plan) {
       Object.assign(c, c.path.point(c.progress))
     }
     placed.push(c)
+  }
+  const fleet = [...cars, ...patrols]
+  for (const p of people) if (p.path) {
+    for (let moved = 0; fleet.some(c => touches(p, c, .3)) || blocked(plan, p.x, p.z, .3, false); moved += .6) {
+      if (moved > p.path.length) throw new Error('No free space on pedestrian route')
+      p.progress = (p.progress + .6) % p.path.length
+      Object.assign(p, p.path.point(p.progress))
+    }
   }
   return { cars, people, own, patrols }
 }
@@ -254,9 +317,21 @@ function stopLine(c, time, cars) {
 
 export function ambient(state, dt) {
   const { people, player, car, time } = state
-  const cars = [...state.cars, ...state.patrols]
+  const cars = [...state.cars, ...state.patrols].filter(c=>Math.abs(c.x-player.x)<285&&Math.abs(c.z-player.z)<285||c.responding||c.pushTime||c===car)
+  const localFleet={cars,patrols:[]}
   for (const c of cars) {
     c.impact = Math.max(0, c.impact - dt)
+    if(c.pushTime || c.rejoin)continue
+    if(c.express&&!c.path&&!c.owned) {
+      const next=offset(c,0,c.speed*dt), ahead=offset(c,0,7+c.speed*.65)
+      const obstruction=cars.some(v=>v!==c&&touches(ahead,v,1.15))
+      c.speed+=clamp((obstruction?0:c.cruise)-c.speed,-15*dt,4*dt)
+      if(!vehicleHit(localFleet,c,{...c,...next})&&!occupied(state.plan,{...c,...next}))Object.assign(c,next)
+      else c.speed=0
+      if(Math.abs(c.z-(c.yaw?highway.south-35:highway.north+35))<15)c.cruise=0
+      c.wheel+=c.speed*dt
+      continue
+    }
     if (!c.path) continue
     const yieldAtLine = stopLine(c, time, cars)
     let stop = yieldAtLine || c.impact > 0
@@ -273,16 +348,27 @@ export function ambient(state, dt) {
     if (!c.speed) continue
     const progress = (c.progress + c.speed * dt) % c.path.length
     const next = c.path.point(progress)
-    if ((yieldAtLine && insideJunction(next)) || vehicleHit(state, c, next)) { c.speed = 0; continue }
+    if ((yieldAtLine && insideJunction(next)) || vehicleHit(localFleet, c, next)) { c.speed = 0; continue }
     c.progress = progress
     c.wheel += c.speed * dt
     Object.assign(c, next)
   }
   for (const p of people) {
+    if(!p.dead&&Math.hypot(p.x-player.x,p.z-player.z)>185) {
+      updateInjuries(p,dt)
+      if(p.fall)p.fall=Math.max(0,p.fall-dt)
+      continue
+    }
     if (p.dead) {
       updateInjuries(p, dt)
       // Finish the fall and hold its resting pose, skipping the get-up phase.
       p.fall = Math.max(1.7, p.fall - dt)
+      continue
+    }
+    if(p.employee) {
+      updateInjuries(p,dt)
+      p.idle=true
+      p.fall=Math.max(0,p.fall-dt)
       continue
     }
     // A displaced driver has no sidewalk route. Turn away from the player
@@ -296,8 +382,20 @@ export function ambient(state, dt) {
       p.fall = Math.max(0, p.fall - dt)
       continue
     }
-    if (p.flinch > 0) continue
     const close = car && distance(p, car) < 9
+    // A car can still strike a pedestrian. Resolve the hit before a blocked
+    // footstep returns, so avoiding cars does not suppress collision damage.
+    const contact = cars.find(c => touches(p, c, .3))
+    if (contact) separatePedestrian(state.plan, p, contact, cars)
+    if (contact && Math.abs(contact.speed) > 2.5) {
+      p.fall = 3.4
+      p.fallBack = false
+      p.alert = 4
+      contact.speed *= .82
+      if (contact === car) state.crime('Pedestrian hit', 2)
+      continue
+    }
+    if (p.flinch > 0) continue
     if (close && (state.horn > 0 || Math.abs(car.speed) > 6)) p.alert = 2.5
     p.alert = Math.max(0, p.alert - dt)
     const speed = p.alert > 0 ? 3.8 : p.speed
@@ -312,22 +410,28 @@ export function ambient(state, dt) {
         if (!p.passSide) p.passSide = side > 0 ? -1 : 1
         lane = p.passSide * Math.max(0, .86 - Math.abs(side)) * clamp((2.2 - Math.abs(ahead)) / 1.45, 0, 1)
       } else p.passSide = 0
-      if (lane || p.lane) {
-        const shift = (p.lane || 0) + clamp(lane - (p.lane || 0), -speed*dt, speed*dt)
-        const proposed = offset(projected, shift, 0)
-        if (!blocked(state.plan, proposed.x, proposed.z, .27, false) && !cars.some(c => touches(proposed, c, .26))) {
-          p.lane = shift
-          Object.assign(projected, proposed)
-        }
-        if (!car && distance(projected, player) < .53 && distance(projected, player) < distance(player, p)) continue
+      const shift = (p.lane || 0) + clamp(lane - (p.lane || 0), -speed*dt, speed*dt)
+      Object.assign(projected, offset(projected, shift, 0))
+      const gap = distance(p, projected), joining = gap > speed*dt*1.5
+      if (joining) {
+        projected.x = p.x + (projected.x-p.x)*speed*dt/gap
+        projected.z = p.z + (projected.z-p.z)*speed*dt/gap
       }
-      p.progress = (p.progress + dt * speed) % p.path.length
+      if (!pedestrianStep(state.plan, p, projected, cars)) continue
+      if (!car && distance(projected, player) < .53 && distance(projected, player) < distance(player, p)) continue
+      if (!joining) {
+        p.lane = shift
+        p.progress = (p.progress + dt * speed) % p.path.length
+      }
       Object.assign(p, projected)
     } else {
       const q = offset(p, 0, dt * speed)
-      if (blocked(state.plan, q.x, q.z, .29, false) || (!car && distance(q, player) < .52)) p.yaw += 1.8
-      else Object.assign(p, q)
       p.life -= dt
+      if (!pedestrianStep(state.plan, p, q, cars) || (!car && distance(q, player) < .52)) {
+        p.yaw += 1.8
+        continue
+      }
+      Object.assign(p, q)
     }
     p.idle = false
     p.pace = speed

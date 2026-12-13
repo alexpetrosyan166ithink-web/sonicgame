@@ -30,6 +30,11 @@ function road(g, m, x, z, length, east, bridge) {
 
 function serviceStation(root, m, where) {
   const g = group(root,where.x,.15,where.z)
+  box(g,0x1c4c4d,6.35,.6,5.1,1.1,1.2,.82)
+  box(g,0xe7d0a1,6.35,1.24,5.1,1.22,.11,.94)
+  box(g,0x252d37,6.35,1.43,5.1,.62,.29,.48)
+  plane(g,label('CASH TILL','#184444','#f4dca5',256,80),6.35,.8,5.53,.96,.3)
+  box(g,m.tube,6.35,1.63,5.16,.45,.15,.12)
   tile(floor(g,m.cement,0,.017,0,15,18),5,6)
   box(g,0x1b343d,0,4.87,0,13.9,.68,9.7)
   box(g,0x058c89,0,5.25,0,14,.18,9.8)

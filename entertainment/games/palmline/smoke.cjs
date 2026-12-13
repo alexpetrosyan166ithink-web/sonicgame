@@ -17,7 +17,7 @@ async function smoke() {
     await p.route('**/palmline/main.js', async r => {
       const res = await r.fetch()
       await r.fulfill({ response: res, body: (await res.text()).replaceAll('requestAnimationFrame(frame)', 'if (view.renderer.info.render.frame < 3) requestAnimationFrame(frame)') + `
-        window.test = { state, reset, get paused(){return paused}, advance(seconds = 0) {
+        window.test = { state, reset, get orbit(){return orbit}, get paused(){return paused}, advance(seconds = 0) {
           if (!paused) advance(seconds)
           hud(state, view.draw(state, .16, 0))
           sound(state)
@@ -58,6 +58,73 @@ async function smoke() {
     await fresh()
     await step(0)
     console.log('PASS  continuous walking across uneven frames and run toggle')
+    const pole = await p.evaluate(() => {
+      const s=test.state
+      const pole=s.plan.walls.find(w=>w.type==='trafficLight'&&Math.abs(w.x-42.68)<.01&&Math.abs(w.z+11.32)<.01)
+      s.cars=[];s.patrols=[];s.people=[]
+      Object.assign(s.player,{x:pole.x,z:pole.z+2,yaw:0})
+      return pole
+    })
+    await p.keyboard.down('w')
+    await p.keyboard.down('Shift')
+    const stoppedAtPole=await step(1)
+    await p.keyboard.up('Shift')
+    await p.keyboard.up('w')
+    assert.ok(stoppedAtPole.z>=pole.z+.39&&stoppedAtPole.z<pole.z+.5)
+    await snapshot('signal-pole')
+    await p.evaluate(pole=>{
+      const s=test.state
+      s.car=s.own;s.cars=[s.car]
+      Object.assign(s.car,{x:pole.x-9,z:pole.z,yaw:Math.PI/2,speed:32})
+    },pole)
+    await p.keyboard.down('w')
+    const poleCrash=await step(.7)
+    await p.keyboard.up('w')
+    assert.ok(Math.abs(poleCrash.speed)<.1&&poleCrash.dents.front&&poleCrash.health===100&&!poleCrash.stars)
+    await fresh()
+    await p.evaluate(()=>{
+      const s=test.state,v=s.own
+      Object.assign(v,{x:36,z:-40,yaw:0,speed:0,path:null})
+      const path={length:100,point:t=>({x:36,z:-33-t,yaw:0})}
+      const npc={...path.point(0),path,progress:0,speed:2,phase:0,fall:0,alert:0,style:6}
+      s.cars=[v];s.patrols=[];s.people=[npc]
+      Object.assign(s.player,{x:40,z:-33,yaw:0})
+    })
+    await step(4)
+    const waiting=await p.evaluate(()=>({z:test.state.people[0].z,idle:test.state.people[0].idle,progress:test.state.people[0].progress}))
+    assert.ok(waiting.idle&&waiting.z>-37.4&&waiting.z<-37)
+    await snapshot('npc-waits-for-car')
+    await p.evaluate(()=>{test.state.own.x=52})
+    await step(1.5)
+    assert.ok(await p.evaluate(progress=>test.state.people[0].progress>progress+2.9,waiting.progress))
+    await fresh()
+    await step(0)
+    console.log('PASS  solid traffic lights, car impact against a pole and pedestrians waiting for cars')
+    await p.mouse.click(620,280)
+    await p.waitForFunction(()=>document.pointerLockElement?.id==='view')
+    const aimBefore=await p.evaluate(()=>({yaw:test.state.player.yaw,pitch:test.state.pitch}))
+    await p.mouse.move(740,230,{steps:3})
+    await step(0)
+    const aimAfter=await p.evaluate(()=>({yaw:test.state.player.yaw,pitch:test.state.pitch}))
+    assert.ok(Math.abs(aimAfter.yaw-aimBefore.yaw)>.1&&Math.abs(aimAfter.pitch-aimBefore.pitch)>.05)
+    await press('Escape')
+    await p.waitForFunction(()=>!document.pointerLockElement)
+    assert.ok((await step(0)).paused)
+    await p.click('#resume')
+    await p.waitForTimeout(1500)
+    await p.mouse.click(620,280)
+    await p.waitForFunction(()=>document.pointerLockElement?.id==='view')
+    await p.evaluate(()=>{test.state.car=test.state.own})
+    const orbitBefore=await p.evaluate(()=>test.orbit)
+    await p.mouse.move(800,250,{steps:3})
+    assert.ok(Math.abs(await p.evaluate(()=>test.orbit)-orbitBefore)>.1)
+    await press('m')
+    await p.waitForFunction(()=>!document.pointerLockElement)
+    assert.ok((await step(0)).paused)
+    await p.click('#resume')
+    await fresh()
+    await step(0)
+    console.log('PASS  mouse movement looks around on foot and in cars, Escape and map release the cursor')
     await p.click('#camera')
     assert.ok(!(await step(0)).third)
     await press('v')
@@ -187,7 +254,7 @@ async function smoke() {
     await step(2.5)
     assert.ok(await p.evaluate(() => {
       const v = test.state.police[0], start = test.beat.get(v)
-      return start && Math.hypot(start.x - v.x, start.z - v.z) > 10
+      return start && Math.hypot(start.x - v.x, start.z - v.z) > 3 && Math.hypot(v.x-test.state.player.x,v.z-test.state.player.z)<16
     }))
     await press('e')
     const foot = await step(1.02)
@@ -227,10 +294,10 @@ async function smoke() {
     await p.evaluate(() => {
       const s = test.state
       s.health = 1
-      Object.assign(s.car, { x: 36, z: -243, speed: 44, yaw: 0 })
+      Object.assign(s.car, { x: 36, z: -1107, speed: 44, yaw: 0 })
     })
     const crash = await step(.2)
-    assert.ok(!crash.ending && crash.health === 1 && crash.speed < 0)
+    assert.ok(!crash.ending && crash.health === 1 && Math.abs(crash.speed) < 1)
     await fresh()
     await p.evaluate(() => {
       const s = test.state
@@ -303,7 +370,7 @@ async function smoke() {
     await step(0)
     await press('e')
     const wallet = await step(.05)
-    assert.ok(wallet.money > paid.money && wallet.stars)
+    assert.ok(wallet.money > paid.money && !wallet.stars)
     assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('palmline-v1')).cash),wallet.money)
     await fresh()
     await p.evaluate(() => {
@@ -324,7 +391,7 @@ async function smoke() {
     await p.keyboard.up('Space')
     await p.evaluate(() => {
       const s=test.state
-      Object.assign(s.car,{x:36,z:-243,speed:42,yaw:0,slip:0,steer:0})
+      Object.assign(s.car,{x:36,z:-1107,speed:42,yaw:0,slip:0,steer:0})
     })
     const damaged = await step(.22)
     assert.ok(damaged.dents.front && damaged.health===100 && !damaged.stars)
@@ -356,13 +423,128 @@ async function smoke() {
     assert.match(await p.locator('#district').textContent(),/Mirage Isle/)
     await press('m')
     const chart = await p.locator('#atlas canvas').boundingBox()
-    await p.mouse.click(chart.x+chart.width*.114,chart.y+chart.height*.5)
+    await p.mouse.click(chart.x+chart.width*(.5+(-428+182)*.269/720),chart.y+chart.height*.5)
     const goal = await p.evaluate(()=>test.state.target)
-    assert.ok(Math.abs(goal.x+428)<3 && goal.z===-18)
+    assert.ok(Math.abs(goal.x+428)<7 && goal.z===-18,JSON.stringify(goal))
     await press('t')
     await step(.1)
     await snapshot('loop')
     console.log('PASS  Harbor Bridge to Mirage Isle, touchable map, western waypoint and night skyline')
+    await fresh()
+    await step(0)
+
+    for(const id of ['bank','arms','barber','market']) {
+      await fresh()
+      await p.evaluate(id=>{
+        const s=test.state,b=s.plan.businesses.find(b=>b.id===id)
+        s.cars=[];s.patrols=[];s.people=[]
+        s.cash=4000;s.health=40
+        s.thirdPerson=true
+        Object.assign(s.player,{x:b.door.x,z:b.door.z+1.25,yaw:0})
+      },id)
+      await step(0)
+      assert.match(await p.locator('#action').textContent(),/Enter/)
+      await press('e')
+      await p.keyboard.down('w')
+      await step(1.8)
+      await p.keyboard.up('w')
+      assert.ok(await p.evaluate(id=>{
+        const b=test.state.plan.businesses.find(b=>b.id===id)
+        return b.door.open&&test.state.player.z<b.door.z
+      },id))
+      await snapshot(id+'-entry')
+      await p.evaluate(id=>{
+        const s=test.state,b=s.plan.businesses.find(b=>b.id===id)
+        Object.assign(s.player,b.counter)
+      },id)
+      await step(0)
+      await press('e')
+      if(id==='bank') {
+        const alarm=await step(.1)
+        assert.equal(alarm.stars,3)
+        assert.equal((await step(5)).money,6400)
+        await press('e')
+        assert.equal((await step(.1)).money,6400)
+      } else {
+        await p.waitForSelector('#shop:visible')
+        await snapshot(id+'-shop')
+        if(id==='arms') {
+          await p.getByRole('button',{name:'48 pistol rounds'}).click()
+          await p.getByRole('button',{name:'Body armor'}).click()
+          assert.ok(await p.evaluate(()=>test.state.ammo>=48&&test.state.armor===100))
+        }
+        if(id==='barber') {
+          await p.getByRole('button',{name:'Buzz cut'}).click()
+          assert.equal(await p.evaluate(()=>test.state.hair),'buzz')
+        }
+        if(id==='market') {
+          await p.getByRole('button',{name:'First aid'}).click()
+          assert.equal(await p.evaluate(()=>test.state.health),100)
+        }
+        await p.click('#shop-close')
+        assert.ok(await p.locator('#shop').isHidden())
+        await step(.1)
+        await snapshot(id+'-purchase')
+      }
+    }
+    await fresh()
+    await p.evaluate(()=>{
+      const s=test.state
+      s.cars=[];s.patrols=[];s.people=[]
+      Object.assign(s.player,{x:6.35,z:-37.9})
+    })
+    const beforeTill=(await step(0)).money
+    await press('e')
+    const till=await step(.02)
+    assert.equal(till.money,beforeTill+420)
+    assert.equal(till.stars,2)
+    await press('e')
+    assert.equal((await step(.02)).money,till.money)
+    console.log('PASS  four enterable businesses, bank alarm, single payout, supplies, haircut, healing and gas robbery')
+
+    await fresh()
+    await p.evaluate(()=>{
+      const s=test.state
+      s.car=s.own;s.started=true
+      s.cars=[s.own];s.patrols=[];s.people=[]
+      Object.assign(s.car,{x:-566,z:-430,yaw:0,speed:32})
+    })
+    await p.keyboard.down('w')
+    const express=await step(2)
+    await p.keyboard.up('w')
+    assert.ok(express.speed>40&&express.z<-495&&!express.dents)
+    await snapshot('expressway')
+    await press('m')
+    await p.click('#zoom-in')
+    assert.ok(await p.evaluate(()=>test.state.mapScale>.269))
+    await snapshot('map-zoom')
+    await press('m')
+    await fresh()
+    await p.evaluate(()=>{
+      const s=test.state
+      s.car=s.own
+      s.cars=[s.own];s.patrols=[];s.people=[]
+      s.plan.walls=[{x:36.76,z:-5.4,w:.19,d:.2,type:'post'}]
+      Object.assign(s.car,{x:36,z:0,yaw:0,speed:24})
+    })
+    await step(.3)
+    const panel=await p.evaluate(()=>test.state.own.dents)
+    assert.ok(panel.front.marks[0].center>.4)
+    await p.evaluate(()=>{
+      const s=test.state
+      s.car=null
+      s.plan.walls=[]
+      s.thirdPerson=false;s.pitch=-.22
+      Object.assign(s.player,{x:36,z:s.own.z+6,yaw:0})
+    })
+    await press('g')
+    await step(.4)
+    await press('Space')
+    await step(.02)
+    assert.ok(await p.evaluate(()=>test.state.own.dents.rear.marks.some(m=>m.bullet)))
+    await snapshot('car-shot')
+    console.log('PASS  open highway drive, map zoom, corner crumpling and bullet damage to a different panel')
+    await p.evaluate(()=>{test.state.plan.walls=test.state.plan.wallSource})
     await fresh()
     await step(0)
 

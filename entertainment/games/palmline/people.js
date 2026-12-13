@@ -43,7 +43,7 @@ function surface(g, material, rows, { front = 2, tile = 0, back = tile, tint, fa
   return part
 }
 
-function portrait(head, m, id, style) {
+function portrait(head, m, id, style, cut='cap') {
   const tone = skin[id], color = hair[id]
   const rows = [[0,.021,.028,-.058], [.01,.045,.053,-.046], [.028,.058,.074,-.021],
     [.047,.068,.087,-.01], [.06,.071,.091,-.006], [.077,.075,.096,0],
@@ -61,8 +61,13 @@ function portrait(head, m, id, style) {
   })
   surface(head, tone, rows, {front: 1})
   for (const s of [-1, 1]) orb(head, tone, s * .081, .108, .002, .014, .029, .017)
-  orb(head, color, 0, .201, .008, .09, .052, .103)
-  orb(head, color, 0, .151, .047, .091, .093, .079)
+  orb(head, color, 0, cut==='buzz'?.194:.201, .008, .09, cut==='buzz'?.036:.052, .103)
+  orb(head, color, 0, .151, .047, .091, cut==='buzz'?.079:.093, .079)
+  if(style===13&&cut!=='cap') {
+    if(cut!=='buzz')for(let i=-4;i<=4;i++)
+      orb(head,color,i*.017,.218-.0012*i*i,cut==='swept'?.018:-.029,.029,cut==='swept'?.049:.027,.084).rotation.x=cut==='swept'?-.34:.14
+    return
+  }
   if (style === 13 || style === 12 || style === 8) {
     const cap = style === 12 ? shirts[12] : ink
     orb(head, cap, 0, .196, .002, .103, .073, .117)
@@ -153,7 +158,16 @@ function clothes(m, style) {
     height: player ? 1.055 : cop ? 1.037 : .969 + (id % 2 ? 0 : .042) + .036*sin(style*17) }
 }
 
-export const peopleModels = m => shirts.map((_, i) => clothes(m, i))
+export const peopleModels = m => {
+  const parts=shirts.map((_,i)=>clothes(m,i))
+  parts[13].heads={cap:parts[13].head}
+  for(const cut of ['crop','buzz','swept']) {
+    const head=new T.Group()
+    portrait(head,m,0,13,cut)
+    parts[13].heads[cut]=bake(head)
+  }
+  return parts
+}
 
 export function passenger(parts) {
   const root = new T.Group()
@@ -238,7 +252,14 @@ export function walker(parts) {
   const rig = group(root)
   rig.scale.setScalar(parts.height)
   const body = put(rig, parts.hips.clone()), chest = put(body, parts.chest.clone())
-  const head = put(chest, parts.head.clone(), 0, .55, -.022)
+  const head = group(chest,0,.55,-.022)
+  let hair='cap',portraitNode=put(head,parts.head.clone())
+  root.setHair=cut=>{
+    if(hair===cut||!parts.heads?.[cut])return
+    head.remove(portraitNode)
+    portraitNode=put(head,parts.heads[cut].clone())
+    hair=cut
+  }
   const wounds = injuries(head, chest)
   const limbs = [-1,1].map(sign => {
     const leg = put(body, parts.thigh.clone(), .092*sign)

@@ -19,7 +19,7 @@ function shell(g, mat, profiles, base, cabin = false) {
     const ring = half.concat(half.slice(1, -1).reverse().map(([x, y]) => [-x, y]))
     return new T.CatmullRomCurve3(ring.map(([x, y]) => new T.Vector3(x * w, y, z)), true)
   })
-  const sides = 28, steps = (profiles.length - 1) * 3
+  const sides = 40, steps = (profiles.length - 1) * 5
   for (let i = 0; i < sides; i++) {
     const line = new T.CatmullRomCurve3(rows.map(r => r.getPoint(i / sides)))
     for (let k = 0; k <= steps; k++) {

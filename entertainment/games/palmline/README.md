@@ -1,23 +1,23 @@
 # Palmline
 
-[Play Palmline](https://alexgames.am/entertainment/games/palmline/) in a WebGL 2 browser. Palmline Bay spans 30 mainland blocks and three islands. Start inside the bungalow on Sunset Row. Walk through the open doorway to the gold marker and press E for your coupe.
+[Play Palmline](https://alexgames.am/entertainment/games/palmline/) in a WebGL 2 browser. Palmline Bay spans 150 mainland blocks, three islands and a six-lane coastal expressway. Start inside the bungalow on Sunset Row. Walk through the open doorway to the gold marker and press E for your coupe.
 
 | Action | Keyboard and mouse |
 | --- | --- |
 | Move or drive | WASD, or arrow keys to move forward, back and turn |
-| Look around | Drag the scene |
+| Look around | Click the scene to capture the mouse, then move it. Esc releases the mouse. On touchscreens, drag the scene. |
 | Run or walk | Tap Run or press R to toggle. Hold Shift for a temporary sprint. |
 | Swim at Ocean Beach | Walk into the sea and use the movement keys |
 | Dive or surface | E in deep water, or tap Dive or Surface |
 | Enter, take or exit a vehicle | E near a car, or E at low speed when driving |
 | Brake, reverse | Space, S |
 | Drift | Steer and hold Space while moving at speed. Release to regain grip. |
-| Enter a villa, collect money or service a car | E when prompted |
+| Enter a villa or business, collect money or service a car | E when prompted |
 | Switch first and third person on foot or switch driving views | V |
 | Switch between fists and the pistol | G |
-| Punch or fire the pistol | Space, or click the scene with the pistol selected |
+| Punch or fire the pistol | Space, or click with the mouse captured |
 | Horn | H |
-| Map and route | M, then select a street |
+| Map and route | M, then select a street. Use the plus and minus buttons to zoom around your location. |
 | Start the next courier delivery | J |
 | Day or night | T |
 | Sound | F |
@@ -29,25 +29,37 @@ On a touchscreen use landscape mode. Drag the stick to walk or steer and drag th
 
 Take High Street west to Coral Key or Market Street west to Luna Key. Lagoon Drive connects those two islands. Keep going west across either Harbor Bridge for Mirage Isle. Follow the curved waterfront road to Mirage Plaza and the container cranes at Port Azure. Press M or tap the radar to pick a street or a gas station. Blue **G** markers show Tide Gas locations across from the bungalow and on Luna Key.
 
-Small gold dots mark villa doors. Try the villa beside your bungalow. Press **E** at the door, walk inside and use **E** at the desk to take the cash. You can loot a fallen pedestrian's wallet while they are down. Each desk or wallet pays once. Break-ins and looting bring police. The cash balance saves in this browser. A reload repopulates the city and its loot.
+Small gold dots mark villa doors. Try the villa beside your bungalow. Press **E** at the door, walk inside and use **E** at the desk to take the cash. You can loot a fallen pedestrian's wallet while they are down. Each desk or wallet pays once. House break-ins and stealing from houses bring police. Taking a wallet leaves your wanted level unchanged. Attacking the person still counts as a crime. The cash balance saves in this browser. A reload repopulates the city and its loot.
+
+From Mirage Isle, take Azure Boulevard west to the Coastal Expressway. There are three lanes in each direction, a median, and broad connections to the city at the north and south ends. The mainland extends over two kilometres from North Point through the Skyline District to South Harbor. The northern skyscrapers reach roughly 158 metres. Distant traffic pauses outside the active area.
+
+The map marks **B** for Union Bay Bank, **A** for Coastline Arms, **C** for Vice & Vine Barber, and **M** for Palm Mart. The bank and gun shop are across Sunset Row from the bungalow. The barber and market are farther east along Sunset Row. Press **E** to open the door, walk inside and use **E** at the counter.
+
+- At the bank, starting a robbery triggers three wanted stars. Stay by the cash counter for five seconds to collect $2,400. Leaving interrupts the attempt. Each vault pays once until the page reloads.
+- On foot, approach a gas station's cash till beside the pumps and use **E** to take $420. This triggers two wanted stars and each till pays once until reload. Vehicle service remains available between the pumps.
+- Coastline Arms sells a pistol with ammunition, extra ammunition and body armor. Shots consume ammunition, and the shop can refill it. Armor absorbs part of police gunfire.
+- The barber offers a cap, textured crop, buzz cut and swept hairstyle. Changes appear on your character.
+- Palm Mart sells food and first aid to restore health.
+
+Shop purchases deduct the displayed price. Buying requires enough cash and standing near the counter. The balance and haircut save in the browser.
 
 ## Driving and police
 
 You own the coupe in the driveway and two supercars on Sunset Row. Turn left outside the bungalow for the gold **Solara R** or cross the street to the right for the blue **Tempest V12**. Both have a gold **S** on the map. The Solara launches faster and turns more sharply. The Tempest has the higher top speed. Both also appear in traffic.
 
-The city starts with nine civilian models, 106 moving vehicles, 91 parked vehicles and 156 pedestrians. Approaching a vehicle in traffic can stop it. Look for **Pull driver out** to take it. The driver tumbles, gets back up and runs away.
+The city starts with nine civilian models, over 900 vehicles and 640 pedestrians, including shop staff. Approaching a vehicle in traffic can stop it. Look for **Pull driver out** to take it. The driver tumbles, gets back up and runs away.
 
-Cars stop for blocked lanes and take turns at junctions. Crashing into walls, traffic or police cars still slows you down and shakes the camera. You keep all your health and gain no stars from a vehicle crash. Moving traffic can still knock you down or kill you on foot.
+Traffic lights and sidewalk lamp posts are solid on foot and in a vehicle. Pedestrians stop before cars and continue once the way is clear. Cars stop for blocked lanes and take turns at junctions. A collision transfers momentum to another car according to its mass. Ramming can push it forward. A glancing impact keeps more speed and slides along the surface. Driving directly into a solid wall stops the forward motion. You keep all your health and gain no stars from a vehicle crash. Moving traffic can still knock you down or kill you on foot.
 
-Hold **Space** or the touch brake while turning at speed to drift. The back slides out and the tires leave marks. Hard impacts crumple the panels on the cars involved. Drag to look around your car and inspect the damage. Dents are cosmetic. Driving consumes fuel, and drifting uses more. An empty tank limits your speed until you refuel. Stop between the pumps and press **E** or tap **Service** for fuel and repairs at the displayed price. Service costs at most your current balance. Press **E** again to exit.
+Hold **Space** or the touch brake while turning at speed to drift. The back slides out and the tires leave marks. Impacts crumple the body near each contact point, with separate dents for separate hits. Scraped paint, folded panels, dimmed damaged lights, fragments, sound and suspension movement show the impact. Shots also mark and dent the panel they hit. Move the captured mouse or drag on a touchscreen to inspect your car. Damage remains cosmetic, and the collision simulation uses simplified rigid bodies. Driving consumes fuel, and drifting uses more. An empty tank limits your speed until you refuel. Stop between the pumps and press **E** or tap **Service** for fuel and repairs at the displayed price. Service costs at most your current balance. Press **E** again to exit.
 
 Walking, running and sidestepping use acceleration and a stride that follows ground speed. The game starts in third person. In tight spots the camera moves closer to the character. Punches alternate hands. Contact is checked as the arm extends, so someone who moves away can avoid the hit. A punch causes a flinch and temporary cheek bruise. A second quick hit knocks the person down. A pistol hit is fatal to a pedestrian or officer, even during a temporary knockdown. The mark fades and the character stays down, including after you leave and come back. Returning home from the menu, being arrested, dying or reloading resets the population.
 
-Taking cars, driving into pedestrians, attacking people and firing the pistol raise your wanted level. Fourteen patrol cars start on city streets. Blue dots on the map show their positions. Responding units drive over with lights and sirens. Additional stars bring more units, up to seven at five stars. Stop in a car long enough and officers can arrest you. Once officers arrive and step out, their shots can hurt you if you?re on foot. Get beyond the search radius until the stars clear. If arrested, you see **BUSTED** and pay up to $250. Running out of health shows **WASTED** and costs up to $150. Both return you to the bungalow. Pedestrians can recover from punches and traffic collisions.
+Taking cars, driving into pedestrians, attacking people and firing the pistol raise your wanted level. Fourteen patrol cars start on city streets. Blue dots on the map show their positions. Responding units drive over with lights and sirens. Additional stars bring more units, up to seven at five stars. Stop in a car long enough and officers can arrest you. Once officers arrive and step out, their shots can hurt you if you are on foot. Get beyond the search radius until the stars clear. If arrested, you see **BUSTED** and pay up to $250. Running out of health shows **WASTED** and costs up to $150. Both return you to the bungalow. Pedestrians can recover from punches and traffic collisions.
 
 The **WASTED** screen shows the cause and the amount paid. Besides police fire and traffic on foot, two dangers are on Ocean Beach at the east edge of the map. Orange dots mark bonfires. Step away to stop taking damage. Swim toward the buoys to dive. Watch the air percentage and surface before it reaches zero. Staying underwater with no air costs health until you drown. Swimming on the surface restores air.
 
-Courier jobs pay $350. Eight destinations cycle in order. Cash and delivery count save locally under `palmline-v1`. Reloading starts a fresh city at home. Villas and the bungalow have interiors. Commercial buildings are scenery. Traffic, crowds, collisions and police use simplified game physics. Touch testing uses Chrome emulation.
+Courier jobs pay $350. Eight destinations cycle in order. Cash and delivery count save locally under `palmline-v1`. Reloading starts a fresh city at home. Villas, the bungalow and the four marked businesses have interiors. The remaining commercial buildings are scenery. Traffic, crowds, collisions and police use simplified game physics. Touch testing uses Chrome emulation.
 
 ## Graphics
 
@@ -57,7 +69,7 @@ Press **T** to switch between sunset and night. The city uses a panoramic sky, a
 
 Serve the repository root over HTTP, for example with `python -m http.server 8624 --bind 127.0.0.1`. Open `/entertainment/games/palmline/`. The game needs no install or build step. Serve the sibling Reef Rover folder too.
 
-Run `node --test game.test.mjs` in this folder. With Playwright and Chrome installed, run `node smoke.cjs` against the local server. Set `PLAYWRIGHT_MODULE` to a local Playwright module path if needed. `PALMLINE_URL` overrides the game URL and `PALMLINE_SHOTS` enables screenshot output. The test uses a clean browser context, intercepts the entry module for frame control and places actors near specific events. It exercises keyboard, mouse and emulated touch inputs.
+Run `node --test game.test.mjs crash.test.mjs navigation.test.mjs` in this folder. With Playwright and Chrome installed, run `node smoke.cjs` against the local server. Set `PLAYWRIGHT_MODULE` to a local Playwright module path if needed. `PALMLINE_URL` overrides the game URL and `PALMLINE_SHOTS` enables screenshot output. The test uses a clean browser context, intercepts the entry module for frame control and places actors near specific events. It exercises keyboard, mouse and emulated touch inputs.
 
 ## Art and code
 

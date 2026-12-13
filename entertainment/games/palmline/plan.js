@@ -1,10 +1,12 @@
 import { bayRoad, bridges, baySnap, bayRoute, ringDistance, westGround } from './bay.js'
+import { highway,north,south,cityRows,onHighway } from './region.js'
+import { businesses } from './business.js'
 
 // World distances in metres. North is -Z, headings increase clockwise.
 export const X = [-180, -108, -36, 36, 108, 180]
-export const Z = [-234, -162, -90, -18, 54, 126, 198]
+export const Z = Array.from({length:31},(_,i)=>north+i*72)
 export const streets = ['Cove Rd', 'West Ave', 'Pine Ave', 'Marisol Blvd', 'Port Ave', 'Ocean Dr']
-export const avenues = ['Bayfront Dr', 'High St', 'Central Rd', 'Sunset Row', 'Citrus St', 'Market St', 'South Quay']
+export const avenues = Z.map(z=>({[-234]:'Bayfront Dr',[-162]:'High St',[-90]:'Central Rd',[-18]:'Sunset Row',[54]:'Citrus St',[126]:'Market St',[198]:'South Quay'}[z]||(z<0?'North ':'South ')+Math.round(Math.abs(z+18)/72)+' Ave'))
 export const clamp = (v, a, b) => Math.max(a, Math.min(v, b))
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 export const angle = v => Math.atan2(Math.sin(v), Math.cos(v))
@@ -16,7 +18,7 @@ export const islands = [
   { x: bayRoad, z: 90, bridge: 126, name: 'Luna Key' }
 ]
 export const stations = [{ x: 0, z: -43 }, { x: -297, z: 70 }]
-export const atlas = { x: -143, z: -18, scale: .977 }
+export const atlas = { x: -182, z: -18, scale: .269 }
 export const sites = [
   { x: 80, z: -18, name: 'Palm Court' }, { x: 180, z: -135, name: 'Ocean Pier' },
   { x: -59, z: -162, name: 'The Meridian' }, { x: -180, z: 16, name: 'West Gardens' },
@@ -24,6 +26,9 @@ export const sites = [
   { x: -428, z: -18, name: 'Mirage Plaza' }, { x: -380, z: 91, name: 'Port Azure' },
 ]
 export function district(p) {
+  if(p.x<-510)return 'Coastal Expressway'
+  if(p.z<-300)return p.z<-700?'North Point':'Skyline District'
+  if(p.z>270)return p.z>700?'South Harbor':'Coconut Gardens'
   if (p.x < -340) return p.z < 10 ? 'Mirage Isle' : 'Port Azure'
   if (p.x < -192) return p.z < -18 ? islands[0].name : islands[1].name
   if (Math.abs(p.x) < 5 && Math.abs(p.z) < 4.5) return 'Home'
@@ -33,6 +38,7 @@ export function district(p) {
   return p.x < -95 ? 'West Gardens' : 'Palm Heights'
 }
 export function street(p) {
+  if(p.x<-510)return 'Coastal Expressway'
   if (p.x < -357) return Math.abs(p.z+18) < 6 ? 'Azure Blvd' : 'Mirage Loop'
   if (p.x < -321) return 'Harbor Bridge'
   if (p.x < -192) return p.x > -227 ? 'Sunset Causeway' : 'Lagoon Drive'
@@ -42,11 +48,12 @@ export function street(p) {
 export function random(seed) {
   return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)
 }
-export const bounds = { left: -192, right: 207, top: -246, bottom: 210 }
+export const bounds = { left: -192, right: 207, top: north-12, bottom: south+12 }
 export const fires = [{ x: 202, z: -27 }, { x: 202, z: 48 }, { x: 202, z: -104 }, { x: 202, z: 106 }]
 export const shore = 206, seaLevel = -.43, swimLine = 210, diveLine = 213, buoys = 221
 export const beachHeight = x => .136 - clamp(x - shore, 0, 10) * .47
 export function ground(x, z) {
+  if(onHighway(x,z))return 0
   if (x < -321) return .145 * clamp((westGround(x,z)-5.8)/.8, 0, 1)
   if (x < -192) return .145 * clamp((Math.min(Math.abs(x-bayRoad), Math.abs(z+162), Math.abs(z-126)) - 5.8)/.8, 0, 1)
   if (x >= 196) return Math.max(seaLevel - 1.31, beachHeight(x))
@@ -58,7 +65,7 @@ export function ground(x, z) {
 }
 
 export function makePlan() {
-  const blocks = [], buildings = [], walls = [], trees = [], houses = []
+  const blocks = [], buildings = [], walls = [], trees = [], houses = [], stores=[]
   const rand = random(1671)
   function solid(x, z, w, d, type = 'wall') {
     const wall = { x, z, w: w / 2, d: d / 2, type }
@@ -66,7 +73,22 @@ export function makePlan() {
     return wall
   }
   function building(x, z, w, d, h, style, shop, tint) {
-    buildings.push({ x, z, w, d, h, style, shop, tint })
+    const business=businesses.find(b=>b.x===x&&b.z===z)
+    if(business) {
+      w=business.w;d=business.d
+      const door=solid(x,z+d/2,2.4,.24,'door')
+      const counter={x:x+2.4,z:z-1.2}
+      for(const sign of [-1,1]) {
+        solid(x+sign*w/2,z,.22,d)
+        solid(x+sign*(w/4+.6),z+d/2,w/2-1.2,.22)
+      }
+      solid(x,z-d/2,w,.22)
+      solid(counter.x,counter.z-1.2,6,.6,'furniture')
+      solid(x,z,w,d,'houseCar')
+      stores.push({...business,door,counter})
+    }
+    buildings.push({ x, z, w, d, h, style, shop, tint,business:business?.id })
+    if(business)return
     if (style !== 'villa') return solid(x, z, w, d, 'building')
     solid(x, z, w, d, 'houseCar')
     for (const k of [-1, 1]) {
@@ -85,13 +107,18 @@ export function makePlan() {
     solid(x, z, .42, .42, 'tree')
   }
   for (let i = 0; i < X.length - 1; i++) {
-    for (let j = 0; j < Z.length - 1; j++) {
-      const x = X[i] + 36, z = Z[j] + 36
-      const garden = (i === 0 && j === 3) || (i === 3 && j === 2) || (i === 1 && j === 4)
+    for (const j of cityRows) {
+      const x = X[i] + 36, z = -234+j*72 + 36
+      const garden = (i === 0 && j === 3) || (i === 3 && j === 2) || (i === 1 && j === 4) || (j<0||j>5)&&((i+j)%7===0)
       const villas = (j === 3 && (i === 2 || i === 3)) || (i === 4 && j === 5)
       const plaza = i === 2 && j === 2
       const block = { x, z, i, j, garden, villas, plaza }
       blocks.push(block)
+      for (let side = 0; side < 4; side++) {
+        const yaw = side * Math.PI / 2, lx = side % 2 ? -12 : 12
+        solid(x + lx * Math.cos(yaw) + 29 * Math.sin(yaw),
+          z + 29 * Math.cos(yaw) - lx * Math.sin(yaw), .36, .36, 'streetlight')
+      }
       for (const side of [-1, 1]) {
         for (const t of [-21, 0, 21]) {
           if (!(x === 0 && t === 0 && z === 18 && side === -1))
@@ -117,13 +144,17 @@ export function makePlan() {
       } else {
         for (const dx of [-12.5, 12.5]) for (const dz of [-12.5, 12.5]) {
           const style = j < 2 ? Math.floor(rand() * 2) : Math.floor(rand() * 4)
-          const floors = 1 + Math.floor(rand() ** 1.5 * (j < 2 ? 21 : style < 2 ? 11 : 4))
+          const skyline=j<0&&j>-8
+          const floors = skyline ? 18+Math.floor(rand()*32) : 1 + Math.floor(rand() ** 1.5 * (j < 2 ? 21 : style < 2 ? 11 : 4))
           building(x + dx, z + dz, 19 + rand() * 5, 20 + rand() * 4,
             4 + floors * 3.2, style, Math.floor(rand() * 4), rand())
         }
       }
     }
   }
+  // Match the four visible signal poles at every intersection.
+  for (const x of X) for (const z of Z) for (const dx of [-6.68, 6.68]) for (const dz of [-6.68, 6.68])
+    solid(x + dx, z + dz, .19, .19, 'trafficLight')
   for (const sign of [-1, 1]) {
     solid(sign * 4.71, 0, .21, 8.3)
     solid(sign * 3.66, -4, 2.2, .2)
@@ -137,7 +168,7 @@ export function makePlan() {
   solid(1.9, 3.1, 5, 1.4, 'furniture')
   palm(-5.6, -9.4, 8.8)
   palm(6.8, -6.5, 10)
-  for (let z = -227; z < 195; z += 18) palm(188, z, 7 + rand() * 5)
+  for (let z = north+7; z < south; z += 18) palm(188, z, 7 + rand() * 5)
   solid(200, -135, 7, 14, 'pier')
   for (const island of islands) {
     for (const side of [-1, 1]) {
@@ -174,11 +205,31 @@ export function makePlan() {
   for (const station of stations) for (const side of [-1,1]) {
     solid(station.x+side*3.75, station.z, 1.32, 3.8, 'pump')
   }
-  return { blocks, buildings, walls, trees, houses }
+  for(const [a,b] of [[highway.north+22,-36],[0,highway.south-22]])
+    solid(highway.x,(a+b)/2,1.25,b-a,'median')
+  const wallCells=new Map()
+  for(const wall of walls) {
+    for(let x=Math.floor((wall.x-wall.w)/24);x<=Math.floor((wall.x+wall.w)/24);x++)
+      for(let z=Math.floor((wall.z-wall.d)/24);z<=Math.floor((wall.z+wall.d)/24);z++){
+        const key=x+','+z
+        if(!wallCells.has(key))wallCells.set(key,[])
+        wallCells.get(key).push(wall)
+      }
+  }
+  return { blocks, buildings, walls, trees, houses, businesses:stores,wallCells,wallSource:walls }
+}
+export function wallsNear(plan,x,z,r) {
+  if(plan.wallSource!==plan.walls||!plan.wallCells)return plan.walls
+  const found=new Set()
+  for(let i=Math.floor((x-r)/24);i<=Math.floor((x+r)/24);i++)
+    for(let j=Math.floor((z-r)/24);j<=Math.floor((z+r)/24);j++)
+      for(const wall of plan.wallCells.get(i+','+j)||[])found.add(wall)
+  return found
 }
 
 // The three island shorelines and five connecting bridges.
 function bayLand(x,z,r) {
+  if(onHighway(x,z,r))return true
   if (ringDistance(x,z) <= 20-r) return true
   if (x >= -416 && bridges.some(b=>Math.abs(z-b)<=8-r)) return true
   if (Math.abs(x-bayRoad) <= 8-r && z >= -126 && z <= 90) return true
@@ -190,8 +241,8 @@ function bayLand(x,z,r) {
 export function blocked(plan, x, z, r, driving, swimmer = false) {
   const east = swimmer && !driving ? buoys : bounds.right
   if (x < bounds.left + r && !bayLand(x,z,r)) return true
-  if (x > east - r || z < bounds.top + r || z > bounds.bottom - r) return true
-  for (const o of plan.walls) {
+    if (x > east - r || z < bounds.top + r || z > bounds.bottom - r) return true
+  for (const o of wallsNear(plan,x,z,r)) {
     if (Math.abs(o.x - x) >= o.w + r || Math.abs(o.z - z) >= o.d + r) continue
     if (o.type === 'houseCar' && !driving) continue
     if (o.open) continue
@@ -201,7 +252,11 @@ export function blocked(plan, x, z, r, driving, swimmer = false) {
 }
 
 export function roadPoint(p) {
-  if (p.x < -192) return baySnap(p).point
+  if (p.x < -192) {
+    const point=baySnap(p).point
+    if(point.x===highway.x)point.x+=p.x<highway.x?-4:4
+    return point
+  }
   const x = nearest(p.x, X), z = nearest(p.z, Z)
   return Math.abs(x - p.x) < Math.abs(z - p.z)
     ? { x, z: clamp(p.z, Z[0], Z.at(-1)) } : { x: clamp(p.x, X[0], X.at(-1)), z }
@@ -209,7 +264,16 @@ export function roadPoint(p) {
 
 // Evaluate both Manhattan routes between road edges, including the shared-street shortcut.
 export function route(from, to) {
-  if (from.x < -192 || to.x < -192) return bayRoute(from,to,route)
+  if (from.x < -192 || to.x < -192) {
+    const path=bayRoute(from,to,route)
+    return path.map((p,i)=>{
+      if(p.x!==highway.x)return p
+      const next=path.slice(i+1).find(q=>q.z!==p.z)
+      const previous=path.slice(0,i).reverse().find(q=>q.z!==p.z)
+      const northbound=next?next.z<p.z:previous?previous.z>p.z:to.z<from.z
+      return {...p,x:p.x+(northbound?4:-4)}
+    })
+  }
   const a = roadPoint(from), b = roadPoint(to)
   const corners = p => {
     const points = []

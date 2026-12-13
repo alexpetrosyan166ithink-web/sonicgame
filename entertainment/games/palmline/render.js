@@ -109,7 +109,8 @@ export async function createView(el, state) {
     camera.fov = (camera.aspect < .93 ? 83 : c ? 63 : 65) + (c ? Math.min(12, Math.abs(c.speed) * .31) : 0)
     camera.updateProjectionMatrix()
     sky.position.copy(camera.position)
-    const indoor = Math.abs(p.x)<5 && Math.abs(p.z)<4.5 || s.plan.houses.some(h=>Math.abs(p.x-h.x)<6 && Math.abs(p.z-h.z)<5)
+    const indoor = Math.abs(p.x)<5 && Math.abs(p.z)<4.5 || s.plan.houses.some(h=>Math.abs(p.x-h.x)<6 && Math.abs(p.z-h.z)<5) ||
+      s.plan.businesses.some(h=>Math.abs(p.x-h.x)<h.w/2&&Math.abs(p.z-h.z)<h.d/2)
     reflect(camera,!indoor && !underwater && density>.8)
     renderer.render(scene, camera)
     const point = s.target || (!s.started && s.own)

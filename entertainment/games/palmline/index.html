@@ -27,6 +27,7 @@
   </div>
   <div id="balance"><b id="cash"></b><div id="stars" aria-label="Wanted level"></div></div>
   <div id="pursuit"></div>
+  <div id="equipment"></div>
   <div id="reticle" hidden></div>
   <div id="hitDirection" hidden></div>
   <div id="onfoot">
@@ -56,11 +57,13 @@
   <div id="panel">
     <h1 id="title">Paused</h1>
     <div id="instructions">
-      <p>Gold <b>S</b> marks your supercars. Hold the brake while steering at speed to drift. Crashes dent cars. Stop between the pumps at a blue <b>G</b> and press <b>E</b> to refuel and repair.</p>
-      <p>Press <b>E</b> at a villa door, beside cash on a desk or near a fallen pedestrian. Break-ins, theft and attacks alert police.</p>
+      <p>Gold <b>S</b> marks your supercars. Hold the brake while steering at speed to drift. Crashes and bullets damage the panels they hit. Stop between the pumps at a blue <b>G</b> and press <b>E</b> to refuel and repair.</p>
+      <p>Press <b>E</b> at a villa door, beside cash or near a fallen pedestrian. Robbing houses, banks and gas stations alerts police. Wallet looting alone leaves your wanted level unchanged.</p>
+      <p>Visit <b>A</b> for ammunition and armor, <b>C</b> for a haircut, or <b>M</b> for food and first aid. Open the door with <b>E</b>, then use <b>E</b> at the counter. The map's zoom buttons help you explore the city and six-lane expressway.</p>
       <p>On foot, watch for traffic, police fire and beach fires. Swim toward the buoys on Ocean Beach and use <b>E</b> to dive or surface. Come up before your air runs out.</p>
+      <p class="mouse-help">Click the scene to capture the mouse, then move it to look around. Click again to punch or shoot. Press <b>Esc</b> to release the mouse.</p>
       <div class="rows">
-        <span>Walk / drive</span><b>W A S D</b><span>Look around</span><b>Drag / ← →</b>
+        <span>Walk / drive</span><b>W A S D</b><span>Look around</span><b>Mouse / ← →</b>
         <span>Run / handbrake</span><b>Shift / Space</b><span>Enter / take / exit</span><b>E</b>
         <span>Toggle running</span><b>R</b>
         <span>Camera / horn</span><b>V / H</b><span>Map / courier job</span><b>M / J</b>
@@ -69,7 +72,7 @@
       </div>
       <p class="mobile">Drag to look around. Move or steer with the stick. Tap Run to sprint and Walk to slow down. Tap the camera icon to change views. Use Pistol or Fists to switch actions. Tap the radar for routes.</p>
     </div>
-    <div id="atlas" hidden><canvas width="720" height="650" aria-label="Choose a waypoint"></canvas><p>Tap a street to set a route. Cross either western bridge for Mirage Isle. Blue G marks gas stations, gold S marks supercars and gold dots mark villas.</p></div>
+    <div id="atlas" hidden><div id="map-zoom"><button id="zoom-out" aria-label="Zoom out">−</button><span>150 blocks · Coastal Expressway</span><button id="zoom-in" aria-label="Zoom in">+</button></div><canvas width="720" height="650" aria-label="Choose a waypoint"></canvas><p>Tap a street to set a route. + zooms around your location. B bank · A gun shop · C barber · M market · G gas. Cross the western bridges for Mirage Isle and the six-lane highway.</p></div>
     <div id="buttons">
       <button id="resume">Resume</button>
       <button id="job">Courier run · $350</button>
@@ -79,6 +82,9 @@
   </div>
 </section>
 <div id="loading"><strong>PALMLINE</strong><small>Loading Palm Heights…</small></div>
+<section id="shop" hidden role="dialog" aria-modal="true" aria-labelledby="shop-title">
+  <div class="shop-card"><small>PALMLINE BAY</small><h1 id="shop-title"></h1><p id="shop-balance"></p><div id="shop-items"></div><button id="shop-close">Back to the street · E / Esc</button></div>
+</section>
 <script type="module" src="main.js"></script>
 </body>
 </html>
