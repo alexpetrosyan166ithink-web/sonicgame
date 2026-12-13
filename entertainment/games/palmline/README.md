@@ -7,6 +7,7 @@
 | Move or drive | WASD, or arrow keys to move forward, back and turn |
 | Look around | Click the scene to capture the mouse, then move it. Esc releases the mouse. On touchscreens, drag the scene. |
 | Run or walk | Tap Run or press R to toggle. Hold Shift for a temporary sprint. |
+| Jump | X or the Jump button; land before jumping again |
 | Swim at Ocean Beach | Walk into the sea and use the movement keys |
 | Dive or surface | E in deep water, or tap Dive or Surface |
 | Enter, take or exit a vehicle | E near a car, or E at low speed when driving |
@@ -24,6 +25,20 @@
 | Sound | F |
 | Pause and help | P or Escape |
 
+Lift the loose floorboards in the back-left corner of the starting bungalow with **E**, then press **E** again to hide or withdraw cash. Close the stash to replace the boards. Hidden money survives death and reloads. Bank savings remain available separately.
+
+Park a stolen car in the marked home garage and press **E** to save its model, paint, fuel and damage. Use **E** beside the garage sign to collect it later. The collection holds eight cars, including dealership purchases. A car already out in the city gets a map marker instead of being duplicated. Coastline Motors sells Mercedes, Volkswagen, Lamborghini and Ferrari models. Traffic also includes Ford, Toyota and Range Rover labels. These are original procedural interpretations, not manufacturer-supplied replicas.
+
+At Palm Mart, buy water, fruit, food, groceries and first aid. Holster the pistol to browse any store. Draw it at the counter to rob the grocery store, gun shop, barber or car dealership. Stay near the register until the payout completes. Each register pays once per city; alarms bring police. Bank robberies bring SWAT and air support.
+
+The beach **J** stand rents a jet ski for $150 with no time limit. Ride beyond the buoys into the open ocean, get off with **E**, or return it slowly at the launch markers. Water follows the player beyond the original city boundaries. Cars can enter the sea; deep water floods the engine, slows the vehicle and sinks it. Press **E** to swim away.
+
+## Playing with friends
+
+Use the friends button, enter a name, and choose **Create a room**. Copy the invite link and give it to a friend. The friend opens it, enters their name and chooses **Join room**. Up to four players share traffic, pedestrians, doors, vehicles, damage and robberies. Each player has their own money and wanted level. One player can drive each vehicle at a time. The host simulates the world; guests send controls and receive snapshots, with local movement prediction.
+
+Keep the host's game open. Menus pause that player's controls while the shared world continues. Sleeping is available in solo play. Leaving or losing the host returns guests to solo play with their latest money and collection. Rooms are temporary; there is no dedicated persistent server or host migration. Initial connection needs internet and the public [PeerJS signaling service](https://peerjs.com/client/getting-started). PeerJS 1.5.5 is vendored under its [MIT license](vendor/peerjs-LICENSE.txt), including its default STUN/TURN configuration. A connection failure is shown in the room panel without claiming the player has joined.
+
 On a touchscreen use landscape mode. Drag the stick to walk or steer and drag the scene to look. Tap the camera to change views. On foot, tap **Pistol** or **Fists** to change modes, then **Fire** or **Punch**. The right-hand buttons also handle sprinting, entering cars and driving. Tap the radar for the map. Open the pause menu for a delivery or to return home when clear of police.
 
 ## Exploring Palmline Bay
@@ -37,7 +52,7 @@ From Mirage Isle, take Azure Boulevard west to the Coastal Expressway. All six e
 The map marks **B** for Union Bay Bank, **A** for Coastline Arms, **C** for Vice & Vine Barber, **M** for Palm Mart, and **D** for Coastline Motors. The bank and gun shop are across Sunset Row from the bungalow. The barber and market are farther east along Sunset Row; the dealership is one block west. Press **E** to open the door, walk inside and use **E** at the counter.
 
 - The bank's separate ATM lets you deposit or withdraw $100, $500, or your full balance. Depositing money is legal. Savings survive death, arrest and reloads; hospital and arrest fees only take cash carried on you.
-- Coastline Motors sells the Canto LX ($1,200), Juno Sport ($2,800), Solara R ($18,000) and Tempest V12 ($26,000). Purchased cars appear in a clear delivery bay outside, with a map waypoint. Up to eight purchases save in this browser and return to those bays after a reload or return home.
+- Coastline Motors sells the Mercedes C-Class ($1,200), Volkswagen Golf GTI ($2,800), Lamborghini Huracan ($18,000) and Ferrari 812 ($26,000). Purchased cars appear in a clear delivery bay outside, with a map waypoint. Up to eight purchases save in this browser and return to those bays after a reload or return home.
 - At the bank vault, starting a robbery triggers three wanted stars. Stay by the cash counter for five seconds to collect $2,400. Leaving interrupts the attempt. Each vault pays once until the page reloads. Two existing SWAT vans respond from city streets, and a helicopter takes off from its island base. Officers approach the bank entrance on foot. The helicopter tracks you outdoors and returns to base when the search ends.
 - On foot, approach a gas station's cash till beside the pumps and use **E** to take $420. This triggers two wanted stars and each till pays once until reload. Vehicle service remains available between the pumps.
 - Coastline Arms sells a pistol with ammunition, extra ammunition and body armor. Shots consume ammunition, and the shop can refill it. Armor absorbs part of police gunfire.
@@ -48,13 +63,13 @@ Shop purchases deduct the displayed price. Buying requires enough cash and stand
 
 ## Driving and police
 
-You own the coupe in the driveway and two supercars on Sunset Row. Turn left outside the bungalow for the gold **Solara R** or cross the street to the right for the blue **Tempest V12**. Both have a gold **S** on the map. The Solara launches faster and turns more sharply. The Tempest has the higher top speed. Both also appear in traffic.
+You own the coupe in the driveway and two supercars on Sunset Row. Turn left outside the bungalow for the gold **Lamborghini Huracan** or cross the street to the right for the blue **Ferrari 812**. Both have a gold **S** on the map. The Lamborghini launches faster and turns more sharply. The Ferrari has the higher top speed. Both also appear in traffic.
 
 The city starts with nine civilian models, over 900 vehicles and 641 pedestrians, including shop staff. Approaching a vehicle in traffic can stop it. Look for **Pull driver out** to take it. The driver tumbles, gets back up and runs away.
 
 Traffic lights and sidewalk lamp posts are solid on foot and in a vehicle. Pedestrians stop before cars and continue once the way is clear. Cars stop for blocked lanes and take turns at junctions. A collision transfers momentum to another car according to its mass. Ramming can push it forward. A glancing impact keeps more speed and slides along the surface. Driving directly into a solid wall stops the forward motion. You keep all your health and gain no stars from a vehicle crash. Moving traffic can still knock you down or kill you on foot.
 
-Hold **Space** or the touch brake while turning at speed to drift. The back slides out and the tires leave marks. Impacts crumple the body near each contact point, with separate dents for separate hits. Scraped paint, folded panels, dimmed damaged lights, fragments, sound and suspension movement show the impact. Shots also mark and dent the panel they hit. Move the captured mouse or drag on a touchscreen to inspect your car. Damage remains cosmetic, and the collision simulation uses simplified rigid bodies. Driving consumes fuel, and drifting uses more. An empty tank limits your speed until you refuel. Stop between the pumps and press **E** or tap **Service** for fuel and repairs at the displayed price. Service costs at most your current balance. Press **E** again to exit.
+Hold **Space** or the touch brake while turning at speed to drift. The back slides out and the tires leave marks. Impacts crumple the body near each contact point, with separate dents for separate hits. Scraped paint, folded panels, dimmed damaged lights, fragments, sound and suspension movement show the impact. Shots also mark and dent the panel they hit. Move the captured mouse or drag on a touchscreen to inspect your car. Hard front impacts and shots into the engine bay can cause smoke, loss of power and a stalled engine. Repairs restore the engine and panels. The collision simulation uses simplified rigid bodies. Driving consumes fuel, and drifting uses more. An empty tank limits your speed until you refuel. Stop between the pumps and press **E** or tap **Service** for fuel and repairs at the displayed price. Service costs at most your current balance. Press **E** again to exit.
 
 Strong impacts can tear off the contacted bumper. Harder broad impacts can also release the hood or trunk lid, and severe side hits can remove the struck door. Detached panels retain the car's shape and paint, tumble, bounce and settle on the road. Light taps, repeated gentle bumps, bullets and glancing scrapes do not detach parts. Missing panels stay missing until repair; loose debris clears after 24 seconds. Service replaces missing parts as well as repairing dents.
 
@@ -68,7 +83,7 @@ Courier jobs pay $350. Eight destinations cycle in order. Cash, savings, purchas
 
 ## Graphics
 
-One day lasts 20 real minutes. Lighting switches to night at 19:30 and back to day at 06:30. At night, use **E** near the bungalow bed to sleep until 08:00 and recover health. Sleeping requires no wanted stars. Press **T** to preview day or night immediately.
+One day lasts 20 real minutes. Dusk fades from 18:00 to 21:00 and dawn from 05:00 to 07:30. Sky, fog, sunlight, windows, streetlamps and headlights fade together. At night, use **E** near the bungalow bed to sleep until 08:00 and recover health. Sleeping requires no wanted stars. Press **T** to preview day or night with an eased visual transition.
 
 The city uses a panoramic sky, physically based surfaces, clear-coated car paint, material relief, softer shadows, a live reflection pass for the road, lit shopfronts, individual window lights, moving surf, palm bark, tropical planting and tiled roofs. On slower devices the game reduces resolution, reduces the shadow map and turns off the extra reflection pass. This is an original browser game with simplified characters and physics.
 
@@ -76,7 +91,7 @@ The city uses a panoramic sky, physically based surfaces, clear-coated car paint
 
 Serve the repository root over HTTP, for example with `python -m http.server 8624 --bind 127.0.0.1`. Open `/entertainment/games/palmline/`. The game needs no install or build step. Serve the sibling Reef Rover folder too.
 
-Run `node --test game.test.mjs crash.test.mjs navigation.test.mjs threat.test.mjs life.test.mjs wreckage.test.mjs` in this folder. With Playwright and Chrome installed, run `node smoke.cjs` against the local server. Set `PLAYWRIGHT_MODULE` to a local Playwright module path if needed. `PALMLINE_URL` overrides the game URL and `PALMLINE_SHOTS` enables screenshot output. The test uses a clean browser context, intercepts the entry module for frame control and places actors near specific events. It exercises keyboard, mouse and emulated touch inputs.
+Run `node --test game.test.mjs crash.test.mjs navigation.test.mjs threat.test.mjs life.test.mjs wreckage.test.mjs lighting.test.mjs engine.test.mjs expansion.test.mjs multiplayer.test.mjs` in this folder. With Playwright and Chrome installed, run `node smoke.cjs` and `node smoke-network.cjs` against the local server. Set `PLAYWRIGHT_MODULE` to a local Playwright module path if needed. `PALMLINE_URL` overrides the game URL and `PALMLINE_SHOTS` enables screenshot output. The tests use clean browser contexts and intercepted entry modules for frame control. They exercise keyboard, mouse, touch, persistence and a real WebRTC connection between two independent browser sessions.
 
 ## Art and code
 

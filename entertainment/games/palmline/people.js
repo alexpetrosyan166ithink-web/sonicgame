@@ -306,6 +306,8 @@ export function walker(parts) {
     const twist = (p.side || 1) * drive
     const height = .93 - move * (.055 + .034*cos(phase*2 - run*1.42)) - guard * .037
     shadow.visible = !p.swimming
+    shadow.position.y=-(p.jumpHeight||0)
+    shadow.scale.setScalar(1+Math.max(0,p.jumpHeight||0)*.25)
     body.position.set(.035*sway, mix(height, .183, fall), -.118*drive + .09*recoil)
     if (p.exit < .5) body.position.y -= .35*(1 - p.exit*2)
     body.rotation.set((p.fallBack ? 1 : -1)*fall*1.49, .16*twist, fall*.18)
@@ -314,6 +316,9 @@ export function walker(parts) {
     head.rotation.set(.031 + .135*run + .081*drive + .27*recoil + .02*breath,
       -chest.rotation.y * .87 + .13*sin(time*1.4+phase) * (1-move) + recoil*.74*(p.cheek || 1), .034*sway)
     chest.scale.y = 1 + .008*breath
+    const airborne=Math.min(1,(p.jumpHeight||0)*4),land=Math.sin(Math.PI*(p.landing||0)/.2)
+    body.position.y-=land*.16
+    chest.rotation.x-=airborne*.13+land*.12
     if (p.swimming) {
       body.position.set(0, .89 + .125*move + .042*sin(time * 3.6), .08)
       body.rotation.set(-.43 - move*.62, 0, .145 * sin(phase))
@@ -340,6 +345,11 @@ export function walker(parts) {
       elbow.rotation.set(mix(bend, .38, fall), 0, mix(-.1*guard*sign,sign*1.6,surrender))
       openHand.visible=raised>.08
       closedHand.visible=!openHand.visible
+      if(airborne||land) {
+        leg.rotation.x+=airborne*(.35+(p.jumpSpeed<0?.15:0))+land*.18
+        shin.rotation.x-=airborne*.65+land*.34
+        if(!p.aim){arm.rotation.x+=airborne*.5;elbow.rotation.x+=airborne*.35}
+      }
       if (p.swimming) {
         const stroke = time * 2.75 + sign*PI/2
         leg.rotation.x = -.16 + sign*.33*sin(time*6)

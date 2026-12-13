@@ -3,22 +3,17 @@ import { nearby, interaction } from './game.js'
 import { models } from './traffic.js'
 import { loop, coast } from './bay.js'
 import { north,south,highway,highwayBends,bendPoint } from './region.js'
+import {rental} from './marina.js'
 
 export const $ = sel => document.querySelector(sel)
 const stars = $('#stars')
 stars.innerHTML = '<svg viewBox="0 0 24 24"><path d="m12 2 3 6.4 7 1-5 5 .99 7L12 18l-6.1 3.4 1.1-7-5-5 7-1z"/></svg>'.repeat(5)
-export function map(s, large = false) {
-  const el = $(large ? '#atlas canvas' : '#map')
-  const c = el.getContext('2d'), w = el.width, h = el.height
-  const p = s.player, scale = large ? s.mapScale||atlas.scale : s.car ? 2.16 : 3.42
-  const centered=large&&scale<=atlas.scale
-  const dx = centered ? atlas.x : p.x, dz = centered ? atlas.z : p.z
-  c.fillStyle = '#182530'; c.fillRect(0, 0, w, h)
-  c.save()
-  c.translate(w / 2, h / 2)
-  c.scale(scale, scale)
-  if (!large) c.rotate(-p.yaw)
-  c.translate(-dx, -dz)
+const terrainCache=new WeakMap()
+function terrainFor(plan) {
+  if(terrainCache.has(plan))return terrainCache.get(plan)
+  const image=document.createElement('canvas'),height=south-north+90
+  image.width=1800;image.height=height*2
+  const c=image.getContext('2d');c.scale(2,2);c.translate(640,-north+45)
   c.fillStyle = '#144b60'; c.fillRect(-2200, -2200, 4400, 4400)
   function outline() {
     c.beginPath()
@@ -47,14 +42,14 @@ export function map(s, large = false) {
     c.fillStyle = '#2d554d'
     c.beginPath(); c.roundRect(island.x-47,island.z-85,94,170,12); c.fill()
   }
-  for (const b of s.plan.blocks) if (b.garden || b.villas) {
+  for (const b of plan.blocks) if (b.garden || b.villas) {
     c.fillStyle = '#2d554d'
     c.fillRect(b.x - 27, b.z - 27, 54, 54)
   }
   c.fillStyle = '#40464d'
   c.fillRect(-456,99,56,12)
   for (const x of [-440,-416]) c.fillRect(x-4,136,8,17)
-  for (const b of s.plan.buildings) c.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
+  for (const b of plan.buildings) c.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
   for (const [color, width] of [['#171c25', 12], ['#989d9f', 9.5], ['#707780', 7.6]]) {
     c.strokeStyle = color; c.lineWidth = width
     c.beginPath()
@@ -82,13 +77,31 @@ export function map(s, large = false) {
   for(let i=16;i>=0;i--){const p=bendPoint(highwayBends[0],i/16);if(i===16)c.moveTo(p.x,p.z);else c.lineTo(p.x,p.z)}
   for(let i=0;i<=16;i++){const p=bendPoint(highwayBends[1],i/16);c.lineTo(p.x,p.z)}
   c.stroke()
+  terrainCache.set(plan,image);return image
+}
+export function map(s, large = false) {
+  const el = $(large ? '#atlas canvas' : '#map')
+  const c = el.getContext('2d'), w = el.width, h = el.height
+  const p = s.player, scale = large ? s.mapScale||atlas.scale : s.car ? 2.16 : 3.42
+  const centered=large&&scale<=atlas.scale
+  const dx = centered ? atlas.x : p.x, dz = centered ? atlas.z : p.z
+  c.fillStyle = '#144b60'; c.fillRect(0, 0, w, h)
+  c.save()
+  c.translate(w / 2, h / 2)
+  c.scale(scale, scale)
+  if (!large) c.rotate(-p.yaw)
+  c.translate(-dx, -dz)
+  c.fillStyle='#144b60';c.fillRect(-2200,-2200,4400,4400)
+  c.drawImage(terrainFor(s.plan),-640,north-45,900,south-north+90)
   if (s.target) {
     c.strokeStyle = '#ffc054'; c.lineWidth = 3.76
     c.beginPath(); c.moveTo(p.x, p.z)
     for (const q of route(p, s.target)) c.lineTo(q.x, q.z)
     c.stroke()
   }
+  const viewRadius=Math.hypot(w,h)/(2*scale)+20
   function icon(q, color, symbol, r) {
+    if(!large&&Math.hypot(q.x-p.x,q.z-p.z)>viewRadius)return
     c.save()
     c.translate(q.x, q.z)
     if (!large) c.rotate(p.yaw)
@@ -109,6 +122,7 @@ export function map(s, large = false) {
   }
   if (large || distance(home, p) > 8) icon(home, '#71e5bd', 'H', 15)
   for (const f of stations) icon(f,'#55e1f0','G',16)
+  icon(rental,'#79f2f0','J',14)
   for(const b of s.plan.businesses) {
     icon(b.door,b.color,b.symbol,large&&scale<.6?8:16)
     if(large&&scale>.65) {
@@ -139,6 +153,7 @@ export function map(s, large = false) {
     if (!cop.responding && !cop.disabled) icon(cop, '#719dff', '', 7)
   }
   if(s.aircraft.active)icon(s.aircraft,'#8edaff','H',13)
+  for(const friend of s.remotePlayers||[])icon(friend,'#84f7e1','',10)
   if (s.target) icon(s.target, '#ffba35', '•', 16)
   c.translate(p.x, p.z)
   c.rotate(p.yaw)
@@ -187,6 +202,7 @@ export function hud(s, point) {
   text('#mode span', s.pistol ? 'Fists' : 'Pistol')
   text('#run span', s.runMode ? 'Walk' : 'Run')
   $('#run').setAttribute('aria-pressed', String(s.runMode))
+  $('#jump').disabled=!!(s.jumpHeight||s.landing||s.stumble)
   text('#strike span', s.pistol ? 'Fire' : 'Punch')
   stars.classList.toggle('search', s.escape > 0)
   stars.setAttribute('aria-label', s.stars + ' of 5 wanted stars')
@@ -215,8 +231,9 @@ export function hud(s, point) {
   }
   if (car) {
     const damaged = car.dents ? Object.keys(car.dents).join(' + ') + ' damage' : ''
-    text('#condition', Math.abs(car.slip) > .14 ? 'Drift' : damaged)
-    text('#fuel', 'Fuel  ' + Math.ceil(car.fuel) + '%')
+    const engine=car.flooded?'Engine flooded / E to escape':car.engine===0?'Engine stalled':car.engine<75?'Engine damaged':''
+    text('#condition', Math.abs(car.slip) > .14 ? 'Drift' : [damaged,engine].filter(Boolean).join(' / '))
+    text('#fuel', 'Fuel  ' + Math.ceil(car.fuel) + '%'+(car.engine<100?' / Engine '+Math.ceil(car.engine)+'%':''))
     text('#speed b', String(Math.round(Math.abs(car.speed) * 2.237)).padStart(2, '0'))
     text('#model', (car.speed < -.1 ? 'R  ·  ' : '') + models[car.type].name)
     $('#speed i').style.setProperty('--speed', Math.abs(car.speed) / models[car.type].top * 100 + '%')

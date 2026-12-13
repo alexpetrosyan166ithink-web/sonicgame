@@ -26,6 +26,7 @@ export const sites = [
   { x: -428, z: -18, name: 'Mirage Plaza' }, { x: -380, z: 91, name: 'Port Azure' },
 ]
 export function district(p) {
+  if(p.x>211)return 'Atlantic Ocean'
   if(p.x<-510)return 'Coastal Expressway'
   if(p.z<-300)return p.z<-700?'North Point':'Skyline District'
   if(p.z>270)return p.z>700?'South Harbor':'Coconut Gardens'
@@ -38,6 +39,7 @@ export function district(p) {
   return p.x < -95 ? 'West Gardens' : 'Palm Heights'
 }
 export function street(p) {
+  if(p.x>211)return 'Open water'
   if(p.x<-510)return 'Coastal Expressway'
   if (p.x < -357) return Math.abs(p.z+18) < 6 ? 'Azure Blvd' : 'Mirage Loop'
   if (p.x < -321) return 'Harbor Bridge'
@@ -252,9 +254,9 @@ function bayLand(x,z,r) {
 
 // Sliding disc against axis-aligned city geometry. Cars use a chain of discs.
 export function blocked(plan, x, z, r, driving, swimmer = false) {
-  const east = swimmer && !driving ? buoys : bounds.right
+  const ocean=x>=swimLine
   if (x < bounds.left + r && !bayLand(x,z,r)) return true
-    if (x > east - r || z < bounds.top + r || z > bounds.bottom - r) return true
+  if (!ocean&&(z < bounds.top + r || z > bounds.bottom - r)) return true
   for (const o of wallsNear(plan,x,z,r)) {
     if (Math.abs(o.x - x) >= o.w + r || Math.abs(o.z - z) >= o.d + r) continue
     if (o.type === 'houseCar' && !driving) continue

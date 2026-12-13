@@ -1,7 +1,7 @@
-import { T } from './mesh.js'
+import { T,canvas } from './mesh.js'
 import { clamp, ground } from './plan.js'
 import { deformPoint } from './dents.js'
-import { colors as paintColors } from './traffic.js'
+import { colors as paintColors,models,offset } from './traffic.js'
 import {panelAt,fragmentPose} from './wreckage.js'
 
 // Only damaged cars need private vertex buffers. Always deform the original
@@ -155,6 +155,48 @@ export function crashEffects(scene) {
       if(debris.count===120)break
     }
     if(debris.count){debris.instanceMatrix.needsUpdate=true;debris.instanceColor.needsUpdate=true}
+  }
+}
+
+// Reuse a small pool of soft billboards, including after a stalled car is left.
+export function engineSmoke(scene,camera) {
+  const texture=canvas(64,64,(ctx,w,h)=>{
+    const g=ctx.createRadialGradient(32,32,2,32,32,32)
+    g.addColorStop(0,'#ffffffb0');g.addColorStop(.45,'#ffffff70');g.addColorStop(1,'#ffffff00')
+    ctx.fillStyle=g;ctx.fillRect(0,0,w,h)
+  })
+  const material=new T.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,vertexColors:true})
+  const smoke=new T.InstancedMesh(new T.PlaneGeometry(1,1),material,96)
+  const fade=new T.InstancedBufferAttribute(new Float32Array(96),1)
+  smoke.geometry.setAttribute('smokeFade',fade)
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute float smokeFade;varying float puffOpacity;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n puffOpacity=smokeFade;')
+    shader.fragmentShader='varying float puffOpacity;\n'+shader.fragmentShader.replace('#include <opaque_fragment>','diffuseColor.a*=puffOpacity;\n#include <opaque_fragment>')
+  }
+  smoke.frustumCulled=false;scene.add(smoke)
+  const stamp=new T.Object3D(),color=new T.Color(),facing=new T.Quaternion(),spin=new T.Quaternion(),axis=new T.Vector3(0,0,1)
+  return s=>{
+    smoke.count=0;camera.getWorldQuaternion(facing)
+    for(const car of [...s.cars,...s.patrols]) {
+      const damage=clamp((72-(car.engine??100))/72,0,1)
+      if(!damage||car.flooded||Math.hypot(car.x-s.player.x,car.z-s.player.z)>65)continue
+      const origin=offset(car,0,models[car.type].length/2-.8)
+      for(let i=0;i<12;i++) {
+        const age=(s.time*.48+i/12)%1,a=i*2.399,size=(.28+age*1.8)*(.5+damage*.7)
+        const drift=Math.min(Math.abs(car.speed),25)*age*.035
+        stamp.position.set(origin.x+Math.sin(a+age)*age*.35-Math.sin(car.yaw)*drift,
+          ground(car.x,car.z)+.72+age*(1.1+damage*2.4),origin.z+Math.cos(a)*age*.3+Math.cos(car.yaw)*drift)
+        stamp.quaternion.copy(facing).multiply(spin.setFromAxisAngle(axis,a+age*.4))
+        stamp.scale.setScalar(size);stamp.updateMatrix()
+        smoke.setMatrixAt(smoke.count,stamp.matrix)
+        color.setScalar(.52-damage*.34+age*.1);smoke.setColorAt(smoke.count,color)
+        fade.setX(smoke.count++,Math.sin(age*Math.PI)*(.35+damage*.55))
+        if(smoke.count===96)break
+      }
+      if(smoke.count===96)break
+    }
+    smoke.visible=smoke.count>0
+    if(smoke.count){smoke.instanceMatrix.needsUpdate=true;smoke.instanceColor.needsUpdate=true;fade.needsUpdate=true}
   }
 }
 

@@ -5,6 +5,9 @@ import { city } from './city.js'
 import { actors } from './actors.js'
 import { footCamera } from './action.js'
 import {aircraft} from './aircraft.js'
+import {nightAmount,fadeNight} from './clockwork.js'
+import {engineSmoke} from './damage.js'
+import {vehicleHeight} from './marina.js'
 
 export async function createView(el, state) {
   const renderer = new T.WebGLRenderer({ canvas: el, antialias: true, powerPreference: 'high-performance' })
@@ -13,6 +16,9 @@ export async function createView(el, state) {
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(66, 1, .055, 890)
   const m = await textures()
+  const anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())
+  for(const material of Object.values(m))if(material.isMaterial)
+    for(const key of ['map','bumpMap','emissiveMap'])if(material[key])material[key].anisotropy=anisotropy
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   scene.fog = new T.FogExp2(0xf9d8b7, .0052)
@@ -31,11 +37,21 @@ export async function createView(el, state) {
   const animateCity = city(scene, m, state.plan)
   scene.add(camera)
   const animateActors = actors(scene, camera, m)
-  const animateAircraft=aircraft(scene)
+  const animateAircraft=aircraft(scene,m)
+  const animateSmoke=engineSmoke(scene,camera)
   const reflect = reflections(scene,renderer,m)
   const marker = put(scene, new T.Mesh(new T.TorusGeometry(3.6, .11, 6, 48), new T.MeshBasicMaterial({ color: 0xffb52b })))
   marker.rotation.x = -PI / 2
-  let yaw = 0, previous = null, night = null, density = 1, lift = 0
+  let yaw = 0, previous = null, night = nightAmount(state.clock), density = 1, lift = 0
+  const colors={
+    sky:[0xe4eeff,0xc5a0ce,0x91afff],ground:[0xc3b3a0,0xa47b84,0x746c84],
+    sun:[0xffdebb,0xff956b,0x98bdff],fog:[0xffc2a0,0x966d87,0x27334f],shop:[0x777064,0xac8877,0xe0bea5]
+  }
+  for(const key of Object.keys(colors))colors[key]=colors[key].map(hex=>new T.Color(hex))
+  const blend=(color,key)=>{
+    const half=night<.5?0:1
+    color.copy(colors[key][half]).lerp(colors[key][half+1],night*2-half)
+  }
   const focus = new T.Vector3()
   function resize() {
     camera.aspect = innerWidth / innerHeight
@@ -47,17 +63,15 @@ export async function createView(el, state) {
   addEventListener('resize', resize)
   function draw(s, dt, orbit) {
     const p = s.player, c = s.car
-    if (night !== s.night) {
-      night = s.night
-      m.night.value = Number(night)
-      skyLight.color.set(night ? 0x91afff : 0xe4eeff)
-      skyLight.groundColor.set(night ? 0x746c84 : 0xc3b3a0)
-      skyLight.intensity = night ? .62 : 1.17
-      sun.intensity = night ? .65 : 3.45
-      sun.color.set(night ? 0x98bdff : 0xffdebb)
-      scene.environmentIntensity = night ? .48 : .94
-      for (let i=0;i<4;i++) m['shop'+i].emissive.set(night ? 0xe0bea5 : 0x777064)
-    }
+    const targetNight=nightAmount(s.clock)
+    night=s.sleeping>0&&s.sleeping<=.6?targetNight:fadeNight(night,targetNight,dt)
+    m.night.value=night
+    blend(skyLight.color,'sky');blend(skyLight.groundColor,'ground')
+    skyLight.intensity=1.17-.55*night
+    sun.intensity=3.45-2.8*night
+    blend(sun.color,'sun')
+    scene.environmentIntensity=.94-.46*night
+    for(let i=0;i<4;i++)blend(m['shop'+i].emissive,'shop')
     animateCity(s)
     const foot = !c && footCamera(s)
     animateActors(s, !!foot?.third)
@@ -66,13 +80,14 @@ export async function createView(el, state) {
     if (marker.visible) marker.position.set(s.target.x, .31 + .08 * sin(s.time * 4), s.target.z)
     const texel = 78/sun.shadow.mapSize.x
     const sx = Math.round(p.x/texel)*texel, sz = Math.round(p.z/texel)*texel
-    sun.position.set(sx - 19, 44, sz - 86)
+    const twilight=4*night*(1-night)
+    sun.position.set(sx-19-16*twilight,44-29*twilight+10*night,sz-86+11*night)
     sun.target.position.set(sx, 0, sz)
     let pitch = s.pitch
-    const y = ground(p.x, p.z)
+    const y = c?vehicleHeight(c,s.time):ground(p.x,p.z)
     if (c) {
       if (previous !== c) yaw = p.yaw
-      yaw += angle(p.yaw - yaw) * Math.min(1, dt * 6)
+      yaw += angle(p.yaw - yaw) * (1-Math.exp(-dt*6))
       const a = yaw + orbit
       const speed = Math.abs(c.speed)
       if (s.hood) {
@@ -107,18 +122,20 @@ export async function createView(el, state) {
       camera.rotation.set(pitch, -p.yaw, 0, 'YXZ')
     }
     const underwater = camera.position.y < seaLevel
-    scene.fog.density = underwater ? .115 : night ? .0048 : .0038
-    scene.fog.color.set(underwater ? 0x186979 : night ? 0x433e70 : 0xffc2a0)
+    scene.fog.density = underwater ? .115 : .0038+.001*night
+    if(underwater)scene.fog.color.set(0x186979)
+    else blend(scene.fog.color,'fog')
     sky.visible = !underwater
     scene.background = underwater ? scene.fog.color : null
     previous = c
     if (s.shake) camera.rotateZ(.074 * s.shake * sin(s.time * 68))
     camera.fov = (camera.aspect < .93 ? 83 : c ? 63 : 65) + (c ? Math.min(12, Math.abs(c.speed) * .31) : 0)
     camera.updateProjectionMatrix()
+    animateSmoke(s)
     sky.position.copy(camera.position)
     const indoor = Math.abs(p.x)<5 && Math.abs(p.z)<4.5 || s.plan.houses.some(h=>Math.abs(p.x-h.x)<6 && Math.abs(p.z-h.z)<5) ||
       s.plan.businesses.some(h=>Math.abs(p.x-h.x)<h.w/2&&Math.abs(p.z-h.z)<h.d/2)
-    reflect(camera,!indoor && !underwater && density>.8)
+    reflect(camera,!indoor && !underwater && density>.8,dt,density<.9?20:30)
     renderer.render(scene, camera)
     const point = s.target || (!s.started && s.own)
     if (!point) return null
@@ -126,12 +143,13 @@ export async function createView(el, state) {
     if (focus.z > 1 || focus.z < 0 || Math.abs(focus.x) > .97) return null
     return { x: (focus.x + 1) * 50, y: (1 - focus.y) * 50 }
   }
-  return { draw, renderer, adjust(scale) {
+  return { draw, renderer, get darkness(){return night},get quality(){return density},adjust(scale) {
     density = scale
-    if(scale<.85&&sun.shadow.mapSize.x>2048) {
+    const shadowResolution=scale<.85?2048:scale>=.95?shadowSize:sun.shadow.mapSize.x
+    if(sun.shadow.mapSize.x!==shadowResolution) {
       sun.shadow.map?.dispose()
       sun.shadow.map=null
-      sun.shadow.mapSize.set(2048,2048)
+      sun.shadow.mapSize.set(shadowResolution,shadowResolution)
       sun.shadow.needsUpdate=true
     }
     resize()

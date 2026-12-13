@@ -20,6 +20,7 @@
     <strong>PALMLINE</strong>
   </div>
   <div id="controls">
+    <button id="friends" title="Play with friends" aria-label="Play with friends"><svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0112 0v3M17 4a3 3 0 010 6M18 14q4 1 4 6"/></svg></button>
     <button id="camera" title="Change view (V)" aria-label="Change camera view"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
     <button id="sound" title="Sound (F)" aria-label="Toggle sound"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9q3 3 0 6M19 6q6 6 0 12"/></svg></button>
     <button id="light" title="Day or night (T)" aria-label="Switch day or night"><svg viewBox="0 0 24 24"><path d="M20 14.4A8.5 8.5 0 019.6 4 8.6 8.6 0 1020 14.4z"/></svg></button>
@@ -31,6 +32,7 @@
   <div id="reticle" hidden></div>
   <div id="hitDirection" hidden></div>
   <div id="onfoot">
+    <button id="jump" title="Jump (X)"><kbd>X</kbd><span>Jump</span></button>
     <button id="run" title="Toggle running (R) or hold Shift" aria-pressed="false"><kbd>R</kbd><span>Run</span></button>
     <button id="mode" title="Switch between pistol and fists (G)"><kbd>G</kbd><span>Pistol</span></button>
     <button id="strike" title="Use selected action (Space)"><kbd>Space</kbd><span>Punch</span></button>
@@ -61,14 +63,18 @@
       <p>Gold <b>S</b> marks your supercars. Hold the brake while steering at speed to drift. Crashes and bullets damage the panels they hit. Stop between the pumps at a blue <b>G</b> and press <b>E</b> to refuel and repair.</p>
       <p>Press <b>E</b> at a villa door, beside cash or near a fallen pedestrian. Robbing houses, banks and gas stations alerts police. Wallet looting alone leaves your wanted level unchanged.</p>
       <p>Visit <b>A</b> for ammunition and armor, <b>C</b> for a haircut, or <b>M</b> for food and first aid. Open the door with <b>E</b>, then use <b>E</b> at the counter. The map's zoom buttons help you explore the city and six-lane expressway.</p>
-      <p>Buy cars at Coastline Motors, marked <b>D</b>, and collect them outside. Use the bank's <b>ATM</b> to stash or withdraw money. Your purchased cars and savings stay saved in this browser.</p>
+      <p>Buy cars at Coastline Motors, marked <b>D</b>, and collect them outside. Park a stolen car in the marked home garage and press <b>E</b> to save it. Use <b>E</b> beside the garage sign to collect saved cars.</p>
+      <p>At home, go to the loose floorboards in the back-left corner. Press <b>E</b> to lift them, then <b>E</b> again to hide or take cash. Close the stash to replace the boards. Hidden money stays saved and is safe when you die. The bank also offers an ATM.</p>
+      <p>Holster your pistol to buy groceries, ammunition or a haircut. Draw it at a store counter to rob the register, including the dealership. Police respond to store robberies.</p>
+      <p>Visit the beach's <b>J</b> rental stand for a $150 jet ski ride with no time limit. The open ocean continues past the buoys. Cars driven into deep water flood and sink; press <b>E</b> to escape.</p>
+      <p>Use the friends button at the top to create a room and copy its invite link. Up to four players share the city. Keep the host's game open. The world keeps running while a player opens a menu.</p>
       <p>Day turns into night automatically. At night, return to the bungalow's bed and press <b>E</b> to sleep until morning. Lose the police first. Bank robberies call in SWAT vans and a helicopter.</p>
       <p>On foot, watch for traffic, police fire and beach fires. Swim toward the buoys on Ocean Beach and use <b>E</b> to dive or surface. Come up before your air runs out.</p>
       <p class="mouse-help">Click the scene to capture the mouse, then move it to look around. Click again to punch or shoot. Press <b>Esc</b> to release the mouse.</p>
       <div class="rows">
         <span>Walk / drive</span><b>W A S D</b><span>Look around</span><b>Mouse / ← →</b>
         <span>Run / handbrake</span><b>Shift / Space</b><span>Enter / take / exit</span><b>E</b>
-        <span>Toggle running</span><b>R</b>
+        <span>Toggle running / jump</span><b>R / X</b>
         <span>Camera / horn</span><b>V / H</b><span>Map / courier job</span><b>M / J</b>
         <span>Pistol / fists</span><b>G</b><span>Fire or punch</span><b>Space</b>
         <span>Night / sound</span><b>T / F</b><span>Pause</span><b>P / Esc</b>
@@ -89,5 +95,17 @@
   <div class="shop-card"><small>PALMLINE BAY</small><h1 id="shop-title"></h1><p id="shop-balance"></p><div id="shop-items"></div><button id="shop-close">Back to the street · E / Esc</button></div>
 </section>
 <script type="module" src="main.js"></script>
+<section id="party" hidden role="dialog" aria-modal="true" aria-labelledby="party-title">
+  <div class="shop-card"><small>UP TO FOUR PLAYERS</small><h1 id="party-title">Play together</h1>
+    <p>Explore one shared city. Keep the host's game open while friends are playing.</p>
+    <label for="player-name">Your name</label><input id="player-name" maxlength="18" value="Player" autocomplete="nickname">
+    <button id="host-room">Create a room</button>
+    <label for="room-code">Join a friend's room</label><input id="room-code" placeholder="Paste an invite link" autocomplete="off">
+    <button id="join-room">Join room</button>
+    <div id="invite" hidden><label for="invite-link">Your invite link</label><input id="invite-link" readonly><button id="copy-invite">Copy invite link</button></div>
+    <p id="room-status" role="status">Solo play</p>
+    <button id="leave-room" hidden>Leave room</button><button id="party-close">Back to game</button>
+  </div>
+</section>
 </body>
 </html>

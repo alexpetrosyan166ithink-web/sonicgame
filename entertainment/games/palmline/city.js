@@ -144,7 +144,17 @@ function beach(scene, m) {
   const sea = new T.MeshStandardMaterial({ color: 0x168b98, roughness: .225, metalness: .29,
     bumpMap: waves, bumpScale: .061, side: T.DoubleSide })
   const wavesAt = surf(sea,m)
-  floor(g, sea, 0, seaLevel, 0, 3200, 4200)
+  const ocean=floor(scene,sea,0,seaLevel,0,3200,4200)
+  const bottom=floor(scene,new T.MeshStandardMaterial({color:0x5d8b85,roughness:1}),0,-4.65,0,3200,4200)
+  // Beach rental hut, counter and launch markers.
+  const kiosk=group(g,202,.14,-66)
+  box(kiosk,0x167a82,0,.65,0,3.7,1.3,2.2)
+  box(kiosk,0xf2d4a0,0,1.36,0,3.9,.14,2.4)
+  for(const x of [-1.8,1.8])for(const z of [-1,1])rod(kiosk,0xe5c48a,[x,0,z],[x,3,z],.075)
+  box(kiosk,0xf19b42,0,3,0,4.6,.18,3.4)
+  plane(kiosk,label('JET SKI RENTALS','#146675','#fff0bf',768,128,'900'),0,2.45,1.04,3.6,.6)
+  plane(kiosk,label('$150  /  UNLIMITED RIDE','#146675','#fff0bf',768,96),0,.73,1.12,3.4,.4)
+  for(const z of [-68,-60])orb(g,0xffb948,213,seaLevel+.12,z,.26)
   const reef = new T.Group()
   const rock = new T.IcosahedronGeometry(1,0)
   for (let z = -245; z <= 210; z+=6) {
@@ -184,9 +194,11 @@ function beach(scene, m) {
   return s => {
     const time = s.time
     seaFloor.visible = s.swimming
+    ocean.position.x=s.player.x;ocean.position.z=s.player.z
+    bottom.position.x=s.player.x;bottom.position.z=s.player.z;bottom.visible=s.swimming||!!s.car?.flooded
     wavesAt(time)
     wheel.rotation.z = time * .08
-    waves.offset.set(time*.056, time*.017)
+    waves.offset.set(time*.056+s.player.x/3200*205, time*.017-s.player.z/4200*167)
   }
 }
 
@@ -298,13 +310,15 @@ export function city(scene, m, plan) {
     scene.add(chunk)
   }
   const blooms = halos(scene,glows,m)
-  bungalow(scene, m)
+  const lampNight=new T.Color(0xffdc77),neonNight=new T.Color(0xffffff)
+  const animateHome=bungalow(scene, m)
   const animateBay = waterfront(scene,m,plan)
   const animateStores=storefronts(scene,m,plan)
   const animateHighway=expressway(scene,m)
   const animateBeach = beach(scene, m)
   const animateFires = bonfires(scene)
   return s => {
+    animateHome(s)
     animateStores(s)
     animateHighway(s)
     animateFires(s)
@@ -316,9 +330,9 @@ export function city(scene, m, plan) {
       red[i].color.set(pass ? 0x53211a : 0xff2916)
       go[i].color.set(pass ? 0x22ff92 : 0x164039)
     }
-    lamps.color.set(s.night ? 0xffdc77 : 0xfff8e3)
-    blooms.visible = s.night
-    m.neon.color.set(s.night ? 0xffffff : 0xc9b5a9)
-    m.pool.opacity = s.night ? .56 : .022
+    lamps.color.set(0xfff8e3).lerp(lampNight,m.night.value)
+    blooms.visible = m.night.value>.001
+    m.neon.color.set(0xc9b5a9).lerp(neonNight,m.night.value)
+    m.pool.opacity = .022+.538*m.night.value
   }
 }

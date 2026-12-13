@@ -1,4 +1,4 @@
-import { T, PI, cos, sin, tile, lamp, group, box, mesh, orb, plane, floor, rod, shade, bake, put } from './mesh.js'
+import { T, PI, cos, sin, tile, lamp, group, box, mesh, orb, plane, floor, rod, shade, bake, put,label } from './mesh.js'
 
 const leaf = new T.PlaneGeometry(1, 1, 6, 2)
 const pos = leaf.attributes.position
@@ -73,7 +73,33 @@ function cushion(g, m, x, y, z, w, h, d, tint) {
 }
 export function bungalow(scene, m) {
   const g = new T.Group()
-  floor(g, m.wood, 0, .164, 0, 9.6, 8.26)
+  // A real opening in the timber floor; the removable planks are separate.
+  floor(g,m.wood,0,.164,-.99,9.6,6.28)
+  floor(g,m.wood,0,.164,3.59,9.6,1.08)
+  floor(g,m.wood,-3.95,.164,2.6,1.7,.9)
+  floor(g,m.wood,1.45,.164,2.6,6.7,.9)
+  box(g,0x131513,-2.5,.153,2.6,1.2,.014,.9)
+  for(const x of [-3.1,-1.9])box(g,0x3d291c,x,.173,2.6,.035,.055,.94)
+  const board=new T.Group(),bills=new T.Group()
+  for(let i=0;i<3;i++) {
+    tile(box(board,m.wood,-.4+i*.4,0,0,.393,.06,.88),.08,.18)
+    for(const z of [-.37,.37])orb(board,0x282820,-.4+i*.4,.032,z,.013,.004,.013)
+  }
+  const planks=bake(board)
+  planks.position.set(-2.5,.196,2.6)
+  scene.add(planks)
+  for(let i=0;i<6;i++) {
+    const x=-2.83+i%3*.33,z=2.4+Math.floor(i/3)*.35
+    box(bills,0x65946c,x,.192,z,.27,.045,.15)
+    box(bills,0xe0d6ae,x,.216,z,.05,.004,.153)
+  }
+  const hiddenCash=bake(bills)
+  scene.add(hiddenCash)
+  box(g,0xe1cfac,0,3.15,-8.1,7.9,.17,6.3)
+  for(const x of [-3.8,3.8])for(const z of [-10.9,-5.3])box(g,0x6e4934,x,1.65,z,.12,3,.12)
+  plane(g,label('HOME GARAGE','#233e3b','#f7dfa3',512,96,'900'),0,2.77,-11.28,3.65,.6,PI)
+  plane(g,label('SAVE / COLLECT  [E]','#233e3b','#f7dfa3',512,96),3,1.35,-10.15,1.75,.33,PI)
+  for(const x of [-1.8,1.8])floor(g,0xffd68a,x,.169,-8.1,.065,4.8)
   // Contact shadows at the floor and wall seams.
   for (const k of [-1,1]) {
     shade(g,4.52*k,.176,0,1.42,13)
@@ -148,4 +174,12 @@ export function bungalow(scene, m) {
   cushion(g, m, 1.56, .78, 3, 2.85, .21, 1.76, 0x537479)
   for (const z of [2.6, 3.41]) cushion(g, m, 3.14, .93, z, .5, .27, .73, 0xffffff)
   scene.add(bake(g))
+  let lift=0,last=0
+  return s=>{
+    const dt=Math.max(0,Math.min(.1,s.time-last));last=s.time
+    lift+=(Number(s.stashOpen)-lift)*(1-Math.exp(-dt*8))
+    planks.position.set(-2.5-lift*.35,.196+lift*.55,2.6+lift*.8)
+    planks.rotation.x=lift*.35
+    hiddenCash.visible=!!s.stash&&lift>.05
+  }
 }

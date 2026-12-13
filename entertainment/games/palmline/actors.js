@@ -6,6 +6,7 @@ import { buildCar, wheel, red, blue, plate } from './bodywork.js'
 import { walker, peopleModels, passenger } from './people.js'
 import { punchPose } from './action.js'
 import { crumple, tireTracks, crashEffects,brokenPanels } from './damage.js'
+import {vehicleHeight} from './marina.js'
 
 // Original stylized silhouette, shared by the two camera rigs and patrols.
 function pistolModel() {
@@ -61,8 +62,9 @@ export function actors(scene, camera, m) {
   tag.vertexColors = false
   personal.getObjectByName('plate').material = tag
   personal.deform = crumple(personal.getObjectByName('bodywork'), models[0].length,models[0].height)
+  const personalPaint=new Set()
   personal.traverse(o => {
-    if (o.material?.isMeshPhysicalMaterial && !o.material.transparent) o.material.color.set(0xff4c06)
+    if (o.material?.isMeshPhysicalMaterial && !o.material.transparent) {o.material.color.set(0xff4c06);personalPaint.add(o.material)}
   })
   personal.animate = s => personal.drive(s.time - (personal.last ?? s.time), s.own.speed, s.own.steer, s.car === s.own, s.night, [])
   const paints = new Map(), items = new Map()
@@ -95,6 +97,7 @@ export function actors(scene, camera, m) {
     shell.children[paintIndex].material = paints.get(key)
     node.deform = crumple(shell, models[c.type].length,models[c.type].height)
     const driver = put(node, passenger(walkers[c.swat?14:c.unit ? 12 : c.driver || 13]), -.39, models[c.type].height - .867, 0)
+    if(c.type===10){driver.position.set(0,.38,.25);driver.rotation.x=-.12}
     const beacons = group(node)
     const covers = group(node)
     if (c.unit) for (const side of [-1, 1]) {
@@ -115,7 +118,7 @@ export function actors(scene, camera, m) {
       node.add(bake(signs))
     }
     const wheels = []
-    for (const a of [-1, 1]) for (const b of [-1, 1]) {
+    if(c.type!==10)for (const a of [-1, 1]) for (const b of [-1, 1]) {
       const w = put(node, wheel.clone(), (models[c.type].exotic ? .928 : .89) * a, .36, (models[c.type].length / 2 - .9) * b)
       w.scale.x = a
       wheels.push(w)
@@ -128,7 +131,7 @@ export function actors(scene, camera, m) {
     node.animate = (s, d) => {
       beacons.visible = !!c.responding
       covers.visible = !!c.unit && !c.responding
-      driver.visible = !!(c.driver || (c.unit && !c.officer && !c.disabled) || s.car === c) && d < 34
+      driver.visible = !!(c.driver || c.netOwner || (c.unit && !c.officer && !c.disabled) || s.car === c) && d < 34
       const t = s.takeover
       const emerging = !!c.officer && c.officer.exit < .68
       door.visible = t?.car === c || emerging
@@ -149,19 +152,24 @@ export function actors(scene, camera, m) {
     return node
   }
   return (s, third) => {
+    if(personal.paint!==s.own.paint) {
+      personal.paint=s.own.paint
+      for(const material of personalPaint)material.color.set(colors[s.own.paint])
+      personal.traverse(o=>{if(o.material?.isMeshPhysicalMaterial&&!o.material.transparent)o.material.color.set(colors[s.own.paint])})
+    }
     tracks(s)
     crashParticles(s)
     const p = s.player
     avatar.visible = third
     avatar.setHair(s.hair)
     if (third) {
-      avatar.position.set(p.x, ground(p.x, p.z) + .018 - 2.18*s.depth, p.z)
+      avatar.position.set(p.x, ground(p.x, p.z) + .018 - 2.18*s.depth+s.jumpHeight, p.z)
       avatar.rotation.y = -p.yaw
       const moving = Math.hypot(s.gaitForward, s.gaitSide)
       const fall = s.ending === 'WASTED' ? Math.max(s.stumble * 2.87, 1.7 * clamp((3.8 - s.countdown) * 1.7, 0, 1)) : s.stumble * 2.87
       avatar.animate({ idle: moving < .01, phase: s.stride, pace: moving, swimming: s.swimming,
         forward: s.gaitForward / (moving || 1), sideways: s.gaitSide / (moving || 1),
-        fall, aim: s.pistol, pitch: s.pitch, draw: s.draw, swing: s.swing, side: s.side, guard: s.guard }, s.time)
+        fall, jumpHeight:s.jumpHeight,jumpSpeed:s.jumpSpeed,landing:s.landing, aim: s.pistol, pitch: s.pitch, draw: s.draw, swing: s.swing, side: s.side, guard: s.guard }, s.time)
       avatar.pistol.visible = s.pistol
     }
     hands.forEach((hand, i) => {
@@ -176,7 +184,7 @@ export function actors(scene, camera, m) {
     firstPersonProp.visible = s.pistol
     flashMat.opacity = clamp((s.swing-.23)*21,0,1)
     beams.forEach((beam, i) => {
-      const fx = s.shots[i]
+      const fx = [...s.shots,...(s.peerShots||[])][i]
       beam.visible = !!fx && fx.age < .095
       if (!beam.visible) return
       const origin = new T.Vector3().copy(fx.start)
@@ -196,22 +204,29 @@ export function actors(scene, camera, m) {
     siren.intensity = 0
     let closest = Infinity
     const visible = new Set()
-    for (const c of [...s.cars, ...s.patrols, ...s.people, ...s.police.flatMap(c => c.officer || [])]) {
+    for (const c of [...s.cars, ...s.patrols, ...s.people, ...s.patrols.flatMap(c => c.officer || []),...(s.remotePlayers||[]).filter(p=>!p.carId)]) {
       const d = distance(c, s.player), human = c.style !== undefined
       if (d > (c.unit ? 225 : human ? 49 : 102) || (s.car === c && s.hood)) continue
-      const id = c === s.own ? personal : c
+      const id = c.isPlayer?'player:'+c.id:c === s.own&&c.type===0 ? personal : c
       visible.add(id)
       if (!items.has(id)) {
-        const model = human ? walker(walkers[c.style]) : c === s.own ? personal : automobile(c)
+        const model = human ? walker(walkers[c.style]) : c === s.own&&c.type===0 ? personal : automobile(c)
         if (human && (c.style === 12||c.style===14)) equip(model)
+        if(c.isPlayer) {
+          equip(model)
+          const texture=canvas(256,64,ctx=>{ctx.fillStyle='#14292bdd';ctx.fillRect(0,0,256,64);ctx.fillStyle='#b7fff0';ctx.font='bold 26px Arial';ctx.textAlign='center';ctx.fillText(c.name,128,42,242)})
+          const tag=new T.Sprite(new T.SpriteMaterial({map:texture,depthWrite:false}))
+          tag.scale.set(1.8,.45,1);model.add(tag);tag.position.y=2.3
+        }
         scene.add(model)
         items.set(id, model)
       }
       const model = items.get(id)
-      model.position.set(c.x, ground(c.x, c.z) + .013, c.z)
+      model.visible=true;model.lastSeen=s.time
+      model.position.set(c.x, (human?ground(c.x,c.z)+(c.jumpHeight||0)-2.18*(c.depth||0):vehicleHeight(c,s.time)) + .013, c.z)
       model.rotation.y = -c.yaw
       if (model.pistol) model.pistol.visible = !!c.aim && !c.dead && !c.fall
-      if (human) model.animate(c, s.time)
+      if (human) {if(c.hair)model.setHair(c.hair);model.animate(c, s.time)}
       else {
         model.deform(c.dents,c.detached)
         if(c.detached?.hood&&!model.engine) {
@@ -245,16 +260,19 @@ export function actors(scene, camera, m) {
     }
     personal.last = s.time
     loosePanels.update(s)
-    headlamp.intensity = s.night && s.car ? 180 : 0
+    headlamp.intensity = s.car ? 180*m.night.value : 0
     if (s.car) {
       const c = s.car
       headlamp.position.set(c.x + sin(c.yaw) * 2.65, 1.1, c.z - cos(c.yaw) * 2.65)
       headlamp.target.position.set(c.x + sin(c.yaw) * 13, .1, c.z - cos(c.yaw) * 13)
     }
     for (const [item, model] of items) if (!visible.has(item)) {
-      model.deform?.(null)
-      scene.remove(model)
-      items.delete(item)
+      model.visible=false
+      if(s.time-(model.lastSeen||0)>8||items.size>180) {
+        model.deform?.(null)
+        scene.remove(model)
+        items.delete(item)
+      }
     }
   }
 }

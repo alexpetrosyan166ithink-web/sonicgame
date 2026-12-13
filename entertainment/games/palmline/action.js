@@ -31,7 +31,7 @@ export function clearFraction(plan, a, b, padding = 0) {
 }
 
 export function footCamera(s) {
-  const p = s.player, eye = ground(p.x, p.z) + 1.61 - s.depth * 2.18
+  const p = s.player, eye = ground(p.x, p.z) + 1.61 - s.depth * 2.18+(s.jumpHeight||0)
   if (!s.thirdPerson || s.takeover) return { ...p, y: eye, third: false }
   const back = s.swimming ? 2.6 : s.pistol ? 2.45 : 3.65
   const dest = offset(p, .59, -back * Math.cos(s.pitch))

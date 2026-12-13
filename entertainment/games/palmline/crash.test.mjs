@@ -97,6 +97,7 @@ test('bank, gun shop, barber and market have walkable entrances and working serv
      use(s);run(s,.1)
      assert.equal(s.cash,cash+2400)
    } else {
+     s.pistol=false
      use(s)
      assert.equal(s.store,b.id)
      s.health=25
@@ -105,7 +106,7 @@ test('bank, gun shop, barber and market have walkable entrances and working serv
      assert.equal(s.cash,cash-item.price)
      if(b.id==='arms')assert.ok(s.pistol&&s.ammo>36)
      if(b.id==='barber'){assert.ok(buy(s,'buzz'));assert.equal(s.hair,'buzz')}
-     if(b.id==='market')assert.equal(s.health,60)
+     if(b.id==='market')assert.equal(s.health,25+item.heal)
      s.store=null
    }
  }

@@ -1,7 +1,7 @@
 import {T,PI,group,put,box,orb,rod,plane,floor,bake,label} from './mesh.js'
 import {airBase} from './response.js'
 
-export function aircraft(scene) {
+export function aircraft(scene,m) {
  const pad=new T.Group()
  box(pad,0x444d55,airBase.x,.1,airBase.z,16,.2,14)
  plane(pad,label('H','#444d55','#f3e6bd',256,256,'900'),airBase.x,.21,airBase.z,8,8).rotation.x=-PI/2
@@ -35,13 +35,13 @@ export function aircraft(scene) {
  const search=put(scene,new T.SpotLight(0xe4efff,0,240,.22,.66,1.5))
  scene.add(search.target)
  return s=>{
-   const h=s.aircraft
+   const h=s.displayAircraft||s.aircraft
    root.position.set(h.x,h.y,h.z);root.rotation.set(0,-h.yaw,0)
    rotor.rotation.y=h.rotor;tail.rotation.x=h.rotor*1.7
    red.intensity=h.active&&s.time%.7<.35?7:0
    blue.intensity=h.active&&s.time%.7>=.35?7:0
    search.position.set(h.x,h.y-.6,h.z)
    search.target.position.set(s.player.x,.3,s.player.z)
-   search.intensity=h.active&&h.spotted?(s.night?13000:1800):0
+   search.intensity=h.active&&h.spotted?1800+11200*m.night.value:0
  }
 }

@@ -126,6 +126,19 @@ export function buildCar(type) {
   const b = sport ? .84 : van || truck ? 1.1 : suv ? 1.04 : .95
   const g = new T.Group(), paint = new T.MeshPhysicalMaterial({ roughness: .27, metalness: .46, clearcoat:1,clearcoatRoughness:.15 })
   const glass = new T.MeshStandardMaterial({ color: 0x21333e, metalness: .54, roughness: .15, transparent: true, opacity: .76 })
+  if(spec.watercraft) {
+    shell(g,paint,[[-1.55,.12,.19,.28],[-1.15,.48,.32,.46],[-.4,.59,.4,.52],[.4,.57,.3,.45],[1.35,.48,.15,.3],[1.55,.2,.1,.17]],-.22)
+    orb(g,dark,0,.53,.3,.33,.18,.84)
+    orb(g,paint,0,.56,-.67,.32,.27,.42)
+    rod(g,chrome,[0,.7,-.65],[0,.99,-.44],.045)
+    rod(g,dark,[-.43,.99,-.44],[.43,.99,-.44],.04)
+    for(const side of [-1,1])box(g,dark,side*.49,.25,.25,.13,.05,1.3)
+    plane(g,label('OCEAN JET','#162d36','#eeeecc',256,64),0,.3,1.53,.64,.14)
+    const body=bake(g)
+    return {body,paintIndex:body.children.findIndex(o=>o.material===paint)}
+  }
+  const nameplate=label(spec.brand,'#171e23','#e0e6dd',512,72,'900')
+  plane(g,nameplate,0,spec.exotic?.59:.68,l+.125,spec.exotic?.6:.72,.095)
   if (spec.exotic) {
     exoticBody(g, paint, glass, spec)
     shade(g, 0, .034, 0, 3.5, spec.length + 1.65)

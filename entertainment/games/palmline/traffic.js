@@ -2,6 +2,7 @@ import { X, Z, angle, clamp, distance, nearest, random, blocked, bayRoad, island
 import { heights } from './bay.js'
 import { highway,expressRoute } from './region.js'
 import {deliveryBays} from './garage.js'
+import {enginePower,shootEngine} from './engine.js'
 
 export const strideLength = speed => clamp(1.1 + .33 * speed, 1.32, 3.02)
 export function updateInjuries(person, dt) {
@@ -9,21 +10,22 @@ export function updateInjuries(person, dt) {
 }
 
 export const models = [
-  { name: 'Vela GT', height: 1.29, top: 53, accel: 12, length: 4.6 },
-  { name: 'Canto LX', height: 1.47, top: 39, accel: 8, length: 4.8 },
-  { name: 'Vista SUV', height: 1.83, top: 36, accel: 7, length: 4.95 },
-  { name: 'Metro Cab', height: 1.55, top: 38, accel: 8, length: 4.8 },
-  { name: 'Sierra Van', height: 2.24, top: 32, accel: 6, length: 5.4 },
-  { name: 'Juno Sport', height: 1.42, top: 48, accel: 11, length: 4.3 },
-  { name: 'Ridge Pickup', height: 1.85, top: 39, accel: 8, length: 5.35 },
-  { name: 'Patrol', height: 1.5, top: 51, accel: 12, length: 4.9 },
-  { name: 'Solara R', height: 1.16, top: 85, accel: 20, length: 4.66, grip: 1.18, exotic: true },
-  { name: 'Tempest V12', height: 1.22, top: 91, accel: 18, length: 4.92, grip: 1.12, exotic: true }
+  { name: 'Ford Mustang GT', brand:'FORD', height: 1.29, top: 53, accel: 12, length: 4.6 },
+  { name: 'Mercedes C-Class', brand:'MERCEDES', height: 1.47, top: 39, accel: 8, length: 4.8 },
+  { name: 'Range Rover Sport', brand:'RANGE ROVER', height: 1.83, top: 36, accel: 7, length: 4.95 },
+  { name: 'Toyota Camry Taxi', brand:'TOYOTA', height: 1.55, top: 38, accel: 8, length: 4.8 },
+  { name: 'Mercedes Sprinter', brand:'MERCEDES', height: 2.24, top: 32, accel: 6, length: 5.4 },
+  { name: 'Volkswagen Golf GTI', brand:'VOLKSWAGEN', height: 1.42, top: 48, accel: 11, length: 4.3 },
+  { name: 'Ford F-150', brand:'FORD', height: 1.85, top: 39, accel: 8, length: 5.35 },
+  { name: 'Ford Police Interceptor', brand:'FORD', height: 1.5, top: 51, accel: 12, length: 4.9 },
+  { name: 'Lamborghini Huracan', brand:'LAMBORGHINI', height: 1.16, top: 85, accel: 20, length: 4.66, grip: 1.18, exotic: true },
+  { name: 'Ferrari 812', brand:'FERRARI', height: 1.22, top: 91, accel: 18, length: 4.92, grip: 1.12, exotic: true },
+  { name: 'Ocean Jet',brand:'OCEAN JET',height:1.25,top:28,accel:9,length:3.1,watercraft:true }
 ]
 export const colors = [0xf54c0a, 0xefe9d9, 0xb41218, 0x1753aa, 0x282a31, 0x146b69, 0x708497, 0xeaa30b, 0x472a52, 0x353f4b]
 export function vehicle(x, z, yaw, type, paint) {
   return { x, z, yaw, type, paint: type === 3 ? 7 : paint, speed: 0, wheel: 0, steer: 0, impact: 0,
-    dents: null, detached:null, fuel: 100, slip: 0, kickX:0, kickZ:0, spin:0, pushTime:0 }
+    dents: null, detached:null, engine:100, fuel: 100, slip: 0, kickX:0, kickZ:0, spin:0, pushTime:0 }
 }
 
 function dent(car, other, strength, contact) {
@@ -65,6 +67,7 @@ function dent(car, other, strength, contact) {
 }
 export function bulletDent(car,point,normal,height) {
   dent(car,null,.2,{point,n:normal,height,bullet:true})
+  shootEngine(car,point,height,models[car.type].length)
 }
 
 export function crash(car, other, contact, speed) {
@@ -81,6 +84,7 @@ export function relative(p, v) {
   return { side: x * c + z * s, ahead: x * s - z * c }
 }
 export function touches(p, car, r) {
+  if(car.flooded>6)return false
   const reach = models[car.type].length / 2 + .94 + r * 2
   if (Math.abs(p.x-car.x) > reach || Math.abs(p.z-car.z) > reach) return false
   const { side, ahead } = relative(p, car)
@@ -119,6 +123,7 @@ function separatePedestrian(plan, p, car, cars) {
 const halfWidth = 1.035
 const halfLength = type => models[type].length / 2 + .045
 export function overlaps(a, b) {
+  if(a.flooded>6||b.flooded>6)return false
   const dx = b.x - a.x, dz = b.z - a.z
   if (dx * dx + dz * dz > 40) return false
   const ca = Math.cos(a.yaw), sa = Math.sin(a.yaw), cb = Math.cos(b.yaw), sb = Math.sin(b.yaw)
@@ -324,7 +329,8 @@ function stopLine(c, time, cars) {
 
 export function ambient(state, dt) {
   const { people, player, car, time } = state
-  const cars = [...state.cars, ...state.patrols].filter(c=>Math.abs(c.x-player.x)<285&&Math.abs(c.z-player.z)<285||c.responding||c.pushTime||c===car)
+  const focus=[player,...(state.remotePlayers||[])]
+  const cars = [...state.cars, ...state.patrols].filter(c=>focus.some(p=>Math.abs(c.x-p.x)<285&&Math.abs(c.z-p.z)<285)||c.responding||c.pushTime||c===car)
   const localFleet={cars,patrols:[]}
   for (const c of cars) {
     c.impact = Math.max(0, c.impact - dt)
@@ -341,7 +347,7 @@ export function ambient(state, dt) {
     const look = c.path.point(c.progress + .55 + c.speed * c.speed / 40)
     look.type = c.type
     if (!stop) stop = cars.some(v => v !== c && overlaps(look, v))
-    const cruise=c.express&&c.x>-240?11:c.cruise
+    const cruise=(c.express&&c.x>-240?11:c.cruise)*enginePower(c)
     c.speed += clamp((stop ? 0 : cruise) - c.speed, -14 * dt, 4 * dt)
     if (!c.speed) continue
     const progress = (c.progress + c.speed * dt) % c.path.length
@@ -352,7 +358,7 @@ export function ambient(state, dt) {
     Object.assign(c, next)
   }
   for (const p of people) {
-    if(!p.dead&&Math.hypot(p.x-player.x,p.z-player.z)>185) {
+    if(!p.dead&&!focus.some(f=>Math.hypot(p.x-f.x,p.z-f.z)<185)) {
       updateInjuries(p,dt)
       if(p.fall)p.fall=Math.max(0,p.fall-dt)
       continue
@@ -391,6 +397,7 @@ export function ambient(state, dt) {
       p.alert = 4
       contact.speed *= .82
       if (contact === car) state.crime('Pedestrian hit', 2)
+      else if(contact.netOwner)state.peerCrime?.(contact.netOwner,'Pedestrian hit',2)
       continue
     }
     if (p.handsUp > .02) {p.pace=0;continue}

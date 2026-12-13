@@ -1,11 +1,12 @@
 import { angle, clamp, blocked,wallsNear } from './plan.js'
 import { models, offset, relative, crash } from './traffic.js'
 import {breakParts} from './wreckage.js'
+import {damageEngine} from './engine.js'
 
 const dot=(a,b)=>a.x*b.x+a.z*b.z
 const axes=b=>[{x:Math.cos(b.yaw),z:Math.sin(b.yaw)},{x:Math.sin(b.yaw),z:-Math.cos(b.yaw)}]
 const box=c=>({...c,w:1.035,d:models[c.type].length/2+.045})
-const mass=c=>[1.42,1.58,2.22,1.66,2.85,1.3,2.46,1.85,1.36,1.59][c.type]
+const mass=c=>[1.42,1.58,2.22,1.66,2.85,1.3,2.46,1.85,1.36,1.59,.4][c.type]
 export function velocity(c) {
   const a=c.yaw-(c.slip||0)
   return {x:Math.sin(a)*c.speed+(c.kickX||0),z:-Math.cos(a)*c.speed+(c.kickZ||0)}
@@ -49,7 +50,7 @@ export function contact(a,b) {
 function at(s,c,p) {
   const shape=box(p)
   for(const other of [...s.cars,...s.patrols]) {
-    if(other===c || Math.abs(other.x-p.x)>7 || Math.abs(other.z-p.z)>7) continue
+    if(other===c || other.flooded>6 || Math.abs(other.x-p.x)>7 || Math.abs(other.z-p.z)>7) continue
     const hit=contact(shape,box(other))
     if(hit) return {...hit,other}
   }
@@ -110,7 +111,9 @@ function impulse(s,c,hit) {
   const impact=crash(c,other,hit,closing)
   if(impact) {
     breakParts(s,c,hit,closing,velocity(c),models[c.type].length)
+    damageEngine(c,hit.point,n,closing,hit.width,models[c.type].length)
     if(other)breakParts(s,other,{...hit,n:{x:-n.x,z:-n.z}},closing,velocity(other),models[other.type].length)
+    if(other)damageEngine(other,hit.point,n,closing,hit.width,models[other.type].length)
   }
   setVelocity(c,va)
   if(other) {
@@ -182,4 +185,46 @@ export function pushedTraffic(s,dt) {
       }else if(c.rejoin.time>9){c.rejoin=null;c.speed=0}
     } else {c.speed=0;c.kickX=c.kickZ=0}
   }
+}
+
+// Resolve existing penetration too: a sweep alone cannot escape a contact
+// already present at t=0 (for example after a pile-up or route rejoin).
+export function separateCars(s) {
+  const focus=[s.player,...(s.remotePlayers||[])]
+  const fleet=[...s.cars,...s.patrols].filter(c=>!(c.flooded>6)&&(focus.some(p=>Math.abs(c.x-p.x)<110&&Math.abs(c.z-p.z)<110)||c.pushTime||c===s.car))
+  const worldClear=c=>{
+    const shape={...box(c),w:.94}
+    for(const wall of wallsNear(s.plan,c.x,c.z,4))if(!wall.open&&contact(shape,{...wall,yaw:0}))return false
+    return !blocked({...s.plan,walls:[]},c.x,c.z,.95,true)
+  }
+  const shift=(c,n,d)=>{const p={...c,x:c.x+n.x*d,z:c.z+n.z*d};if(!worldClear(p))return false;c.x=p.x;c.z=p.z;return true}
+  for(let pass=0;pass<8;pass++) {
+    const cells=new Map();let changed=false
+    for(const a of fleet) {
+      const x=Math.floor(a.x/7),z=Math.floor(a.z/7)
+      for(let i=x-1;i<=x+1;i++)for(let j=z-1;j<=z+1;j++)for(const b of cells.get(i+','+j)||[]) {
+        const hit=contact(box(a),box(b))
+        if(!hit||hit.overlap<.00001)continue
+        const gap=hit.overlap+.012,weight=mass(b)/(mass(a)+mass(b)),n=hit.n
+        const ap={...a,x:a.x+n.x*gap*weight,z:a.z+n.z*gap*weight}
+        const bp={...b,x:b.x-n.x*gap*(1-weight),z:b.z-n.z*gap*(1-weight)}
+        let moved=false
+        if(worldClear(ap)&&worldClear(bp)){a.x=ap.x;a.z=ap.z;b.x=bp.x;b.z=bp.z;moved=true}
+        else moved=shift(a,n,gap)||shift(b,n,-gap)
+        if(!moved)continue
+        changed=true
+        for(const [car,normal] of [[a,n],[b,{x:-n.x,z:-n.z}]]) {
+          if(car.path){car.rejoin={path:car.path,time:0};car.path=null}
+          if(car!==s.car)car.pushTime=Math.max(car.pushTime||0,.18)
+          const v=velocity(car),inward=dot(v,normal)
+          if(inward<0)setVelocity(car,{x:v.x-normal.x*inward,z:v.z-normal.z*inward})
+        }
+      }
+      const key=x+','+z
+      if(!cells.has(key))cells.set(key,[])
+      cells.get(key).push(a)
+    }
+    if(!changed)break
+  }
+  if(s.car)Object.assign(s.player,{x:s.car.x,z:s.car.z})
 }

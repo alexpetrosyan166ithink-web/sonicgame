@@ -1,11 +1,15 @@
 import { angle, clamp, distance, home, makePlan, route, sites, blocked, fires, swimLine, diveLine, stations } from './plan.js'
 import { ambient, models, occupied, offset, populate, relative, touches, vehicleHit, updateInjuries, strideLength, crash, pedestrianStep, overlaps } from './traffic.js'
 import { officerAction, updatePunch, updateThreat, clearFraction } from './action.js'
-import { moveVehicle, velocity, pushedTraffic } from './collision.js'
+import { moveVehicle, velocity, pushedTraffic,separateCars } from './collision.js'
 import {shopAction,updateHeist,businessAt} from './business.js'
-import {restoreGarage,carOffers} from './garage.js'
+import {restoreGarage,garageAction,saveCar,atGarage} from './garage.js'
 import {setTime,updateClock,sleepAction,startSleep,updateSleep} from './clockwork.js'
 import {createAirSupport,updateAirSupport} from './response.js'
+import {enginePower} from './engine.js'
+import {updateJump} from './jump.js'
+import {stashAction,atStash} from './stash.js'
+import {rentalAction,rentJet,updateFlooding,rental} from './marina.js'
 
 const approach = (a, b, k) => a + clamp(b - a, -k, k)
 export function newGame(save = {}) {
@@ -16,7 +20,8 @@ export function newGame(save = {}) {
     car: null, police: [], nextUnit: 0, stars: 0, escape: 0, hold: 0, horn: 0, crimeDelay: 0,
     collected: new Set(),
     bank:Math.max(0,Math.floor(Number(save.bank)||0)),
-    garage:Array.isArray(save.garage)?save.garage.filter(c=>carOffers.some(o=>o.type===c.type)&&Number.isInteger(c.id)&&c.paint>=0&&c.paint<10).slice(0,8).map(c=>({...c})):[],
+    stash:Math.max(0,Math.floor(Number(save.stash)||0)),stashOpen:false,jumpHeight:0,jumpSpeed:0,landing:0,
+    garage:Array.isArray(save.garage)?save.garage.filter(c=>Number.isInteger(c.type)&&c.type>=0&&c.type<10&&Number.isInteger(c.id)&&c.paint>=0&&c.paint<10).slice(0,8).map(c=>({...c})):[],
     aircraft:createAirSupport(),bankAlert:false,bankResponse:0,clock:17.7,clockNight:false,sleeping:0,
     robbed:new Set(),heist:null,store:null,ammo:save.ammo??36,armor:save.armor??0,hair:save.hair||'cap',
     shake: 0, hurt: 0, stride: 0, ending: '', cause: '', fee: 0, countdown: 0, takeover: null,
@@ -66,14 +71,24 @@ function end(s, title) {
   s.cash -= s.fee
 }
 export function reset(s) {
-  const { night, cash, jobs, plan, time, thirdPerson, collected,robbed,hair,ammo,bank,garage,clock,clockNight } = s
+  if(s.multiplayer) {
+    const fresh=newGame({cash:s.cash,jobs:s.jobs,hair:s.hair,ammo:s.ammo,bank:s.bank,stash:s.stash,garage:s.garage,clock:s.clock})
+    if(s.car)delete s.car.netOwner
+    for(const c of s.police){c.responding=false;c.officer=null;c.speed=0}
+    const keep={plan:s.plan,cars:s.cars,people:s.people,patrols:s.patrols,own:s.own,time:s.time,collected:s.collected,robbed:s.robbed,
+      playerId:s.playerId,multiplayer:true,remotePlayers:s.remotePlayers,thirdPerson:s.thirdPerson}
+    Object.assign(s,fresh,keep)
+    return
+  }
+  const { night, cash, jobs, plan, time, thirdPerson, collected,robbed,hair,ammo,bank,stash,garage,clock,clockNight } = s
   for (const h of plan.houses) h.door.open = false
   for (const b of plan.businesses)b.door.open=false
-  Object.assign(s, newGame({ cash, jobs, hair,ammo,bank,garage,clock }), { night, clockNight, plan, time, thirdPerson, collected,robbed })
+  Object.assign(s, newGame({ cash, jobs, hair,ammo,bank,stash,garage,clock }), { night, clockNight, plan, time, thirdPerson, collected,robbed })
 }
 export function nearby(s) {
   let choice = null, best = Infinity
   for (const c of s.cars) {
+    if(c.netOwner&&c.netOwner!==s.playerId||c.flooded>2)continue
     const d = distance(s.player, c)
     if (d > 5.2 || d > best) continue
     if (d > 3.45 && !c.driver) continue
@@ -103,16 +118,21 @@ function enter(s, c) {
   c.driver = 0
   c.express=false;c.rejoin=null;c.pushTime=0
   c.owned = true
+  if(s.playerId)c.netOwner=s.playerId
   Object.assign(s.player, { x: c.x, z: c.z, yaw: c.yaw })
   if (!s.stars) s.notice(models[c.type].name + '  /  M opens the city map')
 }
 export function interaction(s) {
-  if (s.ending || s.takeover || s.swimming || s.stumble || s.sleeping) return null
+  if (s.ending || s.takeover || s.swimming || s.stumble || s.sleeping || s.jumpHeight) return null
   const p = s.player
+  const marina=rentalAction(s)
+  if(marina)return marina
+  const garage=garageAction(s)
+  if(garage)return garage
   if (s.car) {
-    if (Math.abs(s.car.speed) < 1 && stations.some(f => distance(p, f)<5.7) && (s.car.dents || s.car.fuel < 99.95)) {
-      const fee = Math.min(s.cash, (s.car.dents ? 35 : 0) + Math.ceil((100-s.car.fuel)*.4))
-      return {kind:'service', label:(s.car.dents ? 'Repair + fuel' : 'Refuel') + '  ·  $' + fee, button:'Service', fee}
+    if (Math.abs(s.car.speed) < 1 && stations.some(f => distance(p, f)<5.7) && (s.car.dents || s.car.fuel < 99.95 || s.car.engine<100)) {
+      const fee = Math.min(s.cash, (s.car.dents ? 35 : 0) + Math.ceil((100-s.car.fuel)*.4+(100-(s.car.engine??100))*.7))
+      return {kind:'service', label:(s.car.dents||s.car.engine<100 ? 'Repair + fuel' : 'Refuel') + '  ·  $' + fee, button:'Service', fee}
     }
     return null
   }
@@ -122,6 +142,8 @@ export function interaction(s) {
   }
   const business=shopAction(s)
   if(business)return business
+  const stash=stashAction(s)
+  if(stash)return stash
   const sleep=sleepAction(s)
   if(sleep)return sleep
   for (const person of s.people) {
@@ -141,13 +163,32 @@ export function interaction(s) {
 }
 
 function interact(s, action) {
-  if(action.kind==='sleep') {
+  if(action.kind==='rentJet') {
+    const jet=rentJet(s)
+    if(jet){enter(s,jet);s.notice('Jet ski rented / WASD to ride / E to get off',4)}
+  }else if(action.kind==='returnJet') {
+    s.cars=s.cars.filter(c=>c!==s.car);s.car=null;s.swimming=false
+    Object.assign(s.player,{x:rental.x,z:rental.z+1,yaw:0});s.notice('Jet ski returned. Thanks for riding!')
+  }else if(action.kind==='saveCar') {
+    saveCar(s)
+  }else if(action.kind==='garage') {
+    s.store='garage'
+  }else if(action.kind==='stash') {
+    if(s.stashOpen)s.store='stash'
+    else {s.stashOpen=true;s.notice('Floorboards lifted. Press E to hide or take cash.')}
+  }else if(action.kind==='sleep') {
     startSleep(s)
   }else if(action.kind==='businessDoor') {
     action.business.door.open=!action.business.door.open
     s.notice(action.business.door.open?'Welcome to '+action.business.name:'Door closed')
   }else if(action.kind==='shop') {
     s.store=action.business.id
+  }else if(action.kind==='register') {
+    if(s.robbed.has(action.business.id))return s.notice('This register is empty')
+    if(s.heist)return
+    s.heist={id:action.business.id,left:3}
+    s.crime('Store robbery',2)
+    s.notice('Hold up the register. Stay by the counter.',3)
   }else if(action.kind==='bank') {
     if(s.robbed.has(action.business.id))return s.notice('This vault is empty')
     if(s.heist)return
@@ -167,6 +208,7 @@ function interact(s, action) {
     s.cash -= action.fee
     s.car.dents = null
     s.car.detached = null
+    s.car.engine = 100
     s.car.fuel = 100
     s.car.speed = 0
     s.car.kickX=s.car.kickZ=s.car.spin=0
@@ -185,10 +227,12 @@ function interact(s, action) {
 }
 
 export function use(s) {
-  if (s.ending || s.takeover || s.stumble || s.sleeping) return
+  if (s.ending || s.takeover || s.stumble || s.sleeping || s.jumpHeight) return
   const action = interaction(s)
   if (action) return interact(s, action)
   if (s.swimming) {
+    const jet=nearby(s)
+    if(jet?.type===10)return enter(s,jet)
     if (s.player.x < diveLine) return s.notice('Swim toward the buoys to dive')
     s.diving = !s.diving
     return
@@ -201,6 +245,7 @@ export function use(s) {
     c.speed = 0
     Object.assign(s.player, p, { yaw: c.yaw })
     s.car = null
+    delete c.netOwner
     s.hood = false
     return
   }
@@ -211,6 +256,7 @@ export function use(s) {
     const door = doorPoint(s, c)
     if (!door) return s.notice('Door blocked')
     c.path = null
+    if(s.playerId)c.netOwner=s.playerId
     s.takeover = { car: c, door, start: { ...s.player }, t: 0 }
     s.crime('Carjacking', 2)
   } else {
@@ -270,7 +316,7 @@ function walk(s, keys, dt) {
     if (Math.abs(delta) < .01) continue
     const q = { ...p, [axis]: p[axis] + dt * delta }
     if (blocked(s.plan, q.x, q.z, .3, false, true) || [...s.cars, ...s.patrols].some(c => touches(q, c, .28))) continue
-    if (s.people.some(other => !other.fall && distance(other, q) < .54 && distance(other, q) < distance(other, p))) continue
+    if ([...s.people,...(s.remotePlayers||[])].some(other => !other.fall && !other.carId && distance(other, q) < .54 && distance(other, q) < distance(other, p))) continue
     p[axis] = q[axis]
   }
   const travel = distance(start, p)
@@ -328,11 +374,21 @@ function roadImpact(s) {
 
 function drive(s, keys, dt) {
   const c = s.car, spec = models[c.type], v = Math.abs(c.speed)
+  if(c.type===10) {
+    c.steer=approach(c.steer,keys.side,dt*4)
+    c.speed=approach(c.speed,keys.brake?0:keys.forward*28,dt*(keys.brake?12:keys.forward?9:4))
+    const yaw=c.yaw+c.steer*dt*Math.min(1.5,Math.abs(c.speed)*.16)*Math.sign(c.speed)
+    const next={...c,...offset({...c,yaw},0,c.speed*dt),yaw}
+    if(next.x<210.8){c.speed=0;s.notice('Shallow water. Turn back toward the sea.',1)}
+    else moveVehicle(s,c,next,dt)
+    Object.assign(s.player,{x:c.x,z:c.z,yaw:c.yaw})
+    return
+  }
   c.steer = approach(c.steer, keys.side, dt * (keys.side ? 4 : 6))
   const slide = keys.brake && Math.abs(keys.side) > .15 && c.speed > 6
-  const top = c.fuel ? keys.forward < 0 ? 13 : spec.top : 5
+  const power=enginePower(c),top = (c.fuel ? keys.forward < 0 ? 13 : spec.top : 5)*power
   c.speed = approach(c.speed, keys.brake ? 0 : keys.forward * top,
-    dt * (slide ? 5.2 : keys.brake ? 28 : !keys.forward ? 3.5 + v * .085 : c.speed * keys.forward < 0 ? 21 : spec.accel * (1 - .47 * v / spec.top)))
+    dt * (slide ? 5.2 : keys.brake ? 28 : !keys.forward||!power ? 3.5 + v * .085 : c.speed * keys.forward < 0 ? 21 : spec.accel * power * (1 - .47 * v / spec.top)))
   const turn = c.steer * Math.sign(c.speed) * Math.min(v * .32, 2.12) * dt * (spec.grip || 1) * (slide ? 1.5 : 1) / (1 + v * .023)
   const yaw = c.yaw + turn + (c.spin||0)*dt
   c.kickX=(c.kickX||0)*Math.exp(-4*dt)
@@ -346,6 +402,7 @@ function drive(s, keys, dt) {
   q.x+=motion.x*dt
   q.z+=motion.z*dt
   moveVehicle(s,c,q,dt)
+  if(Math.abs(c.speed)>.8)c.homeSaved=false
   {
     if (Math.abs(c.slip) > .14 && v > 4) {
       const rear = spec.length / 2 - .9
@@ -473,7 +530,7 @@ function pursue(s, dt) {
     const turn = angle(yaw - c.yaw)
     const reversing = c.backUntil > s.time
     const steering = reversing ? -c.avoid * dt : clamp(turn, -3.6 * dt, 3.6 * dt)
-    const desired = Math.min(c.detour?.length?9:21 + s.stars * 3, distance(c,destination) * 1.55) * Math.max(.17, Math.cos(turn))
+    const desired = Math.min(c.detour?.length?9:21 + s.stars * 3, distance(c,destination) * 1.55) * Math.max(.17, Math.cos(turn))*enginePower(c)
     c.speed = approach(c.speed, reversing ? -4 : desired, dt * 15)
     const next = { type: c.type, yaw: c.yaw + steering }
     Object.assign(next, offset({ ...c, yaw: next.yaw }, 0, dt * c.speed))
@@ -518,7 +575,7 @@ export function advanceFrame(s, keys, elapsed) {
   for (let i = 0; i < steps; i++) tick(s, keys, elapsed / steps)
 }
 
-export function tick(s, keys, dt) {
+export function tick(s, keys, dt, world=true) {
   if (dt <= 0) return
   if (s.ending) {
     s.countdown -= dt
@@ -529,7 +586,7 @@ export function tick(s, keys, dt) {
   if(s.sleeping){updateSleep(s,dt);return}
   updateClock(s,dt)
   updateHeist(s,dt)
-  if(s.store&&businessAt(s)?.id!==s.store)s.store=null
+  if(s.store&&(s.store==='stash'?!atStash(s):s.store==='garage'?!atGarage(s):businessAt(s)?.id!==s.store))s.store=null
   s.impacts=s.impacts.filter(e=>s.time-e.time<1.8)
   s.wreckage=s.wreckage.filter(e=>s.time-e.time<24)
   while (s.skids.length && s.time - s.skids[0].time > 8) s.skids.shift()
@@ -540,12 +597,15 @@ export function tick(s, keys, dt) {
   else if (s.car) drive(s, keys, dt)
   else walk(s, keys, dt)
   beachHazards(s, dt)
+  if(world)updateFlooding(s,dt)
+  updateJump(s,dt)
   if (s.ending) return
   updatePunch(s, dt)
-  pushedTraffic(s,dt)
+  if(world)pushedTraffic(s,dt)
   updateThreat(s,dt)
-  ambient(s, dt)
+  if(world)ambient(s, dt)
   pursue(s, dt)
+  if(world)separateCars(s)
   updateAirSupport(s,dt)
   roadImpact(s)
   if (s.ending) return
@@ -557,4 +617,11 @@ export function tick(s, keys, dt) {
     } else s.notice('Destination reached')
     s.target = null
   }
+}
+
+export function predict(s,keys,dt) {
+  if(dt<=0||s.ending||s.sleeping||s.takeover||s.store)return
+  if(s.car)drive(s,keys,dt)
+  else walk(s,keys,dt)
+  updateJump(s,dt)
 }
