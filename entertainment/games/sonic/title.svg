@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 620 386" role="img" aria-label="Super Sonic Runner">
+  <defs>
+    <linearGradient id="pearl" x2="0" y2="1">
+      <stop offset=".45" stop-color="#fff"/><stop offset=".5" stop-color="#dcf6ff"/><stop offset="1" stop-color="#79ccff"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#fff797"/><stop offset=".36" stop-color="#ffe641"/><stop offset=".55" stop-color="#ffcf0a"/><stop offset="1" stop-color="#ff9400"/>
+    </linearGradient>
+    <path id="s" d="M96 0H22L3 18V55L18 69H62V83H1V110H75L95 91V55L81 42H36V28H96Z"/>
+    <path id="o" fill-rule="evenodd" d="M22 0H83L105 20V89L83 110H22L0 89V20ZM35 29V81H70V29Z"/>
+    <path id="n" d="M0 110V0H35L68 56V0H101V110H67L33 55V110Z"/>
+    <path id="i" d="M0 0H38V110H0Z"/>
+    <path id="c" d="M98 0H21L0 21V89L21 110H98V80H36V30H98Z"/>
+    <path id="r" fill-rule="evenodd" d="M0 0H72L89 16V58L74 71L95 104H58L40 74H32V104H0ZM32 25V49H57V25Z"/>
+    <path id="u" d="M0 0H31V77H54V0H85V87L67 104H18L0 87Z"/>
+    <path id="e" d="M0 0H77V25H31V40H70V63H31V79H77V104H0Z"/>
+    <g id="first">
+      <use xlink:href="#s"/><use xlink:href="#o" x="105"/><use xlink:href="#n" x="220"/><use xlink:href="#i" x="331"/><use xlink:href="#c" x="379"/>
+    </g>
+    <g id="last">
+      <use xlink:href="#r"/><use xlink:href="#u" x="97"/><use xlink:href="#n" transform="translate(191) scale(.857 .945)"/>
+      <use xlink:href="#n" transform="translate(286) scale(.857 .945)"/><use xlink:href="#e" x="381"/><use xlink:href="#r" x="466"/>
+    </g>
+    <path id="star" d="M0-16L4-5 16-5 7 2 10 14 0 7-10 14-7 2-16-5-4-5Z"/>
+  </defs>
+  <g transform="translate(54 46) rotate(-5 260 149) skewX(-9)" stroke-linejoin="round">
+    <path d="M27 74L-20 65 33 96M44 136L-28 123 32 158M25 232L-7 238 28 250" fill="#fff"/>
+    <path d="M129 68L150 1H474L455 70Z" fill="#082159" stroke="#082159" stroke-width="16"/>
+    <path d="M125 55L146 0H475L454 55Z" fill="#fa3344" stroke="#fff" stroke-width="5"/>
+    <path d="M131 50L136 38H458L452 50Z" fill="#d41737"/>
+    <g fill="#fff" transform="translate(210 11) scale(.35 .308)">
+      <use xlink:href="#s"/><use xlink:href="#u" transform="translate(116) scale(1.11 1.05)"/>
+      <path fill-rule="evenodd" d="M235 0H319L335 18V62L317 79H270V110H235ZM270 28V51H300V28Z"/>
+      <use xlink:href="#e" transform="translate(359) scale(1.1 1.05)"/><use xlink:href="#r" transform="translate(469) scale(1.11 1.05)"/>
+    </g>
+    <g fill="#ffeb40"><use xlink:href="#star" x="174" y="27"/><use xlink:href="#star" x="431" y="27"/></g>
+    <g transform="translate(37 60) scale(1.13 1)">
+      <use xlink:href="#first" y="13" stroke="#071e58" stroke-width="28"/>
+      <use xlink:href="#first" stroke="#071e58" stroke-width="23"/>
+      <use xlink:href="#first" y="7" fill="#1984ed" stroke="#1984ed" stroke-width="5"/>
+      <use xlink:href="#first" fill="url(#pearl)" stroke="white" stroke-width="4"/>
+    </g>
+    <g transform="translate(21 184)">
+      <use xlink:href="#last" y="13" stroke="#061946" stroke-width="26"/>
+      <use xlink:href="#last" stroke="#071e58" stroke-width="21"/>
+      <use xlink:href="#last" y="7" fill="#ea4211" stroke="#ea4211" stroke-width="5"/>
+      <use xlink:href="#last" fill="url(#gold)" stroke="#fff168" stroke-width="3.5"/>
+    </g>
+  </g>
+</svg>

@@ -56,9 +56,9 @@ Explore five dive sites and discover 50 kinds of fish, sharks and corals. Start 
 Use a landscape touchscreen or steer with WASD or the arrow keys. E scans, Q switches between swimming and piloting, B opens your bag, and P pauses. See the [game notes](entertainment/games/reef-rover/README.md) for testing and credits.
 
 ### Sonic Runner 3D
-3D endless runner powered by Three.js with 15 zones, 6 weapons, 6 skins, and a shop system.
+Three-lane 3D runner with an animated character, textured island scenery, reflective water, and sunlight shadows. The slower pace leaves two open lanes at each hazard. Clear 15 zones and four bosses, collect power-ups, and unlock six skins and six shots. Existing coins and purchases carry over.
 
-**Controls:** Space=Jump, S/Down=Spin Dash, A/X=Shoot, Left/Right=Change Lane
+**Controls:** Space/click/tap=Jump, S/Down=Spin, hold A/X=Shoot, Left/Right=Change Lane, P/Escape=Pause. Touch buttons and swipes work on phones. See the [game notes](entertainment/games/sonic/README.md) for testing and credits.
 
 ### Mario Adventure
 2D platformer with 5 worlds, coins, power-ups (mushroom, fire flower, star), boss battles, and a character/powerup shop.
