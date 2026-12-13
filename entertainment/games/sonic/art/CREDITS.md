@@ -16,3 +16,12 @@ The downloaded files were checked against the MD5 hashes in the source API manif
 | cliff_side_nor_gl.jpg | 604fd4101fe5ad92181c22b96ed795c5 |
 
 All maps are served locally during play. The rendering code generates the character's fine surface bump and uses the photographic textures for the grass and cliffs.
+
+## Boss reference designs
+
+The boss meshes and animations are built procedurally in this repository. These pages were consulted for the character and vehicle designs; no boss images or models are downloaded during play.
+
+- [Egg Wrecker](https://sonic.fandom.com/wiki/Egg_Wrecker): Eggman's hovering pod, chain and checkered wrecking ball.
+- [Egg Drillster](https://sonic.fandom.com/wiki/Egg_Drillster): the red wheeled vehicle and front drill.
+- [Metal Sonic, SEGA Sonic Channel](https://sonic.sega.jp/SonicChannel/character/metalsonic.html): blue metal shell, red eyes, chest intake, silver limbs and red shoes.
+- [Death Egg Robot](https://sonic.fandom.com/wiki/Death_Egg_Robot_(Sonic_the_Hedgehog_2)): the large red Eggman-shaped mech, gold face, broad feet and spiked fists.

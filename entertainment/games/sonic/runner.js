@@ -1,4 +1,5 @@
 // Distances are in metres, time is in seconds. The renderer never advances play.
+import { createRoute, pathDistance, routeFrame } from './route.js?v=20261213d';
 export const STEP = 1 / 60;
 export const LANE = 2.55;
 export const SKINS = {
@@ -20,19 +21,19 @@ export const SHOTS = {
 export const ZONES = [
     { name: 'Green Hill', theme: 'coast' },
     { name: 'Marble Zone', theme: 'sunset' },
-    { name: 'Boss Fight', theme: 'dusk', boss: 40 },
+    { name: 'Egg Wrecker', theme: 'dusk', boss: 40, machine: 'wrecker', altitude: 4.2 },
     { name: 'Spring Yard', theme: 'bloom' },
     { name: 'Labyrinth', theme: 'lagoon' },
-    { name: 'Mega Boss', theme: 'fire', boss: 80 },
+    { name: 'Egg Drillster', theme: 'fire', boss: 80, machine: 'drillster', altitude: 1.25 },
     { name: 'Star Light', theme: 'dusk' },
     { name: 'Scrap Brain', theme: 'fire' },
     { name: 'Sky Sanctuary', theme: 'coast' },
-    { name: 'Ultra Boss', theme: 'lagoon', boss: 160 },
+    { name: 'Metal Sonic', theme: 'lagoon', boss: 160, machine: 'metal', altitude: 2.5 },
     { name: 'Lava Reef', theme: 'fire' },
     { name: 'Ice Cap', theme: 'ice' },
     { name: 'Sandopolis', theme: 'sunset' },
     { name: 'Death Egg', theme: 'dusk' },
-    { name: 'Final Boss', theme: 'fire', boss: 320 }
+    { name: 'Death Egg Robot', theme: 'fire', boss: 320, machine: 'death-egg', altitude: 3.1 }
 ];
 export const HAZARDS = ['spikes', 'barrier', 'bug'];
 
@@ -60,24 +61,27 @@ export function course(zone) {
         if (i % 2 === 1) place(reward, safe, d + 10, reward === 'spring' ? 0 : 1);
         trail(safe, d + 16, 2);
     }
-    return { objects, length: 38 + (sections - 1) * spacing + 30 };
+    const route = createRoute(38 + (sections - 1) * spacing + 30, zone);
+    for (const obj of objects) obj.d = pathDistance(obj.d, route);
+    return { objects, length: route.length, route };
 }
 
 function enterZone(s) {
     const boss = ZONES[s.zone].boss;
-    const path = boss ? { objects: [], length: 0 } : course(s.zone);
+    const path = boss ? { objects: [], length: 0, route: createRoute(0, s.zone, true) } : course(s.zone);
     Object.assign(s, path, {
         distance: 0, zoneTime: 0, shots: [], incoming: [],
-        boss: boss ? { hp: boss, x: 0, y: 2.5, d: 17, next: 2.8, target: null } : null,
+        boss: boss ? { hp: boss, x: 0, y: ZONES[s.zone].altitude, d: 17, next: 2.8, target: null } : null,
         message: '', messageTime: 0
     });
     // Let the runner land naturally at a boundary. No obstacles next to the start.
     s.player.boost = 0;
+    s.ground = routeFrame(0, s.route);
 }
 
 export function newRun(skin = 'classic', shot = 'ring', zone = 0) {
     const s = {
-        zone, skin, shot, time: 0, metres: 0, rings: 0, status: 'playing',
+        zone, skin, shot, time: 0, metres: 0, travel: 0, rings: 0, status: 'playing',
         lives: skin === 'tank' || skin === 'ultimate' ? 4 : 3,
         player: { x: 0, y: 0, lane: 0, vy: 0, jumps: 0, roll: 0, recovery: 0,
             reload: 0, guard: 0, shield: false, magnet: 0, boost: 0, jumpBuffer: 0 },
@@ -110,6 +114,7 @@ export function act(s, action) {
         case 'left': p.lane = Math.max(-1, p.lane - 1); break;
         case 'right': p.lane = Math.min(1, p.lane + 1); break;
         case 'jump':
+            if (s.ground.loop) break;
             if (!p.jumps) leap(s, 9);
             else if (p.jumps === 1 && (s.skin === 'jumper' || s.skin === 'ultimate') && p.vy < 4) leap(s, 8);
             else if (p.vy < 0) p.jumpBuffer = .13;
@@ -132,7 +137,7 @@ export function act(s, action) {
 export function pace(s) {
     const base = 12 + s.zone * .15;
     const extra = (s.skin === 'speed' || s.skin === 'ultimate') ? .75 : 0;
-    return Math.min(24, base + extra + (s.player.roll > 0 ? 7 : 0) + (s.player.boost > 0 ? 2 : 0));
+    return Math.min(24, base + extra + (s.player.roll > 0 || s.ground.loop ? 7 : 0) + (s.player.boost > 0 ? 2 : 0));
 }
 
 function collect(s, obj) {
@@ -191,11 +196,13 @@ function advanceBoss(s, dt) {
     const b = s.boss;
     const p = s.player;
     b.x = Math.sin(s.zoneTime * 1.12) * LANE;
-    b.y = 2.55 + Math.sin(s.zoneTime * 2) * .35;
+    const machine = ZONES[s.zone].machine;
+    b.y = ZONES[s.zone].altitude + Math.sin(s.zoneTime * 2) * (machine === 'metal' ? .4 : machine === 'wrecker' ? .18 : .045);
+    b.d = machine === 'drillster' ? 16 + Math.sin(s.zoneTime * 1.3) : 17;
     b.next -= dt;
     if (b.target === null && b.next < .85) b.target = p.lane * LANE;
     if (b.next <= 0) {
-        s.incoming.push({ x: b.target, y: .75, d: b.d });
+        s.incoming.push({ x: b.target, y: .75, d: b.d, machine });
         b.next = 3.5 - s.zone * .05;
         b.target = null;
     }
@@ -233,7 +240,11 @@ export function tick(s, dt = STEP) {
     }
     const delta = p.lane * LANE - p.x;
     p.x += Math.sign(delta) * Math.min(Math.abs(delta), dt * 11);
-    if (p.jumps) {
+    if (s.ground.loop) {
+        p.y = Math.max(0, p.y - 12 * dt);
+        p.vy = p.jumpBuffer = 0;
+        p.jumps = p.y > 0 ? 1 : 0;
+    } else if (p.jumps) {
         p.y += p.vy * dt - 10 * dt * dt;
         p.vy -= 20 * dt;
         if (p.y <= 0) {
@@ -244,6 +255,9 @@ export function tick(s, dt = STEP) {
     const distance = pace(s) * dt;
     s.distance += distance;
     s.metres += distance;
+    const ground = routeFrame(s.distance, s.route);
+    s.travel += ground.forward - s.ground.forward;
+    s.ground = ground;
     for (const b of s.shots) b.d += SHOTS[s.shot].speed * dt;
     if (s.boss) advanceBoss(s, dt);
     else advanceCourse(s, distance);

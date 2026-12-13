@@ -10,14 +10,23 @@ if (output) fs.mkdirSync(output,{recursive:true});
 
 const inspect = `
 window.sonicTest = {
-    camera() { return view.inspectCamera(run.player.x, run.player.y + 1.2); },
+    camera() { return view.inspectCamera(run); },
     state() {
         return {paused,skin,shot,coins,run:run && {
             time:run.time,zone:run.zone,distance:run.distance,status:run.status,
-            rings:run.rings,lives:run.lives,boss:run.boss,player:run.player,shots:run.shots.length
+            rings:run.rings,lives:run.lives,boss:run.boss,player:run.player,shots:run.shots.length,
+            ground:run.ground,loops:run.route.loops
         }};
     },
     zone(n) { start(n); },
+    at(distance) {
+        for(let i=0;i<18000&&run.distance<distance&&playing();i++) {
+            const o=run.objects.find(o=>['spikes','barrier','bug'].includes(o.kind)&&o.d>0);
+            if(o&&o.d<5&&!run.player.jumps)act(run,'jump');
+            tick(run);
+        }
+        this.step(0);
+    },
     step(seconds,auto=false) {
         for (let i=0;i<Math.round(seconds/STEP)&&playing();i++) {
             if (auto) {
@@ -55,11 +64,25 @@ async function open(browser, mobile, storage) {
     await page.route('**/sonic/render.js*',async route=>{
         const res=await route.fetch();
         const body=(await res.text()).replace('return {draw};', `return {draw,
-            inspectCamera(x,y) {
+            inspectCamera(s) {
                 const project=(x,y,z)=>new T.Vector3(x,y,z).project(camera).toArray();
+                const point=routePoint(s,s.player.x,s.player.y+(s.ground.loop||s.player.roll>0?.756:1.2));
+                const centre=new T.Vector3(point.x,point.y,point.z);
+                const ray=centre.clone().sub(camera.position);
+                const track=scene.getObjectByName('curved-track');
+                const blocked=track&&track.visible&&new T.Raycaster(camera.position,ray.clone().normalize())
+                    .intersectObject(track,true).some(hit=>hit.distance<ray.length()-.2);
+                const machine=s.boss&&scene.getObjectByName('boss-'+ZONES[s.zone].machine);
+                const bossBounds=[];
+                if(machine){
+                    const b=new T.Box3().setFromObject(machine);
+                    for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z])bossBounds.push(project(x,y,z));
+                }
+                const ahead=routePoint(s,s.player.x,1,12);
                 return {aspect:camera.aspect,direction:camera.getWorldDirection(new T.Vector3()).toArray(),
-                    player:project(x,y,0), ahead:project(x,1,-12),
-                    boss:project(0,2.5,-17)};
+                    player:project(point.x,point.y,point.z),ahead:project(ahead.x,ahead.y,ahead.z),
+                    boss:project(0,s.boss?.y||2.5,-17),bossBounds,terrainClear:!blocked,focus:s.ground.focus,
+                    scenery:scene.getObjectByName('moving-scenery').children.map(o=>o.position.z)};
             }
         };`);
         await route.fulfill({response:res,body});
@@ -115,10 +138,14 @@ async function waitUntil(page,condition) {
 async function checkSideCamera(page,boss=false) {
     const view=await page.evaluate(()=>sonicTest.camera());
     assert.ok(view.direction[0]<-.9&&Math.abs(view.direction[2])<.01,'Camera faces across the track');
-    assert.ok(view.player[0]>-.85&&view.player[0]<-.1,'Sonic stays in the left part of the view');
+    assert.ok(view.player[0]>-.85&&view.player[0]<(view.focus>.2?.85:-.1),'Sonic stays framed as the camera follows the track');
     assert.ok(Math.abs(view.player[1])<.75,'Sonic stays visible vertically');
-    assert.ok(view.ahead[0]>view.player[0]&&view.ahead[0]<.95,'Approaching obstacles are visible to the right');
-    if(boss)assert.ok(Math.abs(view.boss[0])<.9&&Math.abs(view.boss[1])<.9,'Boss stays in view');
+    assert.ok(view.terrainClear,'The curved road does not hide Sonic');
+    if(view.focus<.2)assert.ok(view.ahead[0]>view.player[0]&&view.ahead[0]<.95,'Approaching obstacles are visible to the right');
+    if(boss){
+        assert.ok(Math.abs(view.boss[0])<.9&&Math.abs(view.boss[1])<.9,'Boss stays in view');
+        assert.ok(view.bossBounds.length===8&&view.bossBounds.every(p=>Math.abs(p[0])<.99&&Math.abs(p[1])<.95),'The entire Sonic boss model fits the camera');
+    }
 }
 async function desktop(browser) {
     const p=await open(browser,false);
@@ -160,8 +187,10 @@ async function desktop(browser) {
     await p.keyboard.press('p');
     assert.equal(await p.locator('#panel-title').innerText(),'Paused');
     const paused=await state(p);
+    const pausedScenery=(await p.evaluate(()=>sonicTest.camera())).scenery;
     await p.waitForTimeout(250);
     assert.equal((await state(p)).run.time,paused.run.time,'Pause stops the simulation');
+    assert.deepEqual((await p.evaluate(()=>sonicTest.camera())).scenery,pausedScenery,'Pause stops parallax');
     await p.locator('#retry-btn').click();
     await waitUntil(p,()=>!sonicTest.state().paused);
     await p.locator('#sound-btn').click();
@@ -171,6 +200,19 @@ async function desktop(browser) {
     await p.evaluate(()=>sonicTest.zone(0));
     await p.evaluate(()=>sonicTest.step(2));
     assert.equal((await state(p)).run.rings,3,'Opening rings are a short, sparse trail');
+    const sceneryMotion=await p.evaluate(()=>{
+        const before=sonicTest.camera().scenery;
+        sonicTest.step(.25);
+        return sonicTest.camera().scenery.map((z,i)=>z-before[i]);
+    });
+    assert.ok(sceneryMotion[0]>sceneryMotion[3]&&sceneryMotion[3]>0,'Near islands scroll faster than distant islands');
+    const loop=(await state(p)).run.loops[0];
+    for(const part of [.05,.25,.5,.75,.95]){
+        await p.evaluate(d=>sonicTest.at(d),loop.start+loop.length*part);
+        assert.equal((await state(p)).run.ground.loop,true);
+        await checkSideCamera(p);
+        if(part===.5)await snapshot(p,'loop-top');
+    }
     await p.evaluate(()=>sonicTest.zone(2));
     await p.evaluate(()=>sonicTest.step(0));
     await checkSideCamera(p,true);
@@ -184,6 +226,11 @@ async function desktop(browser) {
     assert.ok(s.run.time<.5,'Retry does not accumulate animation loops');
     await p.evaluate(()=>sonicTest.step(12,true));
     assert.ok((await state(p)).run.zone>=3,'Boss can be beaten');
+    for(const zone of [5,9,14]){
+        await p.evaluate(n=>{sonicTest.zone(n);sonicTest.step(0)},zone);
+        await checkSideCamera(p,true);
+        await snapshot(p,'sonic-boss-'+zone);
+    }
     await p.evaluate(()=>sonicTest.zone(0));
     await p.evaluate(()=>sonicTest.step(360,true));
     assert.equal((await state(p)).run.status,'won');
@@ -259,6 +306,13 @@ async function mobile(browser) {
     assert.equal((await state(p)).paused,false);
     await p.setViewportSize({width:390,height:844});
     await waitUntil(p,()=>Math.abs(sonicTest.camera().aspect-innerWidth/innerHeight)<1e-5);
+    await p.evaluate(()=>{
+        sonicTest.zone(0);
+        const loop=sonicTest.state().run.loops[0];
+        sonicTest.at(loop.start+loop.length/2);
+    });
+    await checkSideCamera(p);
+    await snapshot(p,'phone-loop');
     await p.evaluate(()=>{sonicTest.zone(14);sonicTest.step(0)});
     await checkSideCamera(p,true);
     await snapshot(p,'phone-boss');

@@ -1,8 +1,10 @@
 import { T, group, ball, tube, box, hoop, ring, shadow } from './geometry.js';
-import { createHero } from './hero.js?v=20261213c';
-import { createWorld } from './world.js?v=20261213c';
-import { loadSurfaces } from './surfaces.js?v=20261213c';
-import { HAZARDS, SHOTS, ZONES } from './runner.js?v=20261213c';
+import { createHero } from './hero.js?v=20261213d';
+import { createWorld } from './world.js?v=20261213d';
+import { loadSurfaces } from './surfaces.js?v=20261213d';
+import { HAZARDS, SHOTS, ZONES } from './runner.js?v=20261213d';
+import { routePoint } from './route.js?v=20261213d';
+import { createBoss, createBossAttack } from './bosses.js?v=20261213d';
 
 export async function createView(canvas) {
     const renderer = new T.WebGLRenderer({canvas, antialias:true, alpha:false, powerPreference:'high-performance'});
@@ -25,9 +27,10 @@ export async function createView(canvas) {
     const rim = new T.DirectionalLight(0xb2eaff, .85);
     rim.position.set(2,4,-6);
     scene.add(new T.HemisphereLight(0xc1ddff,0x574128,.55), sun, rim);
-    const hero = createHero(scene);
+    const footing = group(scene);
+    const hero = createHero(footing);
     const world = createWorld(scene,surfaces);
-    const contact = shadow(scene, 0, 0, 1.78, 1.028);
+    const contact = shadow(footing, 0, 0, 1.78, 1.028);
     const course = group(scene);
     const items = createItems(course);
     let aspect, compact;
@@ -43,12 +46,15 @@ export async function createView(canvas) {
     new ResizeObserver(resize).observe(canvas);
     function draw(time, run, skin, events) {
         const menu = !run;
-        world.update(run ? ZONES[run.zone].theme : 'coast', time, run?.metres || 0, menu, compact);
+        world.update(run ? ZONES[run.zone].theme : 'coast', time, run, compact);
+        footing.position.y = run?.ground.y || 0;
+        footing.rotation.x = run?.ground.angle || 0;
         course.visible = contact.visible = !menu;
         hero.update(time,run,skin);
         if (menu) {
             scene.fog.near = 28;
             scene.fog.far = 106;
+            camera.far = 145;
             camera.fov = compact ? 49 : 38;
             const distance = compact ? Math.max(6.85,3.52/aspect) : Math.max(5.48,7.4/aspect);
             camera.position.set(0,compact ? 2.48 : 1.788,distance);
@@ -61,18 +67,25 @@ export async function createView(canvas) {
             // Look across the track: forward motion reads left to right.
             // Keep enough space ahead for hazards and the whole boss on phones.
             camera.fov = compact ? 48 : 45;
-            const halfWidth = compact && !run.boss ? 11.5 : 15.5;
-            const ahead = compact && !run.boss ? 5.8 : 7;
+            const focus = run.ground.focus;
+            const halfWidth = (compact && !run.boss ? 12.7 : 17.1) + focus * 1.2;
+            const ahead = (compact && !run.boss ? 6.2 : 7.5) * (1 - focus * .8);
+            const height = 1.2 + run.ground.y * (.75 - focus * .3) + focus * 1.8;
             const distance = halfWidth / (aspect * Math.tan(camera.fov * Math.PI / 360));
+            camera.far = Math.max(145,distance+125);
             scene.fog.near = distance + 12;
             scene.fog.far = distance + 95;
-            camera.position.set(p.x * .2 + distance * .936, 1.2 + distance * .352, -ahead);
-            camera.lookAt(p.x * .2, 1.2, -ahead);
+            const tilt = .352 * (1-focus) + .055 * focus;
+            camera.position.set(p.x * .2 + distance * Math.sqrt(1-tilt*tilt), height + distance * tilt, -ahead);
+            camera.lookAt(p.x * .2, height, -ahead);
             contact.position.x = p.x;
             contact.scale.set(1.78-p.y*.29,1.028-p.y*.16,1);
             items.draw(run,events);
         }
         camera.updateProjectionMatrix();
+        sun.position.y = 15 + footing.position.y;
+        sun.target.position.y = footing.position.y;
+        sun.target.updateMatrixWorld();
         world.followCamera(camera);
         renderer.render(scene,camera);
     }
@@ -142,7 +155,10 @@ function makeItem(parent, kind) {
         box(body,red,0,.75,0,1.894,.811,.29);
         for (let j=-2;j<=2;j++) box(body,0xfff9dd,j*.35,.75,.158,.162,.735,.04).rotation.z = -.45;
         for (const side of [-1,1]) ball(body,yellow,side*.755,1.188,0,.125);
-    } else if (kind === 'boss' || kind === 'bug') robot(body,kind === 'boss');
+    } else if (kind.startsWith('boss:')) {
+        model.userData.boss = createBoss(body,kind.slice(5));
+    } else if (kind.startsWith('attack:')) createBossAttack(body,kind.slice(7));
+    else if (kind === 'bug') robot(body,false);
     else if (kind === 'spring') {
         tube(body,0x1b2a62,0,.085,0,.6,.65,.17);
         for (let i=0;i<3;i++) hoop(body,0xe3feff,0,.173+i*.111,0,.336,.053).rotation.x = Math.PI/2;
@@ -166,7 +182,7 @@ function makeItem(parent, kind) {
         }
     }
     if (kind !== 'marker' && kind !== 'ring' && !kind.startsWith('shot:')) {
-        const size = kind === 'boss' ? 5.5 : 2;
+        const size = kind.startsWith('boss:') ? 5.5 : 2;
         shadow(model,0,0,size,size*.58);
     }
     return { model, body };
@@ -178,17 +194,20 @@ function createItems(parent) {
     const flecks = Array.from({length:48},(_,i)=>box(parent,[0xffffec,0xffab15,0xffee34][i%3],0,0,0,.085,.085,.085));
     let cursor = 0;
     let previousRun;
-    function place(kind,x,y,d,time) {
+    function place(kind,x,y,d,time,s) {
         if (!pools.has(kind)) pools.set(kind,{list:[],count:0});
         const pool = pools.get(kind);
         if (pool.count === pool.list.length) pool.list.push(makeItem(parent,kind));
         const {model,body} = pool.list[pool.count++];
         model.visible = true;
-        model.position.set(x,0,-d);
+        const point = routePoint(s,x,0,d);
+        model.position.set(point.x,point.y,point.z);
+        model.rotation.x = point.angle;
         body.position.y = y;
         if (kind === 'ring') body.rotation.y = Math.sin(time*3+d*.17)*1.03;
         if (kind === 'bug') body.position.y = .87 + .095*Math.sin(time*3);
-        if (kind === 'boss') body.rotation.z = Math.sin(time*3)*.09;
+        if (kind.startsWith('boss:')) model.userData.boss.update(time);
+        if (kind.startsWith('attack:')) body.rotation.z = time * 13;
     }
     function draw(s,events) {
         if (previousRun !== s) {
@@ -196,12 +215,12 @@ function createItems(parent) {
             for (const f of flecks) f.userData = {};
         }
         for (const pool of pools.values()) pool.count = 0;
-        for (const o of s.objects) if (o.d < 52) place(o.kind,o.x,o.y,o.d,s.time);
-        for (const b of s.shots) place('shot:'+s.shot,b.x,b.y,b.d,s.time);
-        for (const b of s.incoming) place('orb',b.x,b.y,b.d,s.time);
+        for (const o of s.objects) if (o.d < 62) place(o.kind,o.x,o.y,o.d,s.time,s);
+        for (const b of s.shots) place('shot:'+s.shot,b.x,b.y,b.d,s.time,s);
+        for (const b of s.incoming) place('attack:'+b.machine,b.x,b.y,b.d,s.time,s);
         if (s.boss) {
-            place('boss',s.boss.x,s.boss.y,s.boss.d,s.time);
-            if (s.boss.target !== null) place('marker',s.boss.target,0,0,s.time);
+            place('boss:'+ZONES[s.zone].machine,s.boss.x,s.boss.y,s.boss.d,s.time,s);
+            if (s.boss.target !== null) place('marker',s.boss.target,0,0,s.time,s);
         }
         for (const pool of pools.values()) {
             for (let i=pool.count;i<pool.list.length;i++) pool.list[i].model.visible = false;
@@ -211,16 +230,17 @@ function createItems(parent) {
             const count = e.type === 'ring' ? 6 : 16;
             for (let i=0; i<count; i++) {
                 const f = flecks[cursor++ % flecks.length];
-                f.userData = {start:s.time,e,angle:i*2.4};
+                f.userData = {start:s.time,e,at:s.distance+e.d,angle:i*2.4};
             }
         }
 
         for (const f of flecks) {
-            const {start,e,angle} = f.userData;
+            const {start,e,at,angle} = f.userData;
             const t = s.time-start;
             f.visible = t >= 0 && t < .45;
             if (!f.visible) continue;
-            f.position.set(e.x+Math.cos(angle)*t*3,e.y+t*(Math.sin(angle)*3+3)-7*t*t,-e.d+t*1.8);
+            const point = routePoint(s,e.x,e.y,at-s.distance);
+            f.position.set(point.x+Math.cos(angle)*t*3,point.y+t*(Math.sin(angle)*3+3)-7*t*t,point.z+t*1.8);
             f.rotation.z = angle + t*4;
             f.scale.setScalar(.103*(1-t/.45));
         }

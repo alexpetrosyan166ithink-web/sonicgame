@@ -1,5 +1,7 @@
-import { ocean } from './surfaces.js?v=20261213c';
-import { randomSequence, palm, landscape, grasses, foliage } from './terrain.js?v=20261213c';
+import { ocean } from './surfaces.js?v=20261213d';
+import { randomSequence, palm, landscape, grasses, foliage } from './terrain.js?v=20261213d';
+import { createRouteTrack } from './track.js?v=20261213d';
+import { sceneryOffset } from './route.js?v=20261213d';
 import { T, group, ball, box, tube, mesh, shadow, ring, batch } from './geometry.js';
 
 const themes = {
@@ -95,13 +97,28 @@ export function createWorld(scene,surfaces) {
     const sea = ocean(scene,surfaces.sky);
     const horizon = group(scene);
     const shores = landscape(horizon,surfaces);
+    const backdrop = group(scene);
+    backdrop.name = 'moving-scenery';
+    const layers = [];
+    for (const [depth, speed, period] of [[0,.48,120],[-32,.18,168]]) {
+        for (let i=0;i<3;i++) {
+            const land = shores.far.clone();
+            land.name = depth ? 'distant-islands' : 'near-islands';
+            land.position.x = depth;
+            land.scale.set(1,depth ? .6 : .85,depth ? 1.4 : 1);
+            backdrop.add(land);
+            layers.push({land,speed,period,index:i});
+        }
+    }
     const home = group(scene);
     island(home,surfaces);
     const runway = group(scene);
     const {tiles,turf} = track(runway,surfaces);
     const coins = [-1,0,1].map(()=>ring(home,.195));
-    let current;
-    function update(theme,time,metres,menu,compact) {
+    let current, curved, currentRoute;
+    function update(theme,time,run,compact) {
+        const menu = !run;
+        const metres = run?.metres || 0;
         if (current !== theme) {
             current = theme;
             const [blue,haze,water,grass,edge,rock] = themes[theme];
@@ -112,8 +129,19 @@ export function createWorld(scene,surfaces) {
             turf.color.setHex(grass).lerp(new T.Color(0xffffff),theme === 'ice' ? .55 : .23);
         }
         home.visible = menu;
+        horizon.visible = menu;
+        backdrop.visible = !menu;
         shores.near.visible = menu;
-        runway.visible = !menu;
+        runway.visible = !menu && !!run.boss;
+        if (!menu && !run.boss && currentRoute !== run.route) {
+            curved?.dispose();
+            curved = createRouteTrack(scene,surfaces,run.route);
+            currentRoute = run.route;
+        }
+        if (curved) {
+            curved.root.visible = !menu && !run.boss;
+            if (!menu) curved.root.position.z = run.ground.forward;
+        }
         horizon.position.set(0,menu ? -1.1 : 0,menu ? -20 : 0);
         horizon.scale.set(1,menu ? .6 : .85,1);
         sea.time.value = time;
@@ -127,6 +155,9 @@ export function createWorld(scene,surfaces) {
                 coin.visible = !compact;
             }
         } else {
+            for (const {land,speed,period,index} of layers) {
+                land.position.z = sceneryOffset(run.travel,speed,index,period);
+            }
             for (let i=0; i<tiles.length; i++) {
                 tiles[i].position.z = (metres + i * SEGMENT) % (tiles.length*SEGMENT) - (tiles.length-1)*SEGMENT;
             }

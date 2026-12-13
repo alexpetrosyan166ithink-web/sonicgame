@@ -1,5 +1,5 @@
 import { T, group, mesh, ball, tube, box, stroke, hoop } from './geometry.js';
-import { SKINS, LANE } from './runner.js?v=20261213c';
+import { SKINS, LANE } from './runner.js?v=20261213d';
 
 function detailMap() {
     const pixels = new Uint8Array(256*256*4);
@@ -197,7 +197,7 @@ export function createHero(parent) {
         const lean = show ? 0 : (p.x - p.lane * LANE) / LANE;
         root.rotation.y = show ? -.735 : Math.PI + lean * .28;
         root.rotation.z = show ? 0 : -lean * .16;
-        roll.visible = !show && p.roll > 0;
+        roll.visible = !show && (p.roll > 0 || s.ground.loop);
         roll.rotation.x = show ? 0 : s.metres * 3.4;
         dash.visible = roll.visible;
         dash.scale.z = 1 + Math.sin(time * 38) * .13;
