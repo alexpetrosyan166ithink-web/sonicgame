@@ -1,8 +1,8 @@
 import { T, group, ball, tube, box, hoop, ring, shadow } from './geometry.js';
-import { createHero } from './hero.js?v=20261213b';
-import { createWorld } from './world.js?v=20261213b';
-import { loadSurfaces } from './surfaces.js?v=20261213b';
-import { HAZARDS, SHOTS, ZONES } from './runner.js?v=20261213b';
+import { createHero } from './hero.js?v=20261213c';
+import { createWorld } from './world.js?v=20261213c';
+import { loadSurfaces } from './surfaces.js?v=20261213c';
+import { HAZARDS, SHOTS, ZONES } from './runner.js?v=20261213c';
 
 export async function createView(canvas) {
     const renderer = new T.WebGLRenderer({canvas, antialias:true, alpha:false, powerPreference:'high-performance'});
@@ -47,6 +47,8 @@ export async function createView(canvas) {
         course.visible = contact.visible = !menu;
         hero.update(time,run,skin);
         if (menu) {
+            scene.fog.near = 28;
+            scene.fog.far = 106;
             camera.fov = compact ? 49 : 38;
             const distance = compact ? Math.max(6.85,3.52/aspect) : Math.max(5.48,7.4/aspect);
             camera.position.set(0,compact ? 2.48 : 1.788,distance);
@@ -56,15 +58,22 @@ export async function createView(canvas) {
         } else {
             const p = run.player;
             camera.clearViewOffset();
-            camera.fov = compact ? 62 : 53;
-            const back = Math.max(7.65, 5.2/aspect);
-            camera.position.set(p.x*.36, 5.5 + (back-7.65)*.5, back);
-            camera.lookAt(p.x*.22, 1.4,-6.2);
+            // Look across the track: forward motion reads left to right.
+            // Keep enough space ahead for hazards and the whole boss on phones.
+            camera.fov = compact ? 48 : 45;
+            const halfWidth = compact && !run.boss ? 11.5 : 15.5;
+            const ahead = compact && !run.boss ? 5.8 : 7;
+            const distance = halfWidth / (aspect * Math.tan(camera.fov * Math.PI / 360));
+            scene.fog.near = distance + 12;
+            scene.fog.far = distance + 95;
+            camera.position.set(p.x * .2 + distance * .936, 1.2 + distance * .352, -ahead);
+            camera.lookAt(p.x * .2, 1.2, -ahead);
             contact.position.x = p.x;
             contact.scale.set(1.78-p.y*.29,1.028-p.y*.16,1);
             items.draw(run,events);
         }
         camera.updateProjectionMatrix();
+        world.followCamera(camera);
         renderer.render(scene,camera);
     }
     return {draw};

@@ -50,7 +50,8 @@ const atmosphere = `
 export function ocean(scene, daylight) {
     const uniforms = {
         daylight: {value:daylight}, tint:{value:new T.Color()}, time:{value:0},
-        water:{value:new T.Color()}, mist:{value:scene.fog.color}, menu:{value:1}
+        water:{value:new T.Color()}, mist:{value:scene.fog.color}, menu:{value:1},
+        hazeNear:{value:20}, hazeFar:{value:86}
     };
     const vertex = `
         varying vec3 point;
@@ -85,7 +86,7 @@ export function ocean(scene, daylight) {
             }`,fragmentShader:atmosphere+`
             varying vec3 point;
             uniform vec3 mist, water;
-            uniform float time, menu;
+            uniform float time, menu, hazeNear, hazeFar;
             // Directional wave slopes. Ripples break up the sky and the sun's reflection.
             vec2 swell(vec2 p, vec2 dir, float rate, float speed) {
                 return dir*cos(dot(dir,p)*rate + time*speed + sin(p.y*1.8-time)*.51);
@@ -119,11 +120,11 @@ export function ocean(scene, daylight) {
                 float crest = pow(max(0.,sin(shore*8.-time*1.5+wash*2.)),8.);
                 float foam = band*(.22+.5*flecks)+.2*crest*exp(-max(0.,shore)*2.8);
                 color = mix(color,vec3(.77,.92,.87),clamp(foam,0.,.78));
-                color = mix(color,mist,smoothstep(20.,86.,distance(cameraPosition,point)));
+                color = mix(color,mist,smoothstep(hazeNear,hazeFar,distance(cameraPosition,point)));
                 gl_FragColor=vec4(color,1.);
                 #include <colorspace_fragment>
             }`
     });
     mesh(scene,new T.PlaneGeometry(200,200,160,160),water,0,-2.54,0).rotation.x = -Math.PI / 2;
-    return uniforms;
+    return { ...uniforms, dome };
 }

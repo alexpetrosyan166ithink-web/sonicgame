@@ -1,5 +1,5 @@
 import { T, group, mesh, ball, tube, box, stroke, hoop } from './geometry.js';
-import { SKINS, LANE } from './runner.js?v=20261213b';
+import { SKINS, LANE } from './runner.js?v=20261213c';
 
 function detailMap() {
     const pixels = new Uint8Array(256*256*4);
@@ -171,6 +171,7 @@ export function createHero(parent) {
         const stripe = hoop(roll, ivory, side*.528, 0, 0, .445, .045);
         stripe.rotation.y = Math.PI / 2;
         ball(roll, red, side*.583, 0, 0, .107, .39, .39, 24);
+        box(roll, ivory, side*.692, .12, .05, .025, .13, .38);
     }
     root.traverse(part => {
         if (!part.isMesh) return;
@@ -180,6 +181,12 @@ export function createHero(parent) {
         transparent: true, opacity: .21, depthWrite: false, color: 0x59edff, specular: 0xffffff
     }), 0, 1.295, 0, 1.43, 1.43, 1.43, 30);
     const aura = hoop(root, new T.MeshBasicMaterial({ color: 0xb4fbff }), 0, 1.295, 0, 1.43, .018, 54);
+    const dash = group(root);
+    const streak = new T.MeshBasicMaterial({ color: 0x9deaff, transparent: true, opacity: .65, depthWrite: false });
+    for (let i = 0; i < 5; i++) {
+        ball(dash, streak, (i % 2 ? -1 : 1) * .48, .3 + i * .21, -1.4 - (i % 3) * .5,
+            .025, .025, .55 + (i % 3) * .22, 8);
+    }
 
     function update(time, s, skin) {
         const show = !s;
@@ -191,7 +198,9 @@ export function createHero(parent) {
         root.rotation.y = show ? -.735 : Math.PI + lean * .28;
         root.rotation.z = show ? 0 : -lean * .16;
         roll.visible = !show && p.roll > 0;
-        roll.rotation.x = show ? 0 : s.metres * 1.48;
+        roll.rotation.x = show ? 0 : s.metres * 3.4;
+        dash.visible = roll.visible;
+        dash.scale.z = 1 + Math.sin(time * 38) * .13;
         runner.visible = !roll.visible;
         shield.visible = aura.visible = !show && (p.shield || p.guard > 0);
         aura.material.color.setHex(p?.guard > 0 ? 0xffea51 : 0x87f6ff);

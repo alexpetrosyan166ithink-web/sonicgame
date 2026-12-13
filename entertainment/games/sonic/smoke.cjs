@@ -10,6 +10,7 @@ if (output) fs.mkdirSync(output,{recursive:true});
 
 const inspect = `
 window.sonicTest = {
+    camera() { return view.inspectCamera(run.player.x, run.player.y + 1.2); },
     state() {
         return {paused,skin,shot,coins,run:run && {
             time:run.time,zone:run.zone,distance:run.distance,status:run.status,
@@ -50,6 +51,24 @@ async function open(browser, mobile, storage) {
     await page.route('**/sonic/game.js*',async route=>{
         const res=await route.fetch();
         await route.fulfill({response:res,body:await res.text()+inspect});
+    });
+    await page.route('**/sonic/render.js*',async route=>{
+        const res=await route.fetch();
+        const body=(await res.text()).replace('return {draw};', `return {draw,
+            inspectCamera(x,y) {
+                const project=(x,y,z)=>new T.Vector3(x,y,z).project(camera).toArray();
+                return {aspect:camera.aspect,direction:camera.getWorldDirection(new T.Vector3()).toArray(),
+                    player:project(x,y,0), ahead:project(x,1,-12),
+                    boss:project(0,2.5,-17)};
+            }
+        };`);
+        await route.fulfill({response:res,body});
+    });
+    await page.route('**/sonic/hero.js*',async route=>{
+        const res=await route.fetch();
+        const body=(await res.text()).replace('return { root, update };',
+            'window.sonicAnimation={roll,dash,runner}; return { root, update };');
+        await route.fulfill({response:res,body});
     });
     await page.addInitScript(()=>{
         const Base=window.AudioContext;
@@ -93,6 +112,14 @@ const snapshot = async(page,name)=>{
 async function waitUntil(page,condition) {
     await page.waitForFunction(condition,null,{timeout:15000});
 }
+async function checkSideCamera(page,boss=false) {
+    const view=await page.evaluate(()=>sonicTest.camera());
+    assert.ok(view.direction[0]<-.9&&Math.abs(view.direction[2])<.01,'Camera faces across the track');
+    assert.ok(view.player[0]>-.85&&view.player[0]<-.1,'Sonic stays in the left part of the view');
+    assert.ok(Math.abs(view.player[1])<.75,'Sonic stays visible vertically');
+    assert.ok(view.ahead[0]>view.player[0]&&view.ahead[0]<.95,'Approaching obstacles are visible to the right');
+    if(boss)assert.ok(Math.abs(view.boss[0])<.9&&Math.abs(view.boss[1])<.9,'Boss stays in view');
+}
 async function desktop(browser) {
     const p=await open(browser,false);
     assert.equal((await state(p)).coins,0);
@@ -103,6 +130,7 @@ async function desktop(browser) {
     await p.locator('#ok-btn').click();
     await p.locator('#start-btn').click();
     await waitUntil(p,()=>sonicTest.state().run.time>.25);
+    await checkSideCamera(p);
     await waitUntil(p,()=>soundLevel()>1e-7);
     await p.keyboard.press('ArrowLeft');
     await waitUntil(p,()=>sonicTest.state().run.player.x===-2.55);
@@ -114,8 +142,18 @@ async function desktop(browser) {
     await waitUntil(p,()=>sonicTest.state().run.player.jumps===0);
     await p.keyboard.press('s');
     await waitUntil(p,()=>sonicTest.state().run.player.roll>0);
+    const dash=await p.evaluate(()=>{
+        const before=sonicAnimation.roll.rotation.x;
+        const distance=sonicTest.state().run.distance;
+        sonicTest.step(.2);
+        return {turn:sonicAnimation.roll.rotation.x-before,
+            distance:sonicTest.state().run.distance-distance,
+            visible:sonicAnimation.roll.visible&&sonicAnimation.dash.visible&&!sonicAnimation.runner.visible};
+    });
+    assert.ok(dash.visible&&dash.turn>10&&dash.distance>3.5,'Spin animates rapidly with speed trails and a real dash');
     await snapshot(p,'desktop-spin');
     await waitUntil(p,()=>sonicTest.state().run.player.roll===0);
+    assert.ok(await p.evaluate(()=>!sonicAnimation.dash.visible&&sonicAnimation.runner.visible),'Dash effects stop with the spin');
     await p.keyboard.down('a');
     await waitUntil(p,()=>sonicTest.state().run.shots>0);
     await p.keyboard.up('a');
@@ -131,9 +169,11 @@ async function desktop(browser) {
     assert.equal(await p.evaluate(()=>soundLevel()),0,'Mute silences the audio bus');
     assert.equal(await p.evaluate(()=>localStorage.getItem('sonicMuted')),'true');
     await p.evaluate(()=>sonicTest.zone(0));
-    await p.evaluate(()=>sonicTest.step(4));
+    await p.evaluate(()=>sonicTest.step(2));
     assert.equal((await state(p)).run.rings,3,'Opening rings are a short, sparse trail');
     await p.evaluate(()=>sonicTest.zone(2));
+    await p.evaluate(()=>sonicTest.step(0));
+    await checkSideCamera(p,true);
     await snapshot(p,'boss');
     await p.evaluate(()=>sonicTest.step(22));
     assert.equal(await p.locator('#panel-title').innerText(),'Game over');
@@ -194,6 +234,7 @@ async function mobile(browser) {
     await p.locator('#start-btn').tap();
     await p.locator('[data-input="left"]').tap();
     await waitUntil(p,()=>sonicTest.state().run.player.x===-2.55);
+    await checkSideCamera(p);
     await p.locator('[data-input="right"]').tap();
     assert.equal((await state(p)).run.player.lane,0,'One tap moves exactly one lane');
     await p.locator('[data-input="jump"]').tap();
@@ -204,6 +245,8 @@ async function mobile(browser) {
     await waitUntil(p,()=>sonicTest.state().run.shots>0);
     await snapshot(p,'phone-play');
     await p.setViewportSize({width:844,height:390});
+    await waitUntil(p,()=>Math.abs(sonicTest.camera().aspect-innerWidth/innerHeight)<1e-5);
+    await checkSideCamera(p);
     await snapshot(p,'phone-landscape');
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     for(const action of ['left','right','jump','spin','shoot']) {
@@ -214,7 +257,12 @@ async function mobile(browser) {
     assert.equal((await state(p)).paused,true);
     await p.locator('#retry-btn').tap();
     assert.equal((await state(p)).paused,false);
-    console.log('Mobile passed: single input, jumps, spin, shooting, rotation, pause');
+    await p.setViewportSize({width:390,height:844});
+    await waitUntil(p,()=>Math.abs(sonicTest.camera().aspect-innerWidth/innerHeight)<1e-5);
+    await p.evaluate(()=>{sonicTest.zone(14);sonicTest.step(0)});
+    await checkSideCamera(p,true);
+    await snapshot(p,'phone-boss');
+    console.log('Mobile passed: single input, jumps, spin, shooting, rotation, pause, side camera and boss framing');
     await p.close();
 }
 (async()=>{

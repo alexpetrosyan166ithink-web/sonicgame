@@ -1,5 +1,5 @@
-import { act, newRun, tick, SKINS, SHOTS, ZONES, STEP } from './runner.js?v=20261213b';
-import { createView } from './render.js?v=20261213b';
+import { act, newRun, tick, SKINS, SHOTS, ZONES, STEP } from './runner.js?v=20261213c';
+import { createView } from './render.js?v=20261213c';
 import { audio } from './sound.js';
 
 const get = id => document.getElementById(id);
@@ -279,7 +279,7 @@ function updateHUD() {
     const hint = run.boss ? 'Hold Shoot or A to attack' :
         run.zone === 0 ? 'Jump or switch lanes' : ZONES[run.zone].name;
     label('callout',run.messageTime > 0 ? run.message : run.zoneTime < 3.5 ? hint : '');
-    label('effect',p.guard ? 'Invincible' : p.shield ? 'Shield' : p.magnet ? 'Magnet' : p.boost ? 'Speed up' : '');
+    label('effect',p.roll ? 'Spin dash' : p.guard ? 'Invincible' : p.shield ? 'Shield' : p.magnet ? 'Magnet' : p.boost ? 'Speed up' : '');
 }
 
 function frame(now) {

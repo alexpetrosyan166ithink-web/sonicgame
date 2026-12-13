@@ -80,8 +80,11 @@ export function palm(g,x,y,z,size,lean) {
 }
 
 export function landscape(parent,surfaces) {
-    const rnd = randomSequence(412), plants = group();
+    const rnd = randomSequence(412);
+    const shores = { near: group(parent), far: group(parent) };
+    const plants = { near: group(), far: group() };
     function headland(x,z,radius,height,seed) {
+        const bank = x > 0 ? 'near' : 'far';
         const geo = new T.CylinderGeometry(.67,1,1,32,12);
         const v = geo.attributes.position;
         for (let i=0;i<v.count;i++) {
@@ -99,7 +102,7 @@ export function landscape(parent,surfaces) {
         // beyond the 5.42 m road edge, with a visible strip of water between.
         if (x > 0) x = Math.max(x, 6.9 - geo.boundingBox.min.x * radius);
         else x = Math.min(x, -6.9 - geo.boundingBox.max.x * radius);
-        const rock = mesh(parent,geo,surfaces.cliffs,x,-3.1,z);
+        const rock = mesh(shores[bank],geo,surfaces.cliffs,x,-3.1,z);
         // Cylinder material groups keep the cliff faces rocky and the actual cap grassy.
         rock.material = [surfaces.cliffs, surfaces.grass, surfaces.cliffs];
         rock.scale.set(radius,height,radius);
@@ -111,9 +114,9 @@ export function landscape(parent,surfaces) {
                 const dx = Math.sin(a)*r, dz = Math.cos(a)*r;
                 const angle = Math.atan2(dz,dx);
                 const rise = height * r / (radius*.67) * (.035*Math.sin(angle*3+seed)+.017*Math.cos(angle*9));
-                foliage(plants,x+radius*.23+dx,top+rise-.025,z+dz,.4+rnd()*.62);
+                foliage(plants[bank],x+radius*.23+dx,top+rise-.025,z+dz,.4+rnd()*.62);
             }
-            palm(plants,x+radius*.23,top-.025,z,.52+radius*.13,.59*Math.sin(x));
+            palm(plants[bank],x+radius*.23,top-.025,z,.52+radius*.13,.59*Math.sin(x));
         }
     }
     for (let i=0;i<19;i++) {
@@ -124,7 +127,8 @@ export function landscape(parent,surfaces) {
     }
     headland(-7.4,-17,2.19,5.64,8);
     headland(7.9,-22,2.38,6.7,12);
-    batch(parent,plants);
+    for (const bank of ['near', 'far']) batch(shores[bank],plants[bank]);
+    return shores;
 }
 
 // Grass blades along the verges leave running lanes and shoes clear.

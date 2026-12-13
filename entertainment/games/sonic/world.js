@@ -1,5 +1,5 @@
-import { ocean } from './surfaces.js?v=20261213b';
-import { randomSequence, palm, landscape, grasses, foliage } from './terrain.js?v=20261213b';
+import { ocean } from './surfaces.js?v=20261213c';
+import { randomSequence, palm, landscape, grasses, foliage } from './terrain.js?v=20261213c';
 import { T, group, ball, box, tube, mesh, shadow, ring, batch } from './geometry.js';
 
 const themes = {
@@ -68,8 +68,10 @@ function track(parent,surfaces) {
             if (i%2) flower(pattern,side*4.53,0,z-.32,.69+rnd()*.6,i%3 ? 0xffdc21 : 0xfffbf1);
 
         }
-        palm(pattern,side*5.07,0,side*6,1.45,side*.93);
-        palm(pattern,side*5.09,0,-side*4,.96,side*.78);
+        if (side < 0) {
+            palm(pattern,side*5.07,0,side*6,1.45,side*.93);
+            palm(pattern,side*5.09,0,-side*4,.96,side*.78);
+        }
 
     }
     const props = batch(group(),pattern);
@@ -92,7 +94,7 @@ function track(parent,surfaces) {
 export function createWorld(scene,surfaces) {
     const sea = ocean(scene,surfaces.sky);
     const horizon = group(scene);
-    landscape(horizon,surfaces);
+    const shores = landscape(horizon,surfaces);
     const home = group(scene);
     island(home,surfaces);
     const runway = group(scene);
@@ -110,6 +112,7 @@ export function createWorld(scene,surfaces) {
             turf.color.setHex(grass).lerp(new T.Color(0xffffff),theme === 'ice' ? .55 : .23);
         }
         home.visible = menu;
+        shores.near.visible = menu;
         runway.visible = !menu;
         horizon.position.set(0,menu ? -1.1 : 0,menu ? -20 : 0);
         horizon.scale.set(1,menu ? .6 : .85,1);
@@ -129,5 +132,10 @@ export function createWorld(scene,surfaces) {
             }
         }
     }
-    return {update};
+    function followCamera(camera) {
+        sea.dome.position.copy(camera.position);
+        sea.hazeNear.value = scene.fog.near - 8;
+        sea.hazeFar.value = scene.fog.far - 20;
+    }
+    return {update, followCamera};
 }

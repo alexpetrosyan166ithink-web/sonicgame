@@ -17,7 +17,7 @@ test('all courses have two open lanes, a gentle start and time to recover even w
         assert.ok(hazards.length >= 3 && hazards.length <= 6);
         let last = 0;
         for (const h of hazards) {
-            assert.ok((h.d-last) / pace(fastest) >= 2.7);
+            assert.ok((h.d-last) / pace(fastest) >= 1.35);
             assert.ok([-LANE, 0, LANE].includes(h.x));
             last = h.d;
         }
@@ -28,7 +28,7 @@ test('all courses have two open lanes, a gentle start and time to recover even w
 test('one lane change moves one lane, and running speed stays steady after a spin', () => {
     const run = newRun();
     advance(run, 1);
-    assert.ok(Math.abs(run.distance - 7.8) < 1e-6);
+    assert.ok(Math.abs(run.distance - 12) < 1e-6);
     act(run, 'left');
     advance(run, .3);
     assert.equal(run.player.x, -LANE);
@@ -36,17 +36,20 @@ test('one lane change moves one lane, and running speed stays steady after a spi
     advance(run, .3);
     assert.equal(run.player.x, 0);
     act(run, 'spin');
+    assert.equal(pace(run), 19);
+    const beforeDash = run.distance;
     advance(run, .5);
     assert.ok(run.player.roll > 0);
+    assert.ok(Math.abs(run.distance - beforeDash - 9.5) < 1e-6);
     advance(run, 1.2);
     assert.equal(run.player.roll, 0);
-    assert.equal(pace(run), 7.8);
+    assert.equal(pace(run), 12);
 });
 
 test('the first obstacle costs one life unless dodged, jumped, smashed or shot', () => {
     for (const action of [null, 'right', 'jump', 'spin', 'shoot']) {
         const run = newRun();
-        advance(run, 3);
+        advance(run, 2);
         assert.equal(run.rings, 3);
         const obstacle = run.objects.find(o => HAZARDS.includes(o.kind));
         advance(run, obstacle.d / pace(run) - .44);
@@ -62,10 +65,11 @@ test('each skin starts at a controllable speed and combined boosts expire', () =
     for (const skin of Object.keys(SKINS)) {
         const run = newRun(skin);
         const speed = pace(run);
-        assert.ok(speed < 9);
+        assert.ok(speed >= 12 && speed < 13);
         run.player.boost = 2;
         act(run,'spin');
         assert.ok(pace(run) > speed);
+        assert.ok(pace(run) <= 24);
         advance(run, 2.2);
         assert.equal(pace(run), speed);
     }

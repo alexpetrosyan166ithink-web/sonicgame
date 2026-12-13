@@ -7,7 +7,8 @@ test('every background cliff leaves the whole road and a strip of water clear', 
     const scene = new T.Group();
     const surfaces = { cliffs: new T.MeshStandardMaterial(), grass: new T.MeshStandardMaterial() };
     landscape(scene, surfaces);
-    const cliffs = scene.children.filter(part => Array.isArray(part.material));
+    const cliffs = [];
+    scene.traverse(part => { if (Array.isArray(part.material)) cliffs.push(part); });
     assert.equal(cliffs.length, 35);
     for (const cliff of cliffs) {
         const bounds = new T.Box3().setFromObject(cliff);

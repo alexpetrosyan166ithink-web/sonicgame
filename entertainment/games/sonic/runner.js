@@ -130,9 +130,9 @@ export function act(s, action) {
 }
 
 export function pace(s) {
-    const base = 7.8 + s.zone * .15;
+    const base = 12 + s.zone * .15;
     const extra = (s.skin === 'speed' || s.skin === 'ultimate') ? .75 : 0;
-    return Math.min(12, base + extra + (s.player.roll > 0 ? .8 : 0) + (s.player.boost > 0 ? 1.5 : 0));
+    return Math.min(24, base + extra + (s.player.roll > 0 ? 7 : 0) + (s.player.boost > 0 ? 2 : 0));
 }
 
 function collect(s, obj) {

@@ -2,7 +2,7 @@
 
 [Play on Alex Games](https://alexgames.am/entertainment/games/sonic/).
 
-Run through 15 zones and four boss fights. Sonic changes between three lanes, jumps over hazards and curls into a ball to break through them. Each obstacle leaves two lanes open. The first zone has three hazards. Later courses have up to six, spaced 33 metres apart. Normal speed starts at 7.8 metres per second, and combined boosts are capped at 12. Boss health doubles each fight: 40, 80, 160 and 320.
+Run through 15 zones and four boss fights from a side camera, with Sonic running left to right. Sonic changes between three lanes, jumps over hazards and curls into a ball to break through them. Each obstacle leaves two lanes open. The first zone has three hazards. Later courses have up to six, spaced 33 metres apart. Normal speed starts at 12 metres per second. Spinning adds 7 metres per second for a 19 m/s opening dash; combined boosts are capped at 24. Boss health doubles each fight: 40, 80, 160 and 320.
 
 Rings appear in short trails of two or three, with three above each obstacle. Power-ups appear every other obstacle section, giving one to three per course. This is about half the previous rings and power-ups.
 
@@ -10,7 +10,7 @@ Rings appear in short trails of two or three, with three above each obstacle. Po
 | --- | --- |
 | Change lane | Left and right arrows, or swipe sideways |
 | Jump | Space, W, up arrow, click or tap the track |
-| Spin | S or down arrow, or swipe down |
+| Spin dash | S or down arrow, or swipe down |
 | Shoot | Hold A or X |
 | Pause | P, Escape or the pause button |
 
@@ -18,7 +18,7 @@ Phones have dedicated buttons, including holding Shoot. Turning the phone keeps 
 
 The original `sonicCoins`, `sonicOwnedSkins`, `sonicEquippedSkin` and `sonicEquippedWeapon` browser saves carry over. Settings and purchases stay in this browser. If browser storage is disabled, play and purchases still work for the current session.
 
-The new 3D character uses a jointed model with independent running, jumping and rolling poses. The scene uses photographic grass and cliff materials, normal maps, a daylight HDR sky, physically based character materials, sunlight shadows, curved foliage and textured cliff tops. Displaced waves and broken shoreline foam animate the ocean; water reflections approximate the sky and sun. Background cliffs are placed using their full geometry bounds so they stay beyond the road edges. Sonic and the flowers keep a stylized shape. Each zone uses a different route or lighting palette.
+The new 3D character uses a jointed model with independent running, jumping and rolling poses. A spin dash has fast rotation, shoe highlights and short blue speed trails. The scene uses photographic grass and cliff materials, normal maps, a daylight HDR sky, physically based character materials, sunlight shadows, curved foliage and textured cliff tops. Displaced waves and broken shoreline foam animate the ocean; water reflections approximate the sky and sun. Background cliffs are placed using their full geometry bounds so they stay beyond the road edges. The side camera keeps space ahead of Sonic; cliffs and tall palms on the camera's side are hidden during play to keep the road visible. Sonic and the flowers keep a stylized shape. Each zone uses a different route or lighting palette.
 
 Rendering and gameplay are separate. `runner.js` advances movement and collisions in fixed steps at 60 Hz. `hero.js`, `world.js`, `terrain.js`, `geometry.js`, `surfaces.js` and `render.js` render the scene. `game.js` handles controls, menus, saves and the one animation loop. `sound.js` generates music and effects after interaction. Assets load from this repository.
 
